@@ -7,6 +7,22 @@
 
 ---
 
+## 🟡 진행 — Play 내부 테스트 올리기 준비 (`claude/release-signing`, v0.6.3)
+
+### 요구 (지시자 2026-12-02 "안드로이드도 테스트진행하자", "업로드해서")
+- iOS TestFlight처럼 안드로이드도 Play 내부 테스트로 기기에 깔아 보기.
+
+### 구현
+- 출시 서명: 저장소 밖 `keystore.properties`(storeFile·storePassword·keyAlias·keyPassword, .gitignore)가 있을 때만 release에 서명(스위피와 같은 방식). 업로드 키는 사용자가 만들고 비밀번호도 사용자만 앎. Play 앱 서명 사용.
+- 코드 줄이기(minify)는 안 켬 — kotlinx.serialization 규칙 확인이 필요해 이번엔 뺌.
+- 영향 파일: `app/build.gradle.kts`, `.gitignore`, `plan.md`.
+
+### 남은 것 (사용자)
+- 업로드 키 만들기 → Play 콘솔에 `kr.co.takeaseat.app` 앱 만들기 → 첫 AAB는 콘솔에서 직접 올리기(새 앱은 API로 첫 업로드 불가) → 업로드용 서비스 계정에 이 앱 권한.
+- 2026-12-02 확인: 스위피 업로드 키로 조회하면 "Package not found" — 앱이 아직 없음.
+
+---
+
 ## ✅ 완료 — 폴드 접고 펴도 화면 상태 그대로 (`claude/fold-keep-state`, v0.6.2)
 
 ### 요구 (지시자 2026-10-28 "응 네추천대로 해줘")
