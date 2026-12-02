@@ -92,12 +92,12 @@ fun ReservationCard(
                 onClick(label = "예약 상세 보기") { openDetail(); true }
             },
     ) {
-        // 웹 카드는 <button> 이라 내용이 세로 가운데에 놓인다. 왼쪽 4px 막대 + 상하좌우 2px(모바일).
+        // 내용은 카드 맨 위에서 시작. 긴 카드에서 시작 시각이 시간 눈금과 맞게(웹·iOS 와 같은 기준). 왼쪽 4px 막대 + 상하좌우 2px(모바일).
         Column(
             Modifier
                 .matchParentSize()
                 .padding(start = 4.dp + 2.dp, end = 2.dp + 1.dp, top = 2.dp + 1.dp, bottom = 2.dp + 1.dp),
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.Top,
         ) {
             if (detail == CardDetail.Full) {
                 Text(

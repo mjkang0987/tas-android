@@ -292,7 +292,7 @@ private fun RevenueFilters(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            FilterChip("전체", assigneeId == null, ChipStyle.Assignee) { onAssignee(null) }
+            FilterChip("담당자 전체", assigneeId == null, ChipStyle.Assignee) { onAssignee(null) }
             assignees.forEach { (id, name) -> FilterChip(name, assigneeId == id, ChipStyle.Assignee) { onAssignee(id) } }
         }
         FlowRow(

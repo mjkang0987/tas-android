@@ -44,3 +44,7 @@ fun applyCustomerEdit(snapshot: LocalDbSnapshot, customerId: Int, form: Customer
 
 /** 웹 noshowCount — 상태가 노쇼인 예약 수. */
 fun noshowCount(reservations: List<Reservation>) = reservations.count { it.status == ReservationStatus.NOSHOW }
+
+/** 고객 예약 내역: 최신 순(날짜 내림차순, 같은 날은 시작 시각 내림차순). 최근 방문을 '더 보기' 없이 바로 보게. */
+fun customerReservationsNewestFirst(reservations: List<Reservation>, customerId: Int): List<Reservation> =
+    reservations.filter { it.customerId == customerId }.sortedWith(compareByDescending<Reservation> { it.date }.thenByDescending { it.startTime })

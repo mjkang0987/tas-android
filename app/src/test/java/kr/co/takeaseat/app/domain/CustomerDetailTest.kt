@@ -36,4 +36,16 @@ class CustomerDetailTest {
         val r = Reservation(id = 1, date = "2026-10-20", startTime = "10:00", endTime = "11:00", service = "커트", customerId = 1)
         assertEquals(1, noshowCount(listOf(r.copy(status = ReservationStatus.NOSHOW), r.copy(id = 2, status = ReservationStatus.ACTIVE))))
     }
+
+    @Test fun `예약 내역 - 그 고객 것만 최신 순, 같은 날은 늦은 시각 먼저`() {
+        val r = Reservation(id = 1, date = "2026-10-20", startTime = "10:00", endTime = "11:00", service = "커트", customerId = 1)
+        val all = listOf(
+            r,
+            r.copy(id = 2, date = "2026-11-02", startTime = "09:30"),
+            r.copy(id = 3, date = "2026-11-02", startTime = "14:00"),
+            r.copy(id = 4, date = "2026-09-01"),
+            r.copy(id = 5, date = "2026-12-01", customerId = 2),
+        )
+        assertEquals(listOf(3, 2, 1, 4), customerReservationsNewestFirst(all, 1).map { it.id })
+    }
 }
