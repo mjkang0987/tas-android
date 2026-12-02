@@ -19,6 +19,8 @@
   - `versionCode`는 `-PversionCode`가 없으면 1(로컬 빌드).
   - 필요한 비밀값: `PLAY_KEYSTORE_BASE64`·`PLAY_KEYSTORE_PASSWORD`(저장소·키 비밀번호 같음)·`PLAY_SERVICE_ACCOUNT_JSON`.
 
+- 스토어 등록정보(`claude/play-listing`): `store/listing.md`(이름·설명 한국어), 스크린샷 6장(`store/screenshots/`, 가짜 데이터·데모 상태바), 그래픽 이미지 `store/feature-graphic.png`.
+
 ### 남은 것 (사용자)
 - 서비스 계정(sweepea-billing)에 TAS 앱 권한('앱을 테스트 트랙으로 출시'). 2026-12-02 기준 API가 "caller does not have permission".
 - 위 비밀값 3개 넣기. 그 뒤 `[play]` 머지로 첫 자동 업로드 확인.
