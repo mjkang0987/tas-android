@@ -48,6 +48,7 @@ import kr.co.takeaseat.app.domain.Reservation
 import kr.co.takeaseat.app.domain.UNASSIGNED_COLOR
 import kr.co.takeaseat.app.domain.addTag
 import kr.co.takeaseat.app.domain.applyCustomerEdit
+import kr.co.takeaseat.app.domain.customerReservationsNewestFirst
 import kr.co.takeaseat.app.domain.buildAssigneeColorMap
 import kr.co.takeaseat.app.domain.buildServiceColorMap
 import kr.co.takeaseat.app.domain.findTelDuplicate
@@ -86,10 +87,7 @@ fun CustomerDetailSheet(store: GuestStore, customerId: Int, onReservationClick: 
     val snapshot by store.snapshot.collectAsState()
     val customer = snapshot.customers.firstOrNull { it.id == customerId }
     if (customer == null) { LaunchedEffect(customerId) { onDismiss() }; return }
-    // 웹: 날짜·시작 시간 오름차순(오래된 것부터)
-    val reservations = remember(snapshot.reservations, customerId) {
-        snapshot.reservations.filter { it.customerId == customerId }.sortedWith(compareBy({ it.date }, { it.startTime }))
-    }
+    val reservations = remember(snapshot.reservations, customerId) { customerReservationsNewestFirst(snapshot.reservations, customerId) }
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
     val assigneeColors = remember(snapshot.assignees) { buildAssigneeColorMap(snapshot.assignees) }
     val assigneeNames = remember(snapshot.assignees) { snapshot.assignees.associate { it.id to it.name } }
@@ -139,7 +137,8 @@ fun CustomerDetailSheet(store: GuestStore, customerId: Int, onReservationClick: 
                         error = error?.takeIf { errorField == "tel" }, errorKey = errorSeq)
                     // 웹: 번호가 비어 있으면 네이버 예약 페이지로 가는 길(네이버 유입 고객은 번호가 네이버에만 있다)
                     if (normalizeTel(form.tel).isEmpty()) {
-                        reservations.lastOrNull { !it.naverBookingUrl.isNullOrBlank() }?.naverBookingUrl?.let { url ->
+                        // 최신 순이라 첫 건이 가장 최근 예약
+                        reservations.firstOrNull { !it.naverBookingUrl.isNullOrBlank() }?.naverBookingUrl?.let { url ->
                             val context = LocalContext.current
                             Text("네이버 예약에서 번호 확인", color = TasColors.Blue, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.heightIn(min = 24.dp).wrapContentHeight(Alignment.CenterVertically)
