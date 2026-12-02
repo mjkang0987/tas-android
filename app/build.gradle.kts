@@ -17,7 +17,7 @@ android {
         applicationId = "kr.co.takeaseat.app" // iOS 번들 ID와 같게
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1 // CI(play.yml)가 실행 번호로 넣는다
         versionName = "0.6.3"
     }
 
