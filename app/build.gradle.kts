@@ -1,8 +1,13 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+// 출시 서명(Play 업로드 키): 저장소 밖 keystore.properties(storeFile·storePassword·keyAlias·keyPassword)가 있을 때만. 없으면 release는 서명 없이 빌드됨
+val keystoreProps = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
 
 android {
     namespace = "kr.co.takeaseat.app"
@@ -13,7 +18,22 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "0.6.2"
+        versionName = "0.6.3"
+    }
+
+    signingConfigs {
+        if (keystoreProps != null) create("release") {
+            storeFile = file(keystoreProps.getProperty("storeFile"))
+            storePassword = keystoreProps.getProperty("storePassword")
+            keyAlias = keystoreProps.getProperty("keyAlias")
+            keyPassword = keystoreProps.getProperty("keyPassword")
+        }
+    }
+
+    buildTypes {
+        release {
+            if (keystoreProps != null) signingConfig = signingConfigs.getByName("release")
+        }
     }
 
     compileOptions {
