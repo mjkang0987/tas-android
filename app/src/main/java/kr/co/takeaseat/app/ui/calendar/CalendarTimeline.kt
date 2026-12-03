@@ -158,12 +158,15 @@ fun CalendarTimeline(
         }
         // 주 보기는 열 때 한 번 오늘 칸을 가운데로(웹 Week scrollIntoView inline:center). 주를 넘겨도 다시 끌지 않는다.
         // 넓은 화면에서 열고 좁게 돌렸을 때도 가로 스크롤이 생기는 순간 한 번 더 맞춘다.
+        // 넓은 화면은 예약 겹침에 따라서도 가로 밀기가 켜지고 꺼진다. 예약을 저장할 때마다 밀어 둔 자리가 오늘로 끌려오지 않게 한 번만.
         val viewport = maxWidth - TasSizes.TimelineCol
+        var centered by remember { mutableStateOf(false) }
         LaunchedEffect(sideways) {
             val i = columns.indexOfFirst { it.isToday }
-            if (!sideways || i < 0) return@LaunchedEffect
+            if (!sideways || i < 0 || centered) return@LaunchedEffect
             val center = WEEK_COL * columns.take(i).sumOf { it.lanes } + WEEK_COL * columns[i].lanes / 2
             hScroll.scrollTo(with(density) { (center - viewport / 2).roundToPx() }.coerceAtLeast(0))
+            centered = true
         }
         Column(Modifier.fillMaxSize()) {
             if (multi) {
