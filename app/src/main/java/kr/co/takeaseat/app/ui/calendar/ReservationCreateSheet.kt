@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeParseException
-import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.CREATE_PAYMENT_METHODS
 import kr.co.takeaseat.app.domain.FormError
 import kr.co.takeaseat.app.domain.FormField
@@ -79,7 +79,7 @@ import kr.co.takeaseat.app.ui.theme.drawBehindThemed
  * 웹 모바일 '+ 예약'처럼 오늘·지금(30분 반올림)으로 연다. 월 목록의 ＋ 는 그날 10:00 으로([initialDate]·[initialStart]).
  */
 @Composable
-fun ReservationCreateSheet(store: GuestStore, onDismiss: () -> Unit, initialDate: String? = null, initialStart: String? = null) {
+fun ReservationCreateSheet(store: TasStore, onDismiss: () -> Unit, initialDate: String? = null, initialStart: String? = null) {
     val snapshot by store.snapshot.collectAsState()
     val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }
     val catalogMap = remember(snapshot.services) { buildCatalogMap(snapshot.services) }

@@ -29,7 +29,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.DEFAULT_MESSAGE_TEMPLATES
 import kr.co.takeaseat.app.domain.MESSAGE_TEMPLATE_MAX_LENGTH
 import kr.co.takeaseat.app.domain.MESSAGE_VARIABLES
@@ -52,7 +52,7 @@ import kr.co.takeaseat.app.ui.theme.TasSizes
  * 보내는 일은 사장님이 한다(예약 상세 '손님에게 안내 보내기' → 복사·문자·카카오톡). 규칙은 `domain/MessageTemplate.kt`.
  */
 @Composable
-fun MessageTemplateScreen(store: GuestStore, modifier: Modifier = Modifier) {
+fun MessageTemplateScreen(store: TasStore, modifier: Modifier = Modifier) {
     val snapshot by store.snapshot.collectAsState()
     Column(modifier.fillMaxSize()) {
         ScreenHeader("안내 메시지")

@@ -62,7 +62,7 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
-import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.REVENUE_MAX_RANGE_DAYS
 import kr.co.takeaseat.app.domain.Reservation
 import kr.co.takeaseat.app.domain.RevenueDay
@@ -125,7 +125,7 @@ private enum class RevenueView { All, Chart, List }
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun RevenueScreen(store: GuestStore, modifier: Modifier = Modifier) {
+fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
     val snapshot by store.snapshot.collectAsState()
     val today = LocalDate.now()
     val initial = remember { defaultRevenueRange(today) }

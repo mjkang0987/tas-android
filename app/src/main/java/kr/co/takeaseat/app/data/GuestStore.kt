@@ -14,9 +14,9 @@ import kr.co.takeaseat.app.domain.emptyLocalDbSnapshot
  * 게스트(로그인 전) 데이터 — 웹 `features/local-db/storage.ts` 의 localStorage `takeaseat.local-db.v1` 자리.
  * 앱 내부 파일 하나에 웹과 같은 모양의 JSON 으로 둔다.
  */
-class GuestStore(private val file: File) {
+class GuestStore(private val file: File) : TasStore {
     private val _snapshot = MutableStateFlow(load())
-    val snapshot: StateFlow<LocalDbSnapshot> = _snapshot.asStateFlow()
+    override val snapshot: StateFlow<LocalDbSnapshot> = _snapshot.asStateFlow()
 
     private fun load(): LocalDbSnapshot {
         if (!file.exists()) return emptyLocalDbSnapshot().also(::write)
@@ -35,7 +35,7 @@ class GuestStore(private val file: File) {
         return emptyLocalDbSnapshot().also(::write)
     }
 
-    fun update(transform: (LocalDbSnapshot) -> LocalDbSnapshot) {
+    override fun update(transform: (LocalDbSnapshot) -> LocalDbSnapshot) {
         val next = transform(_snapshot.value)
         write(next)
         _snapshot.value = next

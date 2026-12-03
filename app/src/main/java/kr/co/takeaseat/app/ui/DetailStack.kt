@@ -9,7 +9,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.buildServiceColorMap
 import kr.co.takeaseat.app.domain.firstVisitDates
 import kr.co.takeaseat.app.domain.isNewCustomerVisit
@@ -42,7 +42,7 @@ fun rememberDetailStack(): DetailStack {
 
 /** [stack] 을 연 순서대로 그린다(창은 그린 순서대로 위에 뜬다). 지운 예약·고객은 목록에서 뺀다. */
 @Composable
-fun DetailSheets(store: GuestStore, stack: DetailStack) {
+fun DetailSheets(store: TasStore, stack: DetailStack) {
     val snapshot by store.snapshot.collectAsState()
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
     val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }

@@ -26,7 +26,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.LocalDbSnapshot
 import kr.co.takeaseat.app.domain.MessageKind
 import kr.co.takeaseat.app.domain.fillMessageTemplate
@@ -72,7 +72,7 @@ fun ToastState.offerReservationMessage(sheet: MessageSheetState, snapshot: Local
 
 /** 웹 ReservationMessageLayer — 앱 맨 위에 하나. 보내려던 예약이 사라지면(삭제) 닫는다 */
 @Composable
-fun ReservationMessageLayer(store: GuestStore, onEditTemplates: () -> Unit) {
+fun ReservationMessageLayer(store: TasStore, onEditTemplates: () -> Unit) {
     val sheet = LocalMessageSheet.current
     val target = sheet.target ?: return
     val snapshot by store.snapshot.collectAsState()
