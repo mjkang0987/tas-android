@@ -19,7 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -32,7 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
+import kr.co.takeaseat.app.data.AccountDeletion
 import kr.co.takeaseat.app.data.AccountProfile
 import kr.co.takeaseat.app.data.SessionStore
 import kr.co.takeaseat.app.ui.components.ActionButton
@@ -75,7 +75,13 @@ fun AccountScreen(session: SessionStore, role: String?, profile: AccountProfile?
             }
         }
     }
-    if (deleting) AccountDeleteSheet(owner = role == "owner", onDelete = session::deleteAccount, onDismiss = { deleting = false })
+    if (deleting) {
+        val deletion by session.deletion.collectAsState()
+        AccountDeleteSheet(
+            owner = role == "owner", deletion = deletion, onDelete = session::deleteAccount, onEdit = session::clearDeletionError,
+            onDismiss = { session.clearDeletionError(); deleting = false },
+        )
+    }
 }
 
 /** 웹 ROLE_LABELS — 오너·멤버, 없으면 '없음'. */
@@ -110,25 +116,11 @@ private fun InfoRow(label: String, value: String, first: Boolean = false) {
  * 실패 문구는 입력칸 아래에 띄우고 화면 낭독기에 바로 읽힌다.
  */
 @Composable
-private fun AccountDeleteSheet(owner: Boolean, onDelete: suspend () -> Unit, onDismiss: () -> Unit) {
+private fun AccountDeleteSheet(owner: Boolean, deletion: AccountDeletion, onDelete: () -> Unit, onEdit: () -> Unit, onDismiss: () -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
-    var loading by rememberSaveable { mutableStateOf(false) }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    val loading = deletion.loading
     val confirmed = input == CONFIRM_TEXT
-    fun submit() {
-        if (!confirmed || loading) return
-        loading = true
-        error = null
-        scope.launch {
-            try {
-                onDelete()
-            } catch (e: Exception) {
-                error = e.message ?: SessionStore.DELETE_FAILED
-                loading = false
-            }
-        }
-    }
+    fun submit() { if (confirmed && !loading) onDelete() }
     DetailSheet(
         title = "회원탈퇴",
         onDismiss = { if (!loading) onDismiss() },
@@ -153,11 +145,11 @@ private fun AccountDeleteSheet(owner: Boolean, onDelete: suspend () -> Unit, onD
             modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
         )
         TasTextField(
-            label = "확인을 위해 탈퇴를 입력해주세요.", value = input, onValueChange = { input = it; error = null },
+            label = "확인을 위해 탈퇴를 입력해주세요.", value = input, onValueChange = { input = it; onEdit() },
             placeholder = CONFIRM_TEXT, showLabel = false, enabled = !loading,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         )
-        error?.let { FieldError(it, Modifier.padding(top = 4.dp)) } // 나타나면 낭독기가 읽는다
+        deletion.error?.let { FieldError(it, Modifier.padding(top = 4.dp)) } // 나타나면 낭독기가 읽는다
     }
 }
 

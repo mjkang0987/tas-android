@@ -65,6 +65,7 @@ class SessionTest {
         assertEquals("탈퇴 처리에 실패했습니다.", SessionStore.deleteErrorMessage(ApiError.Forbidden))
         assertEquals("네트워크 오류가 발생했습니다.", SessionStore.deleteErrorMessage(ApiError.Transport(java.io.IOException())))
         assertNull(SessionStore.deleteErrorMessage(ApiError.Unauthorized))
+        assertEquals(listOf(false, true, false), listOf("owner", "staff", null).map(::isStaff)) // 게스트(null)는 멤버가 아니다
     }
 
     @Test fun `계정 정보 — 이메일 없는 SNS 계정도 읽고 권한은 웹 이름으로`() {

@@ -23,6 +23,12 @@ data class SessionUser(val userId: String = "", val storeId: String = "", val ro
 @Serializable
 data class AccountProfile(val nickname: String? = null, val email: String? = null)
 
+/** 회원탈퇴 진행 — 화면이 아니라 세션이 들고 있어 회전·접기로 화면이 다시 만들어져도 이어진다. */
+data class AccountDeletion(val loading: Boolean = false, val error: String? = null)
+
+/** 웹 isLoggedInStaff — 오너가 아닌 로그인 계정. 계정이 없으면(게스트) false. */
+fun isStaff(role: String?): Boolean = role != null && role != "owner"
+
 sealed interface SessionState {
     data object Loading : SessionState
     data object SignedOut : SessionState
@@ -57,6 +63,9 @@ class SessionStore(
     /** 로그인한 계정의 별명·이메일 — 로그인 직후와 계정 관리 화면을 열 때 받는다. 받기 전·실패면 null(화면은 '-'). */
     private val _profile = MutableStateFlow<AccountProfile?>(null)
     val profile: StateFlow<AccountProfile?> = _profile.asStateFlow()
+
+    private val _deletion = MutableStateFlow(AccountDeletion())
+    val deletion: StateFlow<AccountDeletion> = _deletion.asStateFlow()
 
     private var exchanging = false
 
@@ -140,6 +149,7 @@ class SessionStore(
     fun signOut() {
         tokens.clear()
         _profile.value = null
+        _deletion.value = AccountDeletion()
         onSignedOut() // 계정 매장 캐시를 기기에 남기지 않는다
         _state.value = SessionState.SignedOut
     }
@@ -158,16 +168,24 @@ class SessionStore(
 
     /**
      * 웹 AccountDeleteModal — DELETE /api/account/delete 뒤 로그아웃(오너면 서버가 매장 데이터까지 지운다).
-     * 실패하면 화면에 띄울 문구를 담은 예외를 던진다 — 서버가 준 문구, 없으면 웹 기본 문구.
+     * 실패하면 [deletion] 에 문구 — 서버가 준 문구, 없으면 웹 기본 문구. 앱 범위에서 돌려 화면이 사라져도 끝까지 간다.
      */
-    suspend fun deleteAccount() {
-        try {
-            api.send("api/account/delete", "DELETE")
-        } catch (e: ApiError) {
-            // 401 이면 이미 토큰이 끊겼다 — onUnauthorized 가 로그인 화면으로
-            throw IllegalStateException(deleteErrorMessage(e) ?: return)
+    fun deleteAccount() {
+        if (_deletion.value.loading) return
+        _deletion.value = AccountDeletion(loading = true)
+        scope.launch {
+            try {
+                api.send("api/account/delete", "DELETE")
+                signOut()
+            } catch (e: Exception) { // 401 이면 문구 없이 — onUnauthorized 가 로그인 화면으로
+                _deletion.value = AccountDeletion(error = if (e is ApiError) deleteErrorMessage(e) else DELETE_FAILED)
+            }
         }
-        signOut()
+    }
+
+    /** 탈퇴 확인창을 닫거나 다시 입력하면 지난 오류를 지운다. */
+    fun clearDeletionError() {
+        if (!_deletion.value.loading) _deletion.value = AccountDeletion()
     }
 
     /** 계정 매장을 처음 받지 못했다(네트워크 등) — loadSession 실패와 같이 이유를 띄우고 로그인 화면, 토큰은 남긴다. */
