@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,6 +92,7 @@ fun LoginScreen(
             .background(TasColors.Surface)
             .statusBarsPadding()
             .navigationBarsPadding()
+            .imePadding() // 키보드가 뜨면 그 위까지로 줄여 버튼까지 스크롤된다
             .verticalScroll(rememberScrollState()),
         contentAlignment = Alignment.Center,
     ) {
@@ -126,7 +129,7 @@ fun LoginScreen(
                 )
                 Spacer(Modifier.height(16.dp))
             }
-            InviteField(invite, onChange = { invite = it.uppercase().filter { c -> !c.isWhitespace() }.take(6) })
+            InviteField(invite, onChange = { invite = inviteInput(it) })
             Spacer(Modifier.height(20.dp))
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 PROVIDERS.forEach { p ->
@@ -169,7 +172,7 @@ private fun InviteField(value: String, onChange: (String) -> Unit) {
             singleLine = true,
             textStyle = TextStyle(color = TasColors.Black, fontSize = TasSizes.LargeFont, fontWeight = FontWeight.SemiBold, letterSpacing = 4.sp, textAlign = TextAlign.Center),
             cursorBrush = SolidColor(TasColors.Black),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }
@@ -187,6 +190,9 @@ private fun InviteField(value: String, onChange: (String) -> Unit) {
         )
     }
 }
+
+/** 초대코드 입력 — 웹처럼 대문자·6자. 코드는 영문·숫자라 한글 자판에서 들어온 글자·공백은 버린다. */
+internal fun inviteInput(raw: String): String = raw.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }.take(6)
 
 /** 웹 초대코드 초점 테두리 #2d7ff9. */
 private val InviteFocus = Color(0xFF2D7FF9)

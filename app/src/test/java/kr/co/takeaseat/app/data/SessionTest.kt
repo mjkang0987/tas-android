@@ -52,4 +52,9 @@ class SessionTest {
         assertEquals("Nonce mismatch", ApiClient.errorMessage("""{"error":"Nonce mismatch"}"""))
         assertNull(ApiClient.errorMessage("<html>"))
     }
+
+    @Test fun `초대코드는 영문·숫자 대문자 6자만`() {
+        assertEquals("AB12CD", kr.co.takeaseat.app.ui.login.inviteInput("ab 12cd뮤ㅊ9"))
+        assertEquals("", kr.co.takeaseat.app.ui.login.inviteInput("ㅁㄴㅇ"))
+    }
 }
