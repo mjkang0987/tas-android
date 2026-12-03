@@ -164,6 +164,7 @@ private fun TasApp(store: GuestStore, openReservationId: Int?, onReservationOpen
                                         settingsPage = when (dest) {
                                             AsideDestination.Store -> SettingsPage.STORE
                                             AsideDestination.Point -> SettingsPage.POINT
+                                            AsideDestination.Message -> SettingsPage.MESSAGE
                                             AsideDestination.Service -> SettingsPage.SERVICE
                                             AsideDestination.Assignee -> SettingsPage.ASSIGNEE
                                             else -> null

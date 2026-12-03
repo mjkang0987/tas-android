@@ -52,6 +52,8 @@ enum class TabIconKind(
     CustomerAdd(strokes = listOf("M6.5 8A3.5 3.5 0 1 0 13.5 8A3.5 3.5 0 1 0 6.5 8Z", "M3 21V18.5C3 16.6 4.6 15 6.5 15H13.5C15.4 15 17 16.6 17 18.5V21", "M19 8V14M16 11H22")),
     Store(strokes = listOf("M5 10.5H19V19.5H5V10.5ZM6.5 10.5V7.5C6.5 5.6 8.1 4 10 4H14C15.9 4 17.5 5.6 17.5 7.5V10.5M9 14H15")),
     Point(strokes = listOf("M20.5 12A8.5 8.5 0 1 1 3.5 12A8.5 8.5 0 1 1 20.5 12Z", "M12 8.5V15.5M9.5 10.5H14.5M9.5 13.5H14")),
+    // 웹 AsideMenuIcon 'message' — 말풍선 + 글줄 두 개
+    Message(strokes = listOf("M5 5.5H19C19.8 5.5 20.5 6.2 20.5 7V15C20.5 15.8 19.8 16.5 19 16.5H10L6 19.5V16.5H5C4.2 16.5 3.5 15.8 3.5 15V7C3.5 6.2 4.2 5.5 5 5.5Z", "M8 10H16M8 13H13")),
     Service(strokes = listOf("M7 5.5H17M7 10.5H17M7 15.5H13M5 5.5H5.01M5 10.5H5.01M5 15.5H5.01")),
     Assignee(
         strokes = listOf(

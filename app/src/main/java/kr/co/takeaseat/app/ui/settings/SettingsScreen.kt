@@ -65,6 +65,7 @@ object SettingsPage {
     const val SERVICE = "service"
     const val ASSIGNEE = "assignee"
     const val POINT = "point"
+    const val MESSAGE = "message"
 }
 
 /**
@@ -82,6 +83,7 @@ fun SettingsScreen(store: GuestStore, page: String?, onPage: (String?) -> Unit, 
         SettingsPage.SERVICE -> ServiceManageScreen(store, modifier)
         SettingsPage.ASSIGNEE -> AssigneeManageScreen(store, modifier)
         SettingsPage.POINT -> PointManageScreen(store, modifier)
+        SettingsPage.MESSAGE -> MessageTemplateScreen(store, modifier)
         else -> Column(modifier.fillMaxSize()) {
             ScreenHeader("설정")
             SettingsMenu(storeName = snapshot.storeName, serviceLabel = labels.service, assigneeLabel = labels.assignee, usePointSystem = snapshot.usePointSystem == true, onPage = onPage)
@@ -113,6 +115,9 @@ private fun SettingsMenu(storeName: String?, serviceLabel: String, assigneeLabel
                 MenuDivider()
                 MenuRow(PointIcon, "적립금 관리") { onPage(SettingsPage.POINT) }
             }
+            // 웹 settingsMenu 차례 — 적립금 다음, 서비스 앞
+            MenuDivider()
+            MenuRow(MessageIcon, "안내 메시지") { onPage(SettingsPage.MESSAGE) }
             MenuDivider()
             MenuRow(ServiceIcon, "$serviceLabel 관리") { onPage(SettingsPage.SERVICE) }
             MenuDivider()
@@ -212,4 +217,5 @@ private val BellIcon = TabIconKind.Bell.toImageVector(1.8f)
 private val PointIcon = TabIconKind.Point.toImageVector(1.8f)
 private val AssigneeIcon = TabIconKind.Assignee.toImageVector(1.8f)
 private val ServiceIcon = TabIconKind.Service.toImageVector(1.8f)
+private val MessageIcon = TabIconKind.Message.toImageVector(1.8f)
 private val ChevronRightIcon = svgLineIcon(24f, listOf("M9 6l6 6-6 6"), strokeWidth = 2f, name = "chevron-right")
