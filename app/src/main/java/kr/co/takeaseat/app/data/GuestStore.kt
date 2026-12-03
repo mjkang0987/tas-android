@@ -41,6 +41,12 @@ class GuestStore(private val file: File) {
         _snapshot.value = next
     }
 
+    /** 게스트 로그아웃 — 웹처럼 빈 매장으로 다시 시작한다. 망가진 파일 백업에도 옛 데이터가 있어 같이 지운다. */
+    fun reset() {
+        File(file.parentFile, "${file.name}.broken").delete()
+        update { emptyLocalDbSnapshot() }
+    }
+
     // 임시 파일에 쓰고 바꿔치기 — 쓰다가 죽어도 이전 파일이 남는다.
     private fun write(snapshot: LocalDbSnapshot) {
         val tmp = File(file.parentFile, "${file.name}.tmp")

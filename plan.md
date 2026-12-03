@@ -7,6 +7,22 @@
 
 ---
 
+## 🟡 진행 · 설정에 게스트 로그아웃·고객센터·사용 안내 (`claude/settings-guest-logout`, v0.8.0)
+
+### 요구 (2026-12-03, 사용자 "앱 게스트로 쓰는데 로그아웃이 어디 있냐")
+- 웹 `/menu`·iOS(#79·#80)에는 있는데 안드로이드 설정에만 없는 줄을 넣는다. 계정 관리·회원탈퇴는 로그인 기능이 생길 때.
+
+### 구현
+- 설정 메뉴 둘째 묶음(웹 `/menu` 차례): 고객센터 · 사용 안내 · 로그아웃(꺾쇠 없음). 묶음 아래 안내 줄 "게스트 데이터는 이 기기에만 저장돼요. 로그아웃하면 모두 삭제됩니다."(iOS 끝 문장 "로그인하면 계정으로 옮길 수 있어요"는 앱에 로그인이 없어 뺌).
+- 로그아웃: 웹 `AsideGuestLogout` 문구의 확인 창(기존 `ConfirmSheet` 를 settings 패키지에서 같이 쓰게 `internal`). 확인하면 `GuestStore.reset()`(빈 매장으로 다시 쓰고 `.broken` 백업도 지움) · 떠 있는 알림 지우기 · 캘린더 탭으로 · 토스트. 예약 알람은 데이터가 바뀌면 `ReminderScheduler.sync` 가 이미 정리한다. 웹 확인 창의 'SNS 계정 연동' 안내는 앱에 로그인이 없어 뺀다(iOS 와 같음).
+- 고객센터: 웹 `/inquiry` 를 브라우저로 연다(iOS 와 같음, 게스트도 쓸 수 있는 문의 폼).
+- 사용 안내: 웹 `MAIN_TOUR_STEPS` 6단계를 `DetailSheet` 한 장 목록으로(iOS `GuideView`). 앱에 없는 기능 문구(빈 칸 눌러 등록·멤버·네이버·쿠폰/회원권·예약 검색·예약 요청)는 뺀다.
+- 아이콘은 웹 `AsideMenuIcon` inquiry·guide, `AuthActionIcon` logout 경로 그대로.
+
+### 남긴 것
+- 넓은 화면 왼쪽 메뉴(웹 `Aside` 아래 고객센터·사용 안내·로그아웃)는 이번 범위 밖.
+---
+
 ## ✅ 완료 · 예약 안내 메시지 (`claude/notice-message`, v0.7.0)
 
 ### 요구 (2026-12-03, PM. 웹 `hair_reservations` `claude/reservation-notice-message` 와 같은 기능, iOS 는 이번에 빼요)

@@ -199,7 +199,7 @@ private fun TasApp(store: GuestStore, openReservationId: Int?, onReservationOpen
                                 )
                                 TasTab.Customers -> CustomersScreen(store, addRequested = customerAdd, onAddHandled = { customerAdd = false })
                                 TasTab.Revenue -> RevenueScreen(store)
-                                TasTab.Settings -> SettingsScreen(store, settingsPage, onPage = { settingsPage = it })
+                                TasTab.Settings -> SettingsScreen(store, settingsPage, onPage = { settingsPage = it }, onLoggedOut = { settingsPage = null; tab = TasTab.Calendar })
                             }
                         }
                     }

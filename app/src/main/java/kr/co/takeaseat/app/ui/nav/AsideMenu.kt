@@ -59,7 +59,7 @@ enum class AsideDestination { Revenue, Store, Point, Message, Service, Assignee,
 /**
  * 웹 `layout/Aside.tsx` — 넓은 화면(웹 641px 이상, 접은 폰을 편 폴드 등)에서 아래 탭바 대신 쓰는 왼쪽 메뉴(200dp, 어두운 바탕).
  * 차례: 로고 · 매장명 · 게스트 / 예약관리(일·3일·주·월·년) / 예약추가 · 고객추가 / 설정(매출 … 고객 명단).
- * 웹에 있는 계정 관리·멤버·네이버·SNS·고객센터는 앱에 아직 화면이 없어 뺀다(설정 메뉴 화면과 같은 규칙).
+ * 웹에 있는 계정 관리·멤버·네이버·SNS 는 앱에 아직 화면이 없어 뺀다. 고객센터·사용 안내·로그아웃은 설정 탭 메뉴에만 있다(왼쪽 메뉴는 아직).
  */
 @Composable
 fun AsideMenu(
