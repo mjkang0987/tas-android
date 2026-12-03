@@ -29,6 +29,7 @@ import kr.co.takeaseat.app.domain.ServiceItem
 import kr.co.takeaseat.app.domain.StoreBusinessHours
 import kr.co.takeaseat.app.domain.StoreSettings
 import kr.co.takeaseat.app.domain.emptyLocalDbSnapshot
+import kr.co.takeaseat.app.domain.firstVisitDates
 
 /**
  * 계정 매장 데이터 — 웹 calendarStore 의 로그인 경로. 화면 변경을 바로 보이고(낙관적) 바뀌기 전·뒤를 비교해 서버 API 로 보낸다.
@@ -158,6 +159,13 @@ class ServerStore(
             send("api/assignees", "PUT", AssigneesBody(next.assignees), AssigneesBody.serializer())
         }
 
+        // 웹 syncCustomerFirstVisitDates — 예약이 바뀌면 첫 방문일이 달라진 고객도 서버에 적는다(앱은 그릴 때 계산하지만 웹은 저장값을 쓴다)
+        if (next.reservations != prev.reservations) {
+            val dates = firstVisitDates(next.reservations)
+            val fix = { c: Customer -> if (c.deleted == true || dates[c.id] == c.firstVisitDate) c else c.copy(firstVisitDate = dates[c.id]) }
+            next = next.copy(customers = next.customers.map(fix))
+            set(_snapshot.value.let { it.copy(customers = it.customers.map(fix)) })
+        }
         val prevCustomers = prev.customers.associateBy { it.id }
         for (c in next.customers.filter { it.id !in prevCustomers }) {
             val id = call("api/customers", "POST", json.encodeToString(CustomerBody.serializer(), CustomerBody(c)))
@@ -193,10 +201,14 @@ class ServerStore(
             }
         }
 
-        // 고객 — 이력은 새 줄만(서버는 없는 id 만 넣고 지우지 않는다). 취소 환급은 서버가 이미 적었다.
+        // 고객 — 이력은 새 줄만(서버는 없는 id 만 넣고 지우지 않는다). 취소 환급은 서버가 이미 적었으니 그 고객은 첫 방문일만.
+        val live = _snapshot.value.customers.associateBy { it.id }
         val customers = next.customers.mapNotNull { c ->
             val before = prevCustomers[c.id] ?: return@mapNotNull c.takeIf { !it.memoTags.isNullOrEmpty() || !it.pointHistories.isNullOrEmpty() }
-            if (c == before || c.id in refunded || c.deleted == true) return@mapNotNull null
+            if (c == before || c.deleted == true) return@mapNotNull null
+            if (c.id in refunded) {
+                return@mapNotNull live[c.id]?.takeIf { it.firstVisitDate != before.firstVisitDate }?.copy(pointHistories = emptyList())
+            }
             val known = before.pointHistories.orEmpty().map { it.id }.toSet()
             c.copy(pointHistories = c.pointHistories.orEmpty().filterNot { it.id in known })
         }

@@ -29,7 +29,7 @@ class ServerStoreTest {
         paymentEntries = listOf(PaymentEntry("적립금", 5000), PaymentEntry("카드", 15000)), pointEarned = 0,
     )
     private val base = LocalDbSnapshot(
-        customers = listOf(Customer(1, "김손님", "01012345678", points = 0)),
+        customers = listOf(Customer(1, "김손님", "01012345678", points = 0, firstVisitDate = "2026-12-03")),
         reservations = listOf(paid),
         services = listOf(ServiceItem("커트", 60, "커트", 20000)),
         categoryBaseColors = mapOf("커트" to "#000000"),
@@ -47,14 +47,22 @@ class ServerStoreTest {
     private fun push(prev: LocalDbSnapshot, next: LocalDbSnapshot) = runBlocking { store.push(prev, next) }
     private fun sent() = calls.map { "${it.second} ${it.first}" }
 
-    @Test fun `취소는 PATCH 하나 — 서버가 돌려준 환급 줄로 바꾸고 고객은 다시 올리지 않는다`() {
+    @Test fun `취소는 PATCH — 서버가 돌려준 환급 줄로 바꾸고 앱이 만든 환급 줄은 올리지 않는다`() {
         replies["PATCH api/reservations"] = """{"pointRefund":{"customerId":1,"balance":5000,"history":{"id":"srv","type":"payment_adjust","delta":5000,"balance":5000,"description":"예약 취소","createdAt":"2026-12-03T00:00:00Z","relatedReservationId":1}}}"""
         val next = changeReservationStatus(base, 1, ReservationStatus.CANCELLED)
         push(base, next)
-        assertEquals(listOf("PATCH api/reservations"), sent())
+        assertEquals(listOf("PATCH api/reservations", "PUT api/customers"), sent()) // 뒤는 첫 방문일(남은 예약 없음)
         assertTrue(calls[0].third!!.contains("\"status\":\"cancelled\""))
+        assertTrue(calls[1].third!!.contains("\"pointHistories\":[]") && calls[1].third!!.contains("\"points\":5000"))
         val histories = store.snapshot.value.customers[0].pointHistories.orEmpty()
         assertEquals(listOf("srv"), histories.map { it.id })
+    }
+
+    @Test fun `취소로 첫 방문일이 바뀌면 고객은 첫 방문일만 다시 적는다`() {
+        replies["PATCH api/reservations"] = """{"pointRefund":null}"""
+        push(base, changeReservationStatus(base, 1, ReservationStatus.CANCELLED))
+        assertEquals(listOf("PATCH api/reservations", "PUT api/customers"), sent())
+        assertTrue(!calls[1].third!!.contains("firstVisitDate")) // 남은 예약이 없으니 비운다
     }
 
     @Test fun `되돌리기도 PATCH`() {
@@ -71,6 +79,7 @@ class ServerStoreTest {
         val next = withCustomer.copy(reservations = withCustomer.reservations + paid.copy(id = 2, customerId = newId, status = ReservationStatus.ACTIVE))
         push(base, next)
         assertEquals(listOf("POST api/customers", "POST api/reservations"), sent())
+        assertTrue(calls[0].third!!.contains("\"firstVisitDate\":\"2026-12-03\"")) // 웹처럼 첫 방문일을 실어 만든다
         assertTrue(calls[1].third!!.contains("\"customerId\":9"))
     }
 
