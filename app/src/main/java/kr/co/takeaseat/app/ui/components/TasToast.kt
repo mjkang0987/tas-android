@@ -3,11 +3,13 @@ package kr.co.takeaseat.app.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -29,6 +31,7 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -49,8 +52,15 @@ import kr.co.takeaseat.app.ui.theme.TasSizes
 /** 웹 ToastType. */
 enum class ToastType { Success, Error, Info }
 
+/** 웹 ToastAction — 알림 안 버튼 하나(예: '안내 보내기'). [key] 가 같은 것이 떠 있으면 다시 띄우지 않는다. */
+data class ToastAction(val label: String, val key: String? = null, val onClick: () -> Unit)
+
 /** [shownAt] — 띄운 시각(ms). 알림이 다른 창으로 옮겨 그려져도 3초를 처음부터 다시 세지 않게. */
-data class ToastItem(val id: Long, val message: String, val type: ToastType, val shownAt: Long)
+data class ToastItem(val id: Long, val message: String, val type: ToastType, val shownAt: Long, val action: ToastAction? = null)
+
+/** 웹 TOAST_MS · ACTION_TOAST_MS — 버튼이 있으면 누를 시간을 더 준다 */
+private const val TOAST_MS = 3000L
+private const val ACTION_TOAST_MS = 8000L
 
 /** 웹 useToastStore — 띄운 알림 목록. 같은 문구·종류가 떠 있으면 겹쳐 쌓지 않는다(한 동작이 같은 알림을 여러 번 부를 때). */
 @Stable
@@ -62,9 +72,11 @@ class ToastState {
      */
     internal val windows = mutableStateListOf<Any>()
     private var nextId = 0L
-    fun show(message: String, type: ToastType = ToastType.Success) {
-        if (toasts.any { it.message == message && it.type == type }) return
-        toasts += ToastItem(nextId++, message, type, System.currentTimeMillis())
+    fun show(message: String, type: ToastType = ToastType.Success, action: ToastAction? = null) {
+        // 버튼 달린 알림은 대상마다 따로다 — 같은 문구라도 막으면 뒤 예약의 안내를 잃는다(웹과 같다)
+        if (action == null && toasts.any { it.message == message && it.type == type && it.action == null }) return
+        if (action?.key != null && toasts.any { it.action?.key == action.key }) return
+        toasts += ToastItem(nextId++, message, type, System.currentTimeMillis(), action)
     }
     fun dismiss(id: Long) { toasts.removeAll { it.id == id } }
 }
@@ -83,11 +95,19 @@ fun ToastHost(state: ToastState, topInset: androidx.compose.ui.unit.Dp, window: 
     if (state.toasts.isEmpty() || state.windows.lastOrNull() != window) return
     val offsetY = with(LocalDensity.current) { (topInset + 48.dp + 50.dp).roundToPx() }
     val maxWidth = LocalConfiguration.current.screenWidthDp.dp - 32.dp
+    val a11y = LocalAccessibilityManager.current
     Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, offsetY), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             state.toasts.forEach { toast ->
                 key(toast.id) {
-                    LaunchedEffect(Unit) { delay(maxOf(0L, 3000L - (System.currentTimeMillis() - toast.shownAt))); state.dismiss(toast.id) }
+                    // 버튼이 있으면 접근성 설정('조치를 취할 시간')만큼 늘린다 — TalkBack 으로도 사라지기 전에 누르게(WCAG 2.2.1)
+                    val shownMs = if (toast.action == null) {
+                        TOAST_MS
+                    } else {
+                        a11y?.calculateRecommendedTimeoutMillis(ACTION_TOAST_MS, containsIcons = true, containsText = true, containsControls = true)
+                            ?: ACTION_TOAST_MS
+                    }
+                    LaunchedEffect(Unit) { delay(maxOf(0L, shownMs - (System.currentTimeMillis() - toast.shownAt))); state.dismiss(toast.id) }
                     ToastRow(toast, maxWidth) { state.dismiss(toast.id) }
                 }
             }
@@ -116,6 +136,22 @@ private fun ToastRow(toast: ToastItem, maxWidth: androidx.compose.ui.unit.Dp, on
     ) {
         Icon(toast.type.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
         Text(toast.message, color = Color.White, fontSize = TasSizes.MediumFont, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
+        toast.action?.let { action ->
+            // 웹 StyledAction — 흰 글자 위 테두리 버튼(바탕색과 상관없이 같은 모양), 높이 32
+            val actionShape = RoundedCornerShape(6.dp)
+            Box(
+                Modifier
+                    .heightIn(min = 32.dp)
+                    .clip(actionShape)
+                    .border(1.dp, Color.White, actionShape)
+                    .clickable(role = Role.Button) {
+                        action.onClick()
+                        onDismiss()
+                    }
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(action.label, color = Color.White, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold) }
+        }
         // 웹 ✕(16, 70% 흰색) — 누르는 자리 32
         Box(
             Modifier.size(32.dp).clickable(role = Role.Button, onClickLabel = "알림 닫기", onClick = onDismiss).semantics { contentDescription = "닫기" },
