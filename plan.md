@@ -7,6 +7,40 @@
 
 ---
 
+## 🟡 진행 · 로그인(계정 매장) — 21단계
+
+### 요구 (2026-12-03, 사용자 "만들자")
+- 웹·iOS 계정으로 쓰는 매장이 안드로이드에서 자기 데이터를 보게 한다. iOS 구현을 그대로 옮긴다.
+- 기준: iOS `SessionStore`·`LoginView`·`WebAuthSession`·`APIClient`·`TASService`·`AppConfig`, 서버 `mobile-auth/complete.ts`·`exchange.ts`·`auth/api-session.ts`.
+
+### 흐름 (iOS 와 같음)
+웹 `/login?callbackUrl=/api/mobile-auth/complete?nonce=…&mobile=1` 을 Custom Tabs 로 연다 → 소셜 로그인 →
+서버가 `…://auth/callback?code=` 로 돌려보냄 → 앱이 `POST /api/mobile-auth/exchange {code, nonce}` → Bearer accessToken(30일) 보관 →
+`GET /api/store` 로 세션 확정(401 이면 토큰 버리고 로그인 화면).
+
+### 서버에 필요한 것 (PM 보고 2026-12-03)
+- `complete.ts` 가 `tasios://auth/callback` 고정이다. 안드로이드용: `complete?nonce=…&app=android` 면 `tasandroid://auth/callback`(A안).
+  대안 B: 앱이 `tasios` 스킴을 등록(서버 수정 없음). 결정 전까지 A 로 만들고 로컬 서버에 A 패치를 커밋 없이 얹어 검증한다.
+
+### 단계 (단계별 PR, 순서대로 머지)
+- ① 로그인·세션 (`claude/android-login`) — `AppConfig`(서버 주소: gradle `tasApiBaseUrl`, 기본 운영) · `ApiClient`(HttpURLConnection + kotlinx.serialization, 새 의존성 없음) ·
+  `TokenStore`(Android Keystore AES-GCM 로 암호화해 SharedPreferences 에, EncryptedSharedPreferences 는 지원 중단이라 안 씀) ·
+  `SessionStore`(loading·signedOut·guest·signedIn, 로그인 시작 nonce 는 프로세스가 죽어도 남게 저장) · 로그인 화면(웹 `/login` 카드) · 딥링크 `tasandroid://auth/callback` ·
+  Custom Tabs(`androidx.browser`). 만료: iOS 처럼 시작 때 401 이면 로그인 화면, 더해서 쓰는 중 401 도 로그인 화면으로.
+  **출시 빌드에서는 로그인 화면을 숨긴다(`LOGIN_ENABLED`)** — ②~④ 가 다 들어가야 계정 매장이 쓸 수 있고, Play 는 앱 안 계정 삭제(④)를 요구한다. ④ 에서 켠다.
+- ② 서버 데이터 읽기·쓰기 — 화면이 쓰는 `GuestStore`(snapshot + update)를 저장소 인터페이스로 빼고 서버 구현을 붙인다. 쓰기 28곳은 iOS `TASService` 처럼 동작별 메서드로.
+- ③ 게스트 → 계정 이관 — `/api/migrate-local`, 동의 버전 확인 뒤, 409 면 병합 확인, 같은 이름 담당자 병합 확인(iOS 와 같음).
+- ④ 계정 관리·탈퇴 — 설정에 계정 관리(사용 상태·별명·이메일·로그아웃·회원탈퇴), `GET /api/account/me`·`DELETE /api/account/delete`(tas #324). `LOGIN_ENABLED` 켬.
+
+### 새로 만드는 부품 (이유)
+- 로그인 화면: 웹 `/login` 에 해당하는 화면이 앱에 없다. 입력칸·보조 버튼은 기존 부품을 쓰고, 소셜 버튼(웹 색 그대로)만 화면 안 private 으로 둔다.
+
+### 확인할 것
+- 로컬 `hair_reservations`(로컬 Postgres·테스트 계정)로: 코드 교환·nonce 불일치 401·만료 토큰 401→로그인 화면·로그아웃.
+  소셜 로그인 자체는 로컬 키가 없으면 앱이 저장한 nonce 로 테스트 code 를 만들어 딥링크로 넣는다(iOS #324 확인 방식).
+
+---
+
 ## ✅ 완료 · 태블릿 점검 (`claude/tablet-check`, v0.6.5)
 
 ### 요구 (2026-12-03, 세 플랫폼 태블릿 동시 점검)
