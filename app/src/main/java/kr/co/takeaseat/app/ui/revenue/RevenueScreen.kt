@@ -463,7 +463,7 @@ private fun RowScope.KpiCard(item: KpiItem, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(label, color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont)
-        Text(value, color = TasColors.Black, fontSize = BigFont, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(value, color = TasColors.Black, fontSize = BigFont, fontWeight = FontWeight.Bold) // 웹처럼 좁으면 줄내림(5열·큰 글씨에서 잘리지 않게)
         if (sub != null) Text(sub, color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont)
     }
 }
