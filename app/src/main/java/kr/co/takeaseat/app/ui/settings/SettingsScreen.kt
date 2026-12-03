@@ -100,7 +100,7 @@ fun SettingsScreen(store: GuestStore, page: String?, onPage: (String?) -> Unit, 
                 // 웹 AsideGuestLogout 문구. 'SNS 계정 연동' 안내는 앱에 로그인이 없어 뺀다(iOS 와 같음).
                 ConfirmSheet(
                     title = "로그아웃할까요?",
-                    message = "이 기기에 저장된 예약·서비스·담당자·고객명단이 모두 삭제되며,\n되돌릴 수 없습니다.",
+                    message = "이 기기에 저장된 예약·서비스·담당자·고객명단이 모두 삭제되며, 되돌릴 수 없습니다.",
                     confirm = "로그아웃",
                     onDismiss = { confirmLogout = false },
                 ) {
