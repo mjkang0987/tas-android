@@ -18,6 +18,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -86,6 +90,11 @@ class ToastState {
         toasts += ToastItem(nextId++, message, type, System.currentTimeMillis(), action)
     }
     fun dismiss(id: Long) { toasts.removeAll { it.id == id } }
+    /** 다른 앱에서 돌아와 시간을 처음부터 다시 셀 때 — 기록해 둬야 다른 창으로 옮겨 그려도 남은 시간이 맞다 */
+    internal fun restart(id: Long) {
+        val i = toasts.indexOfFirst { it.id == id }
+        if (i >= 0) toasts[i] = toasts[i].copy(shownAt = System.currentTimeMillis())
+    }
 }
 
 /** 화면 어디서나 `LocalToast.current.show(…)`. 앱 맨 위(TasApp)에서 넣는다. */
@@ -107,7 +116,13 @@ fun ToastHost(state: ToastState, topInset: androidx.compose.ui.unit.Dp, window: 
     val context = LocalContext.current
     val lifecycle = generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<LifecycleOwner>().firstOrNull()?.lifecycle
         ?: LocalLifecycleOwner.current.lifecycle
-    val touchExploration = context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+    val manager = context.getSystemService(AccessibilityManager::class.java)
+    var touchExploration by remember { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { touchExploration = it }
+        manager?.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+    }
     Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, offsetY), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             state.toasts.forEach { toast ->
@@ -123,12 +138,13 @@ fun ToastHost(state: ToastState, topInset: androidx.compose.ui.unit.Dp, window: 
                     val keep = toast.action != null && touchExploration
                     // 다른 앱(문자·공유 창)에 가 있는 동안엔 세지 않는다 — 돌아오면 처음부터 센다(결과 알림을 사장님이 보게).
                     // 문자 앱을 여는 동작은 알림을 띄우자마자 앱을 멈춰, 멈춘 뒤 시작했으면 그것도 돌아온 것으로 친다
-                    if (!keep) LaunchedEffect(Unit) {
+                    if (!keep) LaunchedEffect(toast.id, keep) {
                         var fresh = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                            val wait = if (fresh) maxOf(0L, shownMs - (System.currentTimeMillis() - toast.shownAt)) else shownMs
+                            if (!fresh) state.restart(toast.id)
                             fresh = false
-                            delay(wait)
+                            val shownAt = state.toasts.firstOrNull { it.id == toast.id }?.shownAt ?: return@repeatOnLifecycle
+                            delay(maxOf(0L, shownMs - (System.currentTimeMillis() - shownAt)))
                             state.dismiss(toast.id)
                         }
                     }
