@@ -53,6 +53,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import kr.co.takeaseat.app.domain.Assignee
@@ -252,18 +255,39 @@ private fun AssigneeFilter(
  */
 @Composable
 fun CalendarViewTabs(selected: CalendarView, onSelect: (CalendarView) -> Unit, modifier: Modifier = Modifier) {
+    SegmentedTabs(
+        labels = CalendarView.entries.map { it.label },
+        selectedIndex = CalendarView.entries.indexOf(selected),
+        onSelect = { onSelect(CalendarView.entries[it]) },
+        modifier = modifier.padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 4.dp),
+    )
+}
+
+/**
+ * 회색 캡슐 트랙 안의 고르기 탭(웹 `MobileViewTabs` · `NotificationCenter` StyledTabs 같은 모양). 고른 칸은 흰 캡슐 + 브랜드색 + 그림자 sm.
+ * [role] — 보기 탭은 Tab, 하나 고르기(안내 종류, 웹 라디오)는 RadioButton.
+ */
+@Composable
+internal fun SegmentedTabs(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    role: Role = Role.Tab,
+    fontSize: TextUnit = TasSizes.TinyFont,
+    minHeight: Dp = 0.dp,
+) {
     Row(
         modifier
             .fillMaxWidth()
-            .padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 4.dp)
             .clip(TasShapes.Chip)
             .background(TasColors.Gray2)
             .padding(3.dp)
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        CalendarView.entries.forEach { view ->
-            val active = view == selected
+        labels.forEachIndexed { index, label ->
+            val active = index == selectedIndex
             Box(
                 Modifier
                     .weight(1f)
@@ -273,17 +297,18 @@ fun CalendarViewTabs(selected: CalendarView, onSelect: (CalendarView) -> Unit, m
                     )
                     .clip(TasShapes.Chip)
                     .background(if (active) TasColors.Surface else Color.Transparent)
-                    .selectable(selected = active, role = Role.Tab) { onSelect(view) }
+                    .selectable(selected = active, role = role) { onSelect(index) }
+                    .heightIn(min = minHeight)
                     .padding(vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    view.label,
+                    label,
                     color = if (active) TasColors.Brand else TasColors.DarkGray,
-                    fontSize = TasSizes.TinyFont,
+                    fontSize = fontSize,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    modifier = Modifier.lineBox(12.sp, TasSizes.TinyFont),
+                    modifier = Modifier.lineBox(fontSize * 1.2f, fontSize), // 웹 line-height normal(1.2)
                 )
             }
         }
