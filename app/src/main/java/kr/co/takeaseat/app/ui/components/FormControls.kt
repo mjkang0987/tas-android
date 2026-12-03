@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
@@ -242,7 +243,16 @@ fun TasTextArea(
     val focused by interaction.collectIsFocusedAsState()
     BasicTextField(
         value = value,
-        onValueChange = { v -> if (maxLength == null || v.text.length <= maxLength) onValueChange(v) },
+        // 넘치면 넘는 부분만 자른다(웹 maxLength — 붙여 넣기를 통째로 버리지 않는다). 이모지를 반으로 자르지 않게
+        onValueChange = { v ->
+            if (maxLength == null || v.text.length <= maxLength) {
+                onValueChange(v)
+            } else {
+                val end = if (Character.isHighSurrogate(v.text[maxLength - 1])) maxLength - 1 else maxLength
+                val cut = v.text.take(end)
+                onValueChange(TextFieldValue(cut, TextRange(minOf(v.selection.end, cut.length))))
+            }
+        },
         minLines = minLines,
         textStyle = TextStyle(color = TasColors.Black, fontSize = TasSizes.MediumFont, lineHeight = TasSizes.MediumFont * 1.6f),
         cursorBrush = SolidColor(TasColors.Brand),
