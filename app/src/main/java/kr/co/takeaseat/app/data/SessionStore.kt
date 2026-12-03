@@ -89,22 +89,24 @@ class SessionStore(
     /** `tasandroid://auth/callback?code=…|error=…` 처리. 우리 콜백이 아니면 false. */
     fun handleCallback(uri: String): Boolean {
         val link = AuthDeepLink.parse(uri) ?: return false
-        if (_state.value != SessionState.SignedOut) return true // 로그인 화면이 아닐 때 온 오래된 콜백은 버린다
-        val nonce = tokens.pendingNonce
+        // 로그인 화면에서 시작한 로그인이 없으면(오래된·다른 앱이 보낸 콜백) 버린다. 스킴은 어느 앱이든 부를 수 있다
+        if (_state.value != SessionState.SignedOut) return true
+        val nonce = tokens.pendingNonce ?: return true
         tokens.pendingNonce = null // 한 번만 — 같은 콜백이 다시 와도 두 번 바꾸지 않는다
         when (link) {
             is AuthDeepLink.Error -> { _authenticating.value = null; _lastError.value = message(link.reason) }
             is AuthDeepLink.Code -> {
-                if (nonce == null) { _authenticating.value = null; _lastError.value = "로그인을 다시 시도해주세요."; return true }
                 exchanging = true
+                // 브라우저에 가 있는 사이 프로세스가 죽었다 돌아오면 진행 표시가 없다 — 버튼을 막아 두 번 시작하지 않게
+                if (_authenticating.value == null) _authenticating.value = ""
                 scope.launch {
                     try {
                         val body = ApiClient.json.encodeToString(ExchangeBody.serializer(), ExchangeBody(link.code, nonce))
                         val resp = ApiClient.json.decodeFromString(ExchangeResponse.serializer(), api.send("api/mobile-auth/exchange", "POST", body))
                         tokens.save(resp.accessToken)
                         loadSession(fromSignIn = true)
-                    } catch (e: ApiError) {
-                        _lastError.value = if (e is ApiError.Unauthorized) "로그인에 실패했습니다. 다시 시도해주세요." else e.message
+                    } catch (e: Exception) { // 해석 실패·Keystore 오류도 — 잡지 않으면 앱이 죽는다(iOS 는 모든 오류를 받는다)
+                        _lastError.value = if (e is ApiError && e !is ApiError.Unauthorized) e.message else "로그인에 실패했습니다. 다시 시도해주세요."
                     } finally {
                         exchanging = false
                         _authenticating.value = null
@@ -126,9 +128,10 @@ class SessionStore(
             val store = ApiClient.json.decodeFromString(StoreName.serializer(), api.send("api/store"))
             val user = tokens.token?.let(::decodeClaims) ?: SessionUser()
             _state.value = SessionState.SignedIn(user, store.storeName)
-        } catch (e: ApiError) {
+        } catch (e: Exception) { // 공용 와이파이 로그인 페이지처럼 200 인데 JSON 이 아니어도 죽지 않고 로그인 화면으로
             if (e is ApiError.Unauthorized) tokens.clear()
-            if (fromSignIn) _lastError.value = e.message
+            // 401 은 다시 로그인하면 되니 말없이, 그 밖(네트워크 등)은 왜 로그인 화면인지 알린다. 토큰은 남겨 다음 실행에 다시 확인
+            if (e !is ApiError.Unauthorized || fromSignIn) _lastError.value = (e as? ApiError)?.message ?: "서버 응답을 확인하지 못했습니다. 잠시 뒤 다시 시도해주세요."
             _state.value = SessionState.SignedOut
         }
     }
@@ -166,8 +169,8 @@ class SessionStore(
         /** 서버 콜백 오류 사유 문구 — iOS `message(for:)`. */
         internal fun message(reason: String): String = when (reason) {
             "no_store" -> "매장이 없습니다. 웹에서 온보딩을 먼저 완료해주세요."
-            "no_session" -> "로그인에 실패했습니다. 다시 시도해주세요."
-            else -> "로그인 오류: $reason"
+            // 그 밖의 사유는 서버가 보내지 않는다 — 다른 앱이 보낸 글을 그대로 띄우지 않게 고정 문구
+            else -> "로그인에 실패했습니다. 다시 시도해주세요."
         }
     }
 }
@@ -178,8 +181,10 @@ sealed interface AuthDeepLink {
     data class Error(val reason: String) : AuthDeepLink
 
     companion object {
-        fun parse(raw: String): AuthDeepLink? {
-            val uri = runCatching { URI(raw) }.getOrNull() ?: return null
+        fun parse(raw: String): AuthDeepLink? = runCatching { parseOrThrow(raw) }.getOrNull() // 깨진 %인코딩도 null
+
+        private fun parseOrThrow(raw: String): AuthDeepLink? {
+            val uri = URI(raw)
             if (uri.scheme != AppConfig.CALLBACK_SCHEME || uri.host != "auth" || uri.path != "/callback") return null
             val query = uri.rawQuery.orEmpty().split('&').mapNotNull {
                 val (k, v) = it.split('=', limit = 2).takeIf { p -> p.size == 2 } ?: return@mapNotNull null

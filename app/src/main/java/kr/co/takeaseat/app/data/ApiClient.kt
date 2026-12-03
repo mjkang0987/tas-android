@@ -68,9 +68,12 @@ class ApiClient(private val tokens: TokenStore, private val baseUrl: String = Ap
             throw ApiError.Transport(e)
         }
         try {
-            val status = try { conn.responseCode } catch (e: IOException) { throw ApiError.Transport(e) }
-            val text = (if (status in 200..299) conn.inputStream else conn.errorStream)
-                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val (status, text) = try {
+                val code = conn.responseCode
+                code to (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            } catch (e: IOException) {
+                throw ApiError.Transport(e) // 본문을 읽다 끊겨도 같은 네트워크 오류로
+            }
             when (status) {
                 in 200..299 -> text
                 401 -> { onUnauthorized(); throw ApiError.Unauthorized }
