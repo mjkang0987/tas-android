@@ -47,6 +47,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import android.content.ContextWrapper
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kr.co.takeaseat.app.ui.theme.TasColors
 import kr.co.takeaseat.app.ui.theme.TasSizes
@@ -98,7 +103,11 @@ fun ToastHost(state: ToastState, topInset: androidx.compose.ui.unit.Dp, window: 
     val offsetY = with(LocalDensity.current) { (topInset + 48.dp + 50.dp).roundToPx() }
     val maxWidth = LocalConfiguration.current.screenWidthDp.dp - 32.dp
     val a11y = LocalAccessibilityManager.current
-    val touchExploration = LocalContext.current.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+    // 상세 창(Dialog)의 생명주기는 다른 앱에 다녀와도 멈추지 않아 액티비티 것을 쓴다
+    val context = LocalContext.current
+    val lifecycle = generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<LifecycleOwner>().firstOrNull()?.lifecycle
+        ?: LocalLifecycleOwner.current.lifecycle
+    val touchExploration = context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
     Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, offsetY), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             state.toasts.forEach { toast ->
@@ -112,7 +121,17 @@ fun ToastHost(state: ToastState, topInset: androidx.compose.ui.unit.Dp, window: 
                     }
                     // TalkBack 을 켰으면 버튼 달린 알림은 저절로 닫지 않는다(머티리얼 스낵바와 같다) — 쓸어 넘겨 찾아가는 사이 사라지지 않게. ✕ 로 닫는다
                     val keep = toast.action != null && touchExploration
-                    if (!keep) LaunchedEffect(Unit) { delay(maxOf(0L, shownMs - (System.currentTimeMillis() - toast.shownAt))); state.dismiss(toast.id) }
+                    // 다른 앱(문자·공유 창)에 가 있는 동안엔 세지 않는다 — 돌아오면 처음부터 센다(결과 알림을 사장님이 보게).
+                    // 문자 앱을 여는 동작은 알림을 띄우자마자 앱을 멈춰, 멈춘 뒤 시작했으면 그것도 돌아온 것으로 친다
+                    if (!keep) LaunchedEffect(Unit) {
+                        var fresh = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                            val wait = if (fresh) maxOf(0L, shownMs - (System.currentTimeMillis() - toast.shownAt)) else shownMs
+                            fresh = false
+                            delay(wait)
+                            state.dismiss(toast.id)
+                        }
+                    }
                     ToastRow(toast, maxWidth) { state.dismiss(toast.id) }
                 }
             }
