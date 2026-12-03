@@ -51,6 +51,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kr.co.takeaseat.app.data.GuestStore
@@ -79,7 +81,11 @@ object SettingsPage {
  * [page] 가 있으면 그 하위 화면 — 뒤로 가기·설정 탭 다시 누르기로 메뉴로 돌아온다(웹은 탭을 다시 눌러 /menu 로).
  */
 @Composable
-fun SettingsScreen(store: TasStore, page: String?, onPage: (String?) -> Unit, onLoggedOut: () -> Unit, modifier: Modifier = Modifier, onSignOut: (() -> Unit)? = null) {
+fun SettingsScreen(
+    store: TasStore, page: String?, onPage: (String?) -> Unit, onLoggedOut: () -> Unit, modifier: Modifier = Modifier,
+    onSignOut: (() -> Unit)? = null,
+    onLinkAccount: (() -> Unit)? = null, // 게스트 — 데이터를 지우지 않고 로그인 화면으로(로그인하면 이관)
+) {
     val snapshot by store.snapshot.collectAsState()
     val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }
     val context = LocalContext.current
@@ -100,12 +106,26 @@ fun SettingsScreen(store: TasStore, page: String?, onPage: (String?) -> Unit, on
                 guest = onSignOut == null, onPage = onPage, onGuide = { showGuide = true }, onLogout = onSignOut ?: { confirmLogout = true },
             )
             if (confirmLogout) {
-                // 웹 AsideGuestLogout 문구. 'SNS 계정 연동' 안내는 앱에 로그인이 없어 뺀다(iOS 와 같음).
+                // 웹 AsideGuestLogout 문구. 'SNS 계정 연동' 안내는 로그인을 켠 빌드에서만(로그인 화면이 없으면 갈 곳이 없다)
                 ConfirmSheet(
                     title = "로그아웃할까요?",
                     message = "이 기기에 저장된 예약·서비스·담당자·고객명단이 모두 삭제되며, 되돌릴 수 없습니다.",
                     confirm = "로그아웃",
                     onDismiss = { confirmLogout = false },
+                    extra = onLinkAccount?.let { link -> {
+                        Text(
+                            "SNS 계정을 연동하면 지금 데이터를 계정에 보관하고 다른 기기에서도 쓸 수 있습니다.",
+                            color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont, lineHeight = 19.sp, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                        )
+                        Text(
+                            "SNS 계정 연동하기",
+                            color = TasColors.Brand, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).wrapContentHeight()
+                                .clickable(role = Role.Button) { confirmLogout = false; link() },
+                        )
+                    } },
                 ) {
                     confirmLogout = false
                     (store as? GuestStore)?.reset() // 예약 알람은 데이터가 바뀌면 ReminderScheduler.sync 가 거둔다
