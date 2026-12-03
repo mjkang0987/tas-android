@@ -18,7 +18,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1 // CI(play.yml)가 실행 번호로 넣는다
-        versionName = "0.7.0"
+        versionName = "0.8.0"
     }
 
     signingConfigs {
