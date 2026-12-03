@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -221,6 +222,48 @@ fun TasTextField(
         )
         if (error != null) FieldError(error, scrollKey = errorKey)
     }
+}
+
+/**
+ * 라벨 + 여러 줄 입력(웹 textarea + formControlStyle). [TasTextField] 와 같은 테두리·라벨·초점 링.
+ * 값은 [TextFieldValue] — 커서 자리에 글을 넣는 화면(안내 문구 틀의 값 넣기)이 쓴다. [maxLength] 는 UTF-16 길이(웹 maxLength 와 같다).
+ */
+@Composable
+fun TasTextArea(
+    label: String,
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    modifier: Modifier = Modifier,
+    minLines: Int = 5,
+    maxLength: Int? = null,
+    showLabel: Boolean = true,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    BasicTextField(
+        value = value,
+        onValueChange = { v -> if (maxLength == null || v.text.length <= maxLength) onValueChange(v) },
+        minLines = minLines,
+        textStyle = TextStyle(color = TasColors.Black, fontSize = TasSizes.MediumFont, lineHeight = TasSizes.MediumFont * 1.6f),
+        cursorBrush = SolidColor(TasColors.Brand),
+        interactionSource = interaction,
+        modifier = modifier.fillMaxWidth(),
+        decorationBox = { inner ->
+            // 라벨을 장식 상자 안에 둬 칸이 제 이름으로 읽힌다([TasTextField] 와 같다)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (showLabel) {
+                    Text(label, color = TasColors.DarkGray, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold)
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .formControl(focused)
+                        .semantics { if (!showLabel) contentDescription = label }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) { inner() }
+            }
+        },
+    )
 }
 
 /**
