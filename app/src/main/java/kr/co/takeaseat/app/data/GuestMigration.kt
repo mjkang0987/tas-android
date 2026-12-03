@@ -53,6 +53,7 @@ class GuestMigration(
     private var generation = 0 // 로그아웃마다 +1 — 그 전 계정의 결과는 화면에 띄우지 않는다
     private var storeName = ""
     private var lastMerge: MigrationPhase.AssigneeMerge? = null
+    private var dismissed = false // 병합 확인을 닫았다 — 화면 회전으로 다시 묻지 않고 다음 실행에
 
     /** 담당자 호칭(업종별) — 화면이 넣는다. */
     var assigneeLabel = "담당자"
@@ -60,7 +61,7 @@ class GuestMigration(
     /** 로그인 직후 — 웹: 사장님이고 게스트가 온보딩을 마쳤거나 건너뛰었으면(onboarded) 데이터가 비어도 보낸다. */
     fun start(role: String, accountStoreName: String) {
         val snapshot = guest()
-        if (role != "owner" || !snapshot.onboarded || _phase.value != MigrationPhase.Idle || job?.isActive == true) return
+        if (dismissed || role != "owner" || !snapshot.onboarded || _phase.value != MigrationPhase.Idle || job?.isActive == true) return
         storeName = accountStoreName
         val at = generation
         job = scope.launch {
@@ -125,7 +126,7 @@ class GuestMigration(
         val p = _phase.value
         if (p == MigrationPhase.Merging || (p is MigrationPhase.AssigneeMerge && p.processing)) return
         val migrated = p is MigrationPhase.AssigneeMerge || (p is MigrationPhase.Error && p.migrated)
-        if (migrated) done() else _phase.value = MigrationPhase.Idle
+        if (migrated) done() else { dismissed = true; _phase.value = MigrationPhase.Idle }
     }
 
     fun toggle(newAssigneeId: Int) {
@@ -161,6 +162,7 @@ class GuestMigration(
     /** 로그아웃 — 묻던 창은 그 계정 것이라 닫는다. 보내던 이관은 끝까지 가서 게스트 데이터를 정리한다. */
     fun reset() {
         generation++
+        dismissed = false
         _phase.value = MigrationPhase.Idle
         lastMerge = null
     }

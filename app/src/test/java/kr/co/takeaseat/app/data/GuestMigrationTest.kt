@@ -132,4 +132,13 @@ class GuestMigrationTest {
         assertEquals(guestData, guest)
         assertEquals(MigrationPhase.Idle, m.phase.value)
     }
+
+    @Test fun `병합 확인을 닫으면 화면이 다시 만들어져도 다시 묻지 않는다`() {
+        replies["POST api/migrate-local"] = { conflict() }
+        m.start("owner", "계정가게")
+        m.dismiss()
+        m.start("owner", "계정가게")
+        assertEquals(1, calls.size)
+        assertEquals(guestData, guest)
+    }
 }
