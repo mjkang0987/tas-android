@@ -138,7 +138,7 @@ private fun LateAlertCard(minutes: Int, onSave: (Int) -> Unit) {
 
 /** 웹 StyledStoreCard — 1px 옅은 회색, 8 둥글게, 그림자 sm, 안 10 8, 사이 10. 머리 = 제목(16 굵게) + 오른쪽 버튼. */
 @Composable
-private fun StoreCard(title: String, actions: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+internal fun StoreCard(title: String, actions: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Column(
         Modifier

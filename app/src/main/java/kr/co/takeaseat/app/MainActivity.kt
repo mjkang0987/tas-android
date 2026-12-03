@@ -1,5 +1,8 @@
 package kr.co.takeaseat.app
 
+import kr.co.takeaseat.app.ui.calendar.LocalMessageSheet
+import kr.co.takeaseat.app.ui.calendar.MessageSheetState
+import kr.co.takeaseat.app.ui.calendar.ReservationMessageLayer
 import kr.co.takeaseat.app.ui.components.ToastState
 import kr.co.takeaseat.app.ui.components.ToastHost
 import kr.co.takeaseat.app.ui.components.LocalToast
@@ -112,13 +115,16 @@ private fun TasApp(store: GuestStore, openReservationId: Int?, onReservationOpen
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
     // 웹 ToastContainer — 어느 화면에서든 LocalToast.current.show(…)
     val toast = remember { ToastState() }
+    // 예약 안내 보내기 시트 — 앱에 하나(웹 _app 의 ReservationMessageLayer)
+    // 화면을 다시 만들면(회전 등) 닫힌다 — 되살리면 되살아난 상세 창 뒤에 깔려 가려졌다(창 순서는 만든 순서). 상세는 남아 다시 누르면 된다
+    val messageSheet = remember { MessageSheetState() }
     // 넓은 화면 왼쪽 메뉴가 화면에 보내는 요청(보기 바꾸기·예약추가·고객추가)
     var calendarCommand by remember { mutableStateOf<CalendarCommand?>(null) }
     var calendarView by rememberSaveable { mutableStateOf(CalendarView.Day) }
     var customerAdd by remember { mutableStateOf(false) }
     // 웹 aside-visible(localStorage) — 다시 켜도 열려 있던 그대로
     var asideOpen by rememberSaveable { mutableStateOf(AsidePrefs.open(context)) }
-    CompositionLocalProvider(LocalToast provides toast) {
+    CompositionLocalProvider(LocalToast provides toast, LocalMessageSheet provides messageSheet) {
         // 웹 641px 이상(펼친 폴드·태블릿) = 아래 탭바 대신 왼쪽 메뉴(웹 Aside). 640 이하 = 지금 그대로.
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > WIDE_MIN
@@ -164,6 +170,7 @@ private fun TasApp(store: GuestStore, openReservationId: Int?, onReservationOpen
                                         settingsPage = when (dest) {
                                             AsideDestination.Store -> SettingsPage.STORE
                                             AsideDestination.Point -> SettingsPage.POINT
+                                            AsideDestination.Message -> SettingsPage.MESSAGE
                                             AsideDestination.Service -> SettingsPage.SERVICE
                                             AsideDestination.Assignee -> SettingsPage.ASSIGNEE
                                             else -> null
@@ -203,6 +210,10 @@ private fun TasApp(store: GuestStore, openReservationId: Int?, onReservationOpen
                 })
             }
         }
+        ReservationMessageLayer(store, onEditTemplates = {
+            tab = TasTab.Settings
+            settingsPage = SettingsPage.MESSAGE
+        })
         ToastHost(toast, topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
     }
 }

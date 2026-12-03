@@ -68,6 +68,7 @@ object SettingsPage {
     const val SERVICE = "service"
     const val ASSIGNEE = "assignee"
     const val POINT = "point"
+    const val MESSAGE = "message"
 }
 
 /**
@@ -90,6 +91,7 @@ fun SettingsScreen(store: GuestStore, page: String?, onPage: (String?) -> Unit, 
         SettingsPage.SERVICE -> ServiceManageScreen(store, modifier)
         SettingsPage.ASSIGNEE -> AssigneeManageScreen(store, modifier)
         SettingsPage.POINT -> PointManageScreen(store, modifier)
+        SettingsPage.MESSAGE -> MessageTemplateScreen(store, modifier)
         else -> Column(modifier.fillMaxSize()) {
             ScreenHeader("설정")
             SettingsMenu(
@@ -143,6 +145,9 @@ private fun SettingsMenu(
                 MenuDivider()
                 MenuRow(PointIcon, "적립금 관리") { onPage(SettingsPage.POINT) }
             }
+            // 웹 settingsMenu 차례 — 적립금 다음, 서비스 앞
+            MenuDivider()
+            MenuRow(MessageIcon, "안내 메시지") { onPage(SettingsPage.MESSAGE) }
             MenuDivider()
             MenuRow(ServiceIcon, "$serviceLabel 관리") { onPage(SettingsPage.SERVICE) }
             MenuDivider()
@@ -261,4 +266,5 @@ private val ServiceIcon = TabIconKind.Service.toImageVector(1.8f)
 private val InquiryIcon = svgLineIcon(24f, listOf("M6 5H18A3 3 0 0 1 21 8V16A3 3 0 0 1 18 19H6A3 3 0 0 1 3 16V8A3 3 0 0 1 6 5Z", "M3 7L12 13L21 7"), strokeWidth = 1.8f, name = "inquiry")
 private val GuideIcon = svgLineIcon(24f, listOf("M12 3C8.7 3 6 5.6 6 8.9C6 11 7.1 12.6 8.7 13.6V15.5H15.3V13.6C16.9 12.6 18 11 18 8.9C18 5.6 15.3 3 12 3Z", "M9.3 18H14.7M10.3 20.6H13.7"), strokeWidth = 1.8f, name = "guide")
 private val LogoutIcon = svgLineIcon(24f, listOf("M14 7L9 12L14 17", "M19.5 12H9.5", "M5 4.5V19.5"), strokeWidth = 1.8f, name = "logout")
+private val MessageIcon = TabIconKind.Message.toImageVector(1.8f)
 private val ChevronRightIcon = svgLineIcon(24f, listOf("M9 6l6 6-6 6"), strokeWidth = 2f, name = "chevron-right")

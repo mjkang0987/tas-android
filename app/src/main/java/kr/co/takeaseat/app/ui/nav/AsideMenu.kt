@@ -54,7 +54,7 @@ class AsideToggle(val open: Boolean, val toggle: () -> Unit)
 val LocalAsideToggle = compositionLocalOf<AsideToggle?> { null }
 
 /** 왼쪽 메뉴에서 고를 수 있는 곳 — 웹 `SETTINGS_SUBMENU`(매출·매장·적립금·서비스·담당자·고객 명단) + 앱 전용 예약 알림(설정 메뉴 화면). */
-enum class AsideDestination { Revenue, Store, Point, Service, Assignee, Customers, AppSettings }
+enum class AsideDestination { Revenue, Store, Point, Message, Service, Assignee, Customers, AppSettings }
 
 /**
  * 웹 `layout/Aside.tsx` — 넓은 화면(웹 641px 이상, 접은 폰을 편 폴드 등)에서 아래 탭바 대신 쓰는 왼쪽 메뉴(200dp, 어두운 바탕).
@@ -112,6 +112,7 @@ fun AsideMenu(
                 if (usePointSystem) {
                     SubItem(TabIconKind.Point, "적립금 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.POINT) { onOpen(AsideDestination.Point) }
                 }
+                SubItem(TabIconKind.Message, "안내 메시지", active = tab == TasTab.Settings && settingsPage == SettingsPage.MESSAGE) { onOpen(AsideDestination.Message) }
                 SubItem(TabIconKind.Service, "$serviceLabel 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.SERVICE) { onOpen(AsideDestination.Service) }
                 SubItem(TabIconKind.Assignee, "$assigneeLabel 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.ASSIGNEE) { onOpen(AsideDestination.Assignee) }
                 SubItem(TabIconKind.Customers, "고객 명단", active = tab == TasTab.Customers) { onOpen(AsideDestination.Customers) }
