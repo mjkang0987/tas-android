@@ -1,5 +1,6 @@
 package kr.co.takeaseat.app.ui.components
 
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -96,6 +98,7 @@ fun ToastHost(state: ToastState, topInset: androidx.compose.ui.unit.Dp, window: 
     val offsetY = with(LocalDensity.current) { (topInset + 48.dp + 50.dp).roundToPx() }
     val maxWidth = LocalConfiguration.current.screenWidthDp.dp - 32.dp
     val a11y = LocalAccessibilityManager.current
+    val touchExploration = LocalContext.current.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
     Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, offsetY), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             state.toasts.forEach { toast ->
@@ -107,7 +110,9 @@ fun ToastHost(state: ToastState, topInset: androidx.compose.ui.unit.Dp, window: 
                         a11y?.calculateRecommendedTimeoutMillis(ACTION_TOAST_MS, containsIcons = true, containsText = true, containsControls = true)
                             ?: ACTION_TOAST_MS
                     }
-                    LaunchedEffect(Unit) { delay(maxOf(0L, shownMs - (System.currentTimeMillis() - toast.shownAt))); state.dismiss(toast.id) }
+                    // TalkBack 을 켰으면 버튼 달린 알림은 저절로 닫지 않는다(머티리얼 스낵바와 같다) — 쓸어 넘겨 찾아가는 사이 사라지지 않게. ✕ 로 닫는다
+                    val keep = toast.action != null && touchExploration
+                    if (!keep) LaunchedEffect(Unit) { delay(maxOf(0L, shownMs - (System.currentTimeMillis() - toast.shownAt))); state.dismiss(toast.id) }
                     ToastRow(toast, maxWidth) { state.dismiss(toast.id) }
                 }
             }
@@ -129,7 +134,11 @@ private fun ToastRow(toast: ToastItem, maxWidth: androidx.compose.ui.unit.Dp, on
             .dropShadow(shape, Shadow(radius = TasSizes.ShadowMdBlur, color = TasColors.ShadowMd, offset = DpOffset(0.dp, TasSizes.ShadowMdOffsetY)))
             .clip(shape)
             .background(toast.type.bg)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }
+            .semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Assertive
+                // 버튼이 있다는 것도 함께 읽는다(웹은 버튼에 초점을 옮겨 알린다)
+                toast.action?.let { contentDescription = "${toast.message}. ${it.label} 버튼이 있어요" }
+            }
             .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
