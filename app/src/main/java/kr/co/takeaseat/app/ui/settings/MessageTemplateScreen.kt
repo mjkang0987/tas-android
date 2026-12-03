@@ -125,7 +125,10 @@ private fun MessageTemplateCard(kind: MessageKind, saved: String, onSave: (Strin
                 onClick = {
                     when {
                         !dirty -> toast.show("바뀐 내용이 없어요.", ToastType.Info)
-                        draft.text.isBlank() -> toast.show("문구를 입력해 주세요. 처음 문구가 필요하면 기본 문구로 되돌리기를 눌러 주세요.", ToastType.Error)
+                        draft.text.isBlank() -> {
+                            toast.show("문구를 입력해 주세요. 처음 문구가 필요하면 기본 문구로 되돌리기를 눌러 주세요.", ToastType.Error)
+                            field.requestFocus() // 웹과 같이 빈 칸으로
+                        }
                         else -> {
                             onSave(draft.text)
                             toast.show("$label 문구를 저장했어요.")
