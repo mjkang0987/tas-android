@@ -7,6 +7,27 @@
 
 ---
 
+## 🟡 진행 · 예약 안내 메시지 (`claude/notice-message`)
+
+### 요구 (2026-12-03, PM. 웹 `hair_reservations` `claude/reservation-notice-message` 와 같은 기능, iOS 는 이번에 빼요)
+- TAS 는 무료라 서버가 문자·알림톡을 보내지 않는다. 사장님이 글을 복사하거나 자기 폰 문자·카카오톡으로 보낸다.
+- 문구 틀 3종(예약 확정·변경·취소). 설정 > 안내 메시지에서 고치고, 기본 문구로 되돌리기(확인 창). 값: {고객명} {날짜} {시간} {서비스} {담당자} {매장명} {예약 조회 링크}. 기기(게스트 스냅샷 `messageTemplates`)에 저장, 웹 게스트와 같은 모양.
+- 예약 상세 '손님에게 안내 보내기' → 시트: 종류 고르기, 값이 채워진 글(고칠 수 있음), 복사하기·문자 보내기·카카오톡으로 보내기. 결과는 토스트.
+  - 문자: `ACTION_SENDTO smsto:번호` + `sms_body`. 번호 없으면 받는 사람 없이 열고 안내.
+  - 카카오톡: `ACTION_SEND` text 를 `com.kakao.talk` 에. 없으면 시스템 공유 창. Kakao SDK 안 씀.
+- 취소·변경(날짜·시간·담당자·서비스) 직후 토스트 '안내 보내기' 버튼으로 권한다(강요 없음). 노쇼·완료·결제는 권하지 않는다. 확정은 온라인 예약(로그인) 전용이라 앱엔 아직 없다.
+
+### 구현
+- `domain/MessageTemplate.kt`: 웹 `features/messages/template.ts` 이식(기본 문구, 채우기: 값이 다 빈 줄은 뺌, 정리, 날짜 표기, 상태 변경 → 종류). 테스트 `MessageTemplateTest`.
+- `LocalDbSnapshot.messageTemplates`.
+- 토스트에 동작 버튼 하나(웹 ToastContainer 와 같은 8초, 누를 수 있게).
+- 화면 2개(PM 승인 뒤): 설정 안내 메시지 화면, 안내 보내기 시트(`DetailSheet`).
+
+### 영향 파일
+- `domain/MessageTemplate.kt`(새), `domain/Models.kt`, `ui/components/TasToast.kt`, `ui/calendar/ReservationDetailSheet.kt`·`ReservationDetailView.kt`, `ui/settings/SettingsScreen.kt`, `ui/nav/AsideMenu.kt`·`TabIcon.kt`, `MainActivity.kt`.
+
+---
+
 ## ✅ 완료 · 태블릿 점검 (`claude/tablet-check`, v0.6.5)
 
 ### 요구 (2026-12-03, 세 플랫폼 태블릿 동시 점검)
