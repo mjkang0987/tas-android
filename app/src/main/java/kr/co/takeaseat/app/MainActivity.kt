@@ -60,6 +60,10 @@ import kr.co.takeaseat.app.ui.nav.AsideMenu
 import kr.co.takeaseat.app.ui.nav.AsideDestination
 import kr.co.takeaseat.app.ui.calendar.CalendarCommand
 import kr.co.takeaseat.app.domain.storeLabels
+import kr.co.takeaseat.app.data.GuestMigration
+import kr.co.takeaseat.app.ui.login.GuestMigrationLayer
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import kr.co.takeaseat.app.domain.CalendarView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
@@ -127,12 +131,27 @@ class MainActivity : ComponentActivity() {
                         val server = remember { ServerStore.forApp(this) }
                         val ready by server.ready.collectAsState()
                         val loadError by server.firstLoadError.collectAsState()
-                        LaunchedEffect(s.user) { server.refresh() }
+                        val scope = rememberCoroutineScope() // 로그아웃하면(이 화면이 사라지면) 이관 중이던 호출도 멈춘다
+                        val migration = remember(s.user) {
+                            GuestMigration(session.api::send, guest = { store.snapshot.value }, clearGuest = store::reset, storeName = { s.storeName }, onDone = { server.refresh(force = true) })
+                        }
+                        LaunchedEffect(s.user) {
+                            server.refresh()
+                            migration.start(s.user.role) // 웹 _app: 로그인 직후 게스트 데이터를 계정으로
+                        }
                         // 캐시 없이 처음 받기가 실패하면 빈 매장을 띄우지 않고 로그인 화면에 이유를 — 토큰은 남겨 다음 실행에 다시
                         LaunchedEffect(loadError) { loadError?.let { session.loadFailed(it); server.clear() } } // clear: 다음 로그인에 지난 실패가 남지 않게(캐시·변경은 아직 없다)
                         // 처음 로그인한 기기는 캐시가 없다 — 빈 매장을 잠깐 보이지 않게 받을 때까지 로딩
                         if (ready) TasApp(server, openReservationId, onReservationOpened = { openReservationId = null }, onGuestLoggedOut = {}, onSignOut = session::signOut)
                         else Loading()
+                        val phase by migration.phase.collectAsState()
+                        val shopType = server.snapshot.collectAsState().value.shopType
+                        val assigneeLabel = remember(shopType) { storeLabels(shopType).assignee }.also { migration.assigneeLabel = it }
+                        GuestMigrationLayer(
+                            phase, assigneeLabel,
+                            onDiscard = migration::discard, onMerge = { scope.launch { migration.merge() } }, onRetry = migration::retry,
+                            onToggle = migration::toggle, onComplete = { scope.launch { migration.completeAssigneeMerge() } }, onDismiss = migration::dismiss,
+                        )
                     }
                 }
             }

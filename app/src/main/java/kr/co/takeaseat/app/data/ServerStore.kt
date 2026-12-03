@@ -87,9 +87,9 @@ class ServerStore(
         wake.trySend(Unit)
     }
 
-    /** 서버에서 다시 받는다 — 로그인·앱으로 돌아올 때. 방금 받았으면 건너뛴다(로그인 직후 화면과 onResume 이 같이 부른다). */
-    fun refresh() {
-        if (System.currentTimeMillis() - loadedAt < 5_000) return
+    /** 서버에서 다시 받는다 — 로그인·앱으로 돌아올 때. 방금 받았으면 건너뛴다(로그인 직후 화면과 onResume 이 같이 부른다). [force]: 게스트 이관 직후처럼 꼭 다시. */
+    fun refresh(force: Boolean = false) {
+        if (!force && System.currentTimeMillis() - loadedAt < 5_000) return
         loadedAt = System.currentTimeMillis()
         val at = epoch
         scope.launch {
