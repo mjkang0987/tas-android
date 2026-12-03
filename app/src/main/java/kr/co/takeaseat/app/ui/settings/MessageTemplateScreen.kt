@@ -15,11 +15,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -81,14 +86,15 @@ private fun MessageTemplateCard(kind: MessageKind, saved: String, onSave: (Strin
     val toast = LocalToast.current
     val label = kind.label
     // 저장값이 바뀌면(되돌리기 등) 고치지 않은 칸은 따라간다(웹 lastSaved)
-    var draft by rememberSaveable(saved, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(saved)) }
+    var draft by rememberSaveable(saved, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(saved, TextRange(saved.length))) }  // 커서는 끝(웹과 같다)
     var confirmReset by rememberSaveable { mutableStateOf(false) }
+    val field = remember { FocusRequester() }
     val default = DEFAULT_MESSAGE_TEMPLATES.getValue(kind)
     val dirty = draft.text != saved
     val isDefault = saved == default && !dirty
 
     StoreCard(label) {
-        TasTextArea(label = "$label 문구", value = draft, onValueChange = { draft = it }, minLines = 7, maxLength = MESSAGE_TEMPLATE_MAX_LENGTH, showLabel = false)
+        TasTextArea(label = "$label 문구", value = draft, onValueChange = { draft = it }, minLines = 7, maxLength = MESSAGE_TEMPLATE_MAX_LENGTH, showLabel = false, modifier = Modifier.focusRequester(field))
         Text("넣을 수 있는 값 (누르면 커서 자리에 들어가요)", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             MESSAGE_VARIABLES.forEach { variable ->
@@ -101,6 +107,7 @@ private fun MessageTemplateCard(kind: MessageKind, saved: String, onSave: (Strin
                         toast.show("문구는 ${MESSAGE_TEMPLATE_MAX_LENGTH}자까지 쓸 수 있어요. 조금 줄인 뒤 넣어 주세요.", ToastType.Error)
                     } else {
                         draft = TextFieldValue(next, TextRange(start + token.length))
+                        field.requestFocus() // 웹처럼 칸으로 돌아가 이어 쓰게(낭독기도 넣은 글을 읽는다)
                     }
                 }
             }
@@ -110,7 +117,7 @@ private fun MessageTemplateCard(kind: MessageKind, saved: String, onSave: (Strin
             ActionButton(
                 "기본 문구로 되돌리기",
                 onClick = { if (isDefault) toast.show("이미 기본 문구예요.", ToastType.Info) else confirmReset = true },
-                modifier = Modifier.alpha(if (isDefault) 0.5f else 1f),
+                modifier = Modifier.alpha(if (isDefault) 0.5f else 1f).dimmedState(isDefault),
             )
             ActionButton(
                 "저장",
@@ -125,7 +132,7 @@ private fun MessageTemplateCard(kind: MessageKind, saved: String, onSave: (Strin
                         }
                     }
                 },
-                modifier = Modifier.alpha(if (dirty) 1f else 0.5f),
+                modifier = Modifier.alpha(if (dirty) 1f else 0.5f).dimmedState(!dirty),
             )
         }
     }
@@ -146,3 +153,6 @@ private fun MessageTemplateCard(kind: MessageKind, saved: String, onSave: (Strin
         ) { Text("$label 문구가 처음 문구로 바뀌고 바로 저장돼요.", color = TasColors.DarkGray, fontSize = TasSizes.MediumFont, lineHeight = 20.sp) }
     }
 }
+
+/** 웹 aria-disabled — 흐린 버튼도 누르면 까닭을 알리지만, 낭독기엔 지금 쓸 수 없다고 먼저 읽힌다 */
+private fun Modifier.dimmedState(dimmed: Boolean) = if (dimmed) semantics { stateDescription = "사용 중지됨" } else this
