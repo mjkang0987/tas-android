@@ -58,4 +58,18 @@ class SessionTest {
         assertEquals("AB12CD", kr.co.takeaseat.app.ui.login.inviteInput("ab 12cd뮤ㅊ9"))
         assertEquals("", kr.co.takeaseat.app.ui.login.inviteInput("ㅁㄴㅇ"))
     }
+
+    @Test fun `회원탈퇴 오류 문구는 웹과 같다`() {
+        assertEquals("오너는 탈퇴할 수 없습니다.", SessionStore.deleteErrorMessage(ApiError.Server(400, "오너는 탈퇴할 수 없습니다.")))
+        assertEquals("탈퇴 처리에 실패했습니다.", SessionStore.deleteErrorMessage(ApiError.Server(500, null)))
+        assertEquals("탈퇴 처리에 실패했습니다.", SessionStore.deleteErrorMessage(ApiError.Forbidden))
+        assertEquals("네트워크 오류가 발생했습니다.", SessionStore.deleteErrorMessage(ApiError.Transport(java.io.IOException())))
+        assertNull(SessionStore.deleteErrorMessage(ApiError.Unauthorized))
+    }
+
+    @Test fun `계정 정보 — 이메일 없는 SNS 계정도 읽고 권한은 웹 이름으로`() {
+        val me = ApiClient.json.decodeFromString(AccountProfile.serializer(), """{"id":"u1","nickname":"지수","email":null,"role":"owner","storeId":"s"}""")
+        assertEquals(AccountProfile("지수", null), me)
+        assertEquals(listOf("오너", "멤버", "없음"), listOf("owner", "staff", null).map { kr.co.takeaseat.app.ui.settings.roleLabel(it) })
+    }
 }
