@@ -98,7 +98,8 @@ fun SettingsScreen(
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     var showGuide by rememberSaveable { mutableStateOf(false) }
     val profile = session?.profile?.collectAsState()?.value
-    val role = (session?.state?.collectAsState()?.value as? SessionState.SignedIn)?.user?.role
+    // 토큰의 권한, 못 읽었으면 서버(account/me)가 준 권한
+    val role = (session?.state?.collectAsState()?.value as? SessionState.SignedIn)?.user?.role?.takeIf { it.isNotEmpty() } ?: profile?.role
     val staff = isStaff(role)
     // 웹 isSettingsMenuVisible — 멤버는 계정 관리 말고 하위 화면에 들어가지 않는다(안내 메시지 시트의 '문구 수정' 등 다른 길로 와도 메뉴)
     val shown = if (staff && page != SettingsPage.ACCOUNT) null else page
@@ -198,7 +199,7 @@ private fun SettingsMenu(
             }
         }
         // 웹 `/menu` 둘째 묶음 — 고객센터 · 사용 안내 · 로그아웃(꺾쇠 없음).
-        // 아래 안내 줄은 iOS 문구에서 '로그인하면 계정으로 옮길 수 있어요'를 뺐다 — 안드로이드엔 아직 로그인이 없다.
+        // 아래 안내 줄은 iOS 문구와 같다.
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MenuGroup {
                 MenuRow(InquiryIcon, "고객센터", onClickLabel = "웹 페이지 열기") { openWeb("/inquiry") }
@@ -208,7 +209,7 @@ private fun SettingsMenu(
                 MenuRow(LogoutIcon, "로그아웃", chevron = false, onClick = onLogout)
             }
             if (guest) Text(
-                "게스트 데이터는 이 기기에만 저장돼요. 로그아웃하면 모두 삭제됩니다.",
+                "게스트 데이터는 이 기기에만 저장돼요. 로그아웃하면 모두 삭제됩니다. 로그인하면 데이터를 계정으로 옮길 수 있어요.",
                 color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont, lineHeight = 16.sp, modifier = Modifier.padding(horizontal = 6.dp),
             )
         }

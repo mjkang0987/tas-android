@@ -70,7 +70,7 @@ class SessionTest {
 
     @Test fun `계정 정보 — 이메일 없는 SNS 계정도 읽고 권한은 웹 이름으로`() {
         val me = ApiClient.json.decodeFromString(AccountProfile.serializer(), """{"id":"u1","nickname":"지수","email":null,"role":"owner","storeId":"s"}""")
-        assertEquals(AccountProfile("지수", null), me)
+        assertEquals(AccountProfile("지수", null, "owner"), me)
         assertEquals(listOf("오너", "멤버", "없음"), listOf("owner", "staff", null).map { kr.co.takeaseat.app.ui.settings.roleLabel(it) })
     }
 }

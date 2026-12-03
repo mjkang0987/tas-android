@@ -21,7 +21,7 @@ data class SessionUser(val userId: String = "", val storeId: String = "", val ro
 
 /** GET /api/account/me 의 화면 표시용 — 웹 session.user.name·email. 이메일 없는 SNS 계정도 있다. */
 @Serializable
-data class AccountProfile(val nickname: String? = null, val email: String? = null)
+data class AccountProfile(val nickname: String? = null, val email: String? = null, val role: String? = null)
 
 /** 회원탈퇴 진행 — 화면이 아니라 세션이 들고 있어 회전·접기로 화면이 다시 만들어져도 이어진다. */
 data class AccountDeletion(val loading: Boolean = false, val error: String? = null)
@@ -192,6 +192,7 @@ class SessionStore(
     /** 계정 매장을 처음 받지 못했다(네트워크 등) — loadSession 실패와 같이 이유를 띄우고 로그인 화면, 토큰은 남긴다. */
     fun loadFailed(message: String) {
         _profile.value = null
+        _deletion.value = AccountDeletion()
         onSignedOut() // 계정 캐시·이관 창을 다음 로그인(다른 계정일 수 있다)에 남기지 않는다
         _lastError.value = message
         _state.value = SessionState.SignedOut

@@ -250,7 +250,7 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                     if (aside) {
                         val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }
                         val profile = session?.profile?.collectAsState()?.value
-                        val role = (session?.state?.collectAsState()?.value as? SessionState.SignedIn)?.user?.role
+                        val role = (session?.state?.collectAsState()?.value as? SessionState.SignedIn)?.user?.role?.takeIf { it.isNotEmpty() } ?: profile?.role
                         AsideMenu(
                             storeName = snapshot.storeName,
                             account = session?.let { AsideAccount(profile?.nickname, profile?.email, staff = isStaff(role)) },
