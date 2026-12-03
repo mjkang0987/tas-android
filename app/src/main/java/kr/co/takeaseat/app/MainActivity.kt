@@ -73,6 +73,10 @@ import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Text
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kr.co.takeaseat.app.data.SessionState
 import kr.co.takeaseat.app.data.SessionStore
 import kr.co.takeaseat.app.ui.components.ActionButton
@@ -99,12 +103,15 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openReservationId = reminderTarget(intent)
         val session = SessionStore.forApp(this).also { it.bootstrap() }
         // 브라우저에 가 있는 사이 프로세스가 죽었으면 로그인 콜백이 처음 인텐트로 온다
-        if (savedInstanceState == null) intent?.dataString?.let(session::handleCallback)
+        if (savedInstanceState == null) fresh(intent)?.dataString?.let(session::handleCallback)
         setContent {
             TasTheme {
                 val state by session.state.collectAsState()
                 when (val s = state) {
-                    SessionState.Loading -> Box(Modifier.fillMaxSize().background(TasColors.Surface))
+                    // 저장된 토큰을 서버에 확인하는 동안(iOS '불러오는 중…')
+                    SessionState.Loading -> Box(Modifier.fillMaxSize().background(TasColors.Surface), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = TasColors.Brand, modifier = Modifier.semantics { contentDescription = "불러오는 중" })
+                    }
                     SessionState.SignedOut -> {
                         val authenticating by session.authenticating.collectAsState()
                         val error by session.lastError.collectAsState()
@@ -142,9 +149,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // 최근 앱에서 다시 열면 시스템이 처음 인텐트(알림)를 또 주므로 그때는 무시한다
+    // 최근 앱에서 다시 열면 시스템이 처음 인텐트(알림·로그인 콜백)를 또 주므로 그때는 무시한다
+    private fun fresh(intent: Intent?): Intent? = intent?.takeIf { it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
+
     private fun reminderTarget(intent: Intent?): Int? =
-        intent?.takeIf { it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
+        fresh(intent)
             ?.getIntExtra(ReminderScheduler.EXTRA_RESERVATION_ID, -1)?.takeIf { it >= 0 }
 }
 

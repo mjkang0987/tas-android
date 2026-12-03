@@ -20,14 +20,19 @@
         android:theme="@style/Theme.Tas">
         <activity
             android:name=".MainActivity"
-            android:exported="true"
-            android:launchMode="singleTask">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- 로그인 콜백 — 서버 mobile-auth/complete 가 tasandroid://auth/callback?code= 로 돌려보낸다.
-                 singleTask: 브라우저(Custom Tabs)에서 돌아올 때 새 화면을 쌓지 않고 이 화면이 onNewIntent 로 받는다 -->
+        </activity>
+        <!-- 로그인 콜백 — 서버 mobile-auth/complete 가 tasandroid://auth/callback?code= 로 돌려보낸다. 받아서 MainActivity 로 넘기고 닫는다 -->
+        <activity
+            android:name=".AuthRedirectActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
