@@ -23,6 +23,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -127,7 +128,9 @@ private fun AccountDeleteSheet(owner: Boolean, deletion: AccountDeletion, onDele
         centered = true,
         footer = {
             ActionButton("취소", onClick = onDismiss, enabled = !loading)
-            ActionButton(if (loading) "처리 중..." else "회원탈퇴", onClick = ::submit, tone = ActionTone.Danger, enabled = confirmed && !loading)
+            // 웹 StyledDangerButton:disabled — 40% 로 흐리게
+            ActionButton(if (loading) "처리 중..." else "회원탈퇴", onClick = ::submit, tone = ActionTone.Danger, enabled = confirmed && !loading,
+                modifier = Modifier.alpha(if (confirmed && !loading) 1f else 0.4f))
         },
     ) {
         Text(
