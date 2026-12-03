@@ -80,6 +80,11 @@ class SessionStore(
         if (BuildConfig.LOGIN_ENABLED) _state.value = SessionState.SignedOut
     }
 
+    /** 게스트 'SNS 계정 연동하기' — 데이터를 두고 로그인 화면으로. 로그인하면 이관, '게스트로 사용하기'면 그대로 돌아온다. */
+    fun linkAccount() {
+        if (BuildConfig.LOGIN_ENABLED) _state.value = SessionState.SignedOut
+    }
+
     /** 로그인 시작 주소를 만든다 — 부르는 쪽이 Custom Tabs 로 연다. nonce 는 돌아왔을 때 교환에 쓴다. */
     fun beginSignIn(provider: String, invite: String?): String {
         _lastError.value = null
@@ -168,7 +173,7 @@ class SessionStore(
                 SessionStore(
                     tokens, ApiClient(tokens), app.getSharedPreferences("session", Context.MODE_PRIVATE),
                     hasGuestData = { guest.snapshot.value.let { it.onboarded || it.reservations.isNotEmpty() || it.customers.isNotEmpty() } },
-                    onSignedOut = { ServerStore.forApp(app).clear() },
+                    onSignedOut = { ServerStore.forApp(app).clear(); GuestMigration.forApp(app).reset() },
                 ).also { instance = it }
             }
         }

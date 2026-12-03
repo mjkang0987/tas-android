@@ -14,6 +14,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -76,7 +81,8 @@ fun GuestMigrationLayer(
         MigrationPhase.Merging -> DetailSheet(title = "로컬 데이터 병합", onDismiss = {}, centered = true) {
             Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 CircularProgressIndicator(color = TasColors.Brand, modifier = Modifier.size(32.dp))
-                Text("데이터를 병합하는 중...", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont)
+                Text("데이터를 병합하는 중...", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
         }
         is MigrationPhase.Error -> DetailSheet(
@@ -89,7 +95,8 @@ fun GuestMigrationLayer(
                 ActionButton("다시 시도", onClick = onRetry, tone = ActionTone.Primary)
             },
         ) {
-            Text(phase.message, color = TasColors.Danger, fontSize = TasSizes.MediumFont, lineHeight = 20.sp)
+            Text(phase.message, color = TasColors.Danger, fontSize = TasSizes.MediumFont, lineHeight = 20.sp,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
         }
         is MigrationPhase.AssigneeMerge -> DetailSheet(
             title = "$assigneeLabel 병합",
@@ -123,11 +130,12 @@ fun GuestMigrationLayer(
                             color = TasColors.DarkGray, fontSize = TasSizes.MediumFont,
                             modifier = Modifier.align(Alignment.CenterVertically),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // 둘 중 하나 고르기 — 화면 낭독기엔 라디오 묶음으로
+                        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             ActionButton("병합", onClick = { if (!merge) onToggle(pair.newAssignee.id) }, tone = if (merge) ActionTone.Primary else ActionTone.Default,
-                                modifier = Modifier.semantics { selected = merge })
+                                modifier = Modifier.semantics { role = Role.RadioButton; selected = merge })
                             ActionButton("따로 유지", onClick = { if (merge) onToggle(pair.newAssignee.id) }, tone = if (!merge) ActionTone.Primary else ActionTone.Default,
-                                modifier = Modifier.semantics { selected = !merge })
+                                modifier = Modifier.semantics { role = Role.RadioButton; selected = !merge })
                         }
                     }
                 }

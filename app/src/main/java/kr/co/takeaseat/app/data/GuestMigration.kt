@@ -1,5 +1,12 @@
 package kr.co.takeaseat.app.data
 
+import android.content.Context
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,49 +40,74 @@ class GuestMigration(
     private val call: suspend (path: String, method: String, body: String?) -> String,
     private val guest: () -> LocalDbSnapshot,
     private val clearGuest: () -> Unit,
-    private val storeName: () -> String,
     private val onDone: () -> Unit, // 계정 매장을 다시 받는다
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) {
+    // 화면이 아니라 앱 범위에서 돈다 — 화면 회전·로그아웃으로 보내던 요청이 끊기면 서버엔 들어갔는데 게스트 데이터가 남아 두 번 올라간다
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val json = GuestStore.json
     private val _phase = MutableStateFlow<MigrationPhase>(MigrationPhase.Idle)
     val phase: StateFlow<MigrationPhase> = _phase.asStateFlow()
 
+    private var job: Job? = null
+    private var generation = 0 // 로그아웃마다 +1 — 그 전 계정의 결과는 화면에 띄우지 않는다
+    private var storeName = ""
+    private var lastMerge: MigrationPhase.AssigneeMerge? = null
+
+    /** 담당자 호칭(업종별) — 화면이 넣는다. */
+    var assigneeLabel = "담당자"
+
     /** 로그인 직후 — 웹: 사장님이고 게스트가 온보딩을 마쳤거나 건너뛰었으면(onboarded) 데이터가 비어도 보낸다. */
-    suspend fun start(role: String) {
+    fun start(role: String, accountStoreName: String) {
         val snapshot = guest()
-        if (role != "owner" || !snapshot.onboarded || _phase.value != MigrationPhase.Idle) return
-        try {
-            send(snapshot, confirm = false)
-            finish()
-        } catch (e: ApiError.Server) {
-            if (e.status != 409) return // 웹처럼 조용히 — 다음 실행에 다시
-            // 병합할 실제 레코드가 없으면(매장 이름만·건너뛴 온보딩) 묻지 않고 정리
-            if (snapshot.customers.isEmpty() && snapshot.reservations.isEmpty() && snapshot.services.isEmpty() && snapshot.assignees.isEmpty()) finish()
-            else _phase.value = confirmOf(snapshot)
-        } catch (e: ApiError) {
-            // 403(직원)·네트워크 — 게스트 데이터는 그대로, 다음 실행에 다시(웹·iOS 와 같음)
+        if (role != "owner" || !snapshot.onboarded || _phase.value != MigrationPhase.Idle || job?.isActive == true) return
+        storeName = accountStoreName
+        val at = generation
+        job = scope.launch {
+            try {
+                send(snapshot, confirm = false)
+                clearGuest() // 서버에 들어갔으면 로그아웃했어도 지운다 — 다시 올리지 않게
+                if (at == generation) done()
+            } catch (e: ApiError.Server) {
+                if (e.status != 409 || at != generation) return@launch // 웹처럼 조용히 — 다음 실행에 다시
+                // 병합할 실제 레코드가 없으면(매장 이름만·건너뛴 온보딩) 묻지 않고 정리
+                if (snapshot.customers.isEmpty() && snapshot.reservations.isEmpty() && snapshot.services.isEmpty() && snapshot.assignees.isEmpty()) { clearGuest(); done() }
+                else _phase.value = confirmOf(snapshot)
+            } catch (e: ApiError) {
+                // 403(직원)·네트워크 — 게스트 데이터는 그대로, 다음 실행에 다시(웹·iOS 와 같음)
+            }
         }
     }
 
-    /** '병합' — confirm:true 로 다시 보내고, 같은 이름 담당자 쌍이 있으면 묻는다. */
-    suspend fun merge() {
-        val snapshot = guest()
+    /** '병합' — confirm:true 로 다시 보내고, 같은 이름 담당자 쌍이 있으면 묻는다. 확인창에서만(두 번 눌러도 한 번). */
+    fun merge() {
+        if (_phase.value !is MigrationPhase.Confirm) return
         _phase.value = MigrationPhase.Merging
-        val newIds = try {
-            send(snapshot, confirm = true).newAssigneeLegacyIds
-        } catch (e: ApiError) {
-            _phase.value = MigrationPhase.Error("병합에 실패했습니다. 잠시 후 다시 시도해 주세요.", migrated = false)
-            return
+        val snapshot = guest()
+        val at = generation
+        job = scope.launch {
+            val newIds = try {
+                send(snapshot, confirm = true).newAssigneeLegacyIds
+            } catch (e: ApiError) {
+                if (at == generation) _phase.value = MigrationPhase.Error("병합에 실패했습니다. 잠시 후 다시 시도해 주세요.", migrated = false)
+                return@launch
+            }
+            clearGuest()
+            if (at != generation) return@launch
+            // 목록을 못 받으면 묻지 않는다 — 이관은 끝났다(iOS 와 같음)
+            val assignees = try {
+                json.decodeFromString(AssigneeList.serializer(), call("api/assignees", "GET", null)).assignees
+            } catch (e: ApiError) { null }
+            if (at != generation) return@launch
+            val pairs = assignees?.let { mergePairs(it, newIds.toSet()) }.orEmpty()
+            if (pairs.isEmpty()) done() else _phase.value = MigrationPhase.AssigneeMerge(pairs, pairs.associate { it.newAssignee.id to true })
         }
-        clearGuest()
-        // 목록을 못 받으면 묻지 않는다 — 이관은 끝났다(iOS 와 같음)
-        val assignees = runCatching { json.decodeFromString(AssigneeList.serializer(), call("api/assignees", "GET", null)).assignees }.getOrNull()
-        val pairs = assignees?.let { mergePairs(it, newIds.toSet()) }.orEmpty()
-        if (pairs.isEmpty()) done() else _phase.value = MigrationPhase.AssigneeMerge(pairs, pairs.associate { it.newAssignee.id to true })
     }
 
-    /** '삭제'·'게스트 데이터 삭제' — 게스트 데이터를 버리고 계정 매장으로. */
+    /** '삭제'·'게스트 데이터 삭제' — 게스트 데이터를 버리고 계정 매장으로. 병합 중에는 안 된다. */
     fun discard() {
+        val p = _phase.value
+        if (p !is MigrationPhase.Confirm && !(p is MigrationPhase.Error && !p.migrated)) return
         clearGuest()
         done()
     }
@@ -86,48 +118,51 @@ class GuestMigration(
         _phase.value = if (p.migrated) lastMerge ?: return done() else confirmOf(guest())
     }
 
-    private fun confirmOf(s: LocalDbSnapshot) = MigrationPhase.Confirm(storeName(), s.assignees.size, s.customers.size, s.reservations.size)
+    private fun confirmOf(s: LocalDbSnapshot) = MigrationPhase.Confirm(storeName, s.assignees.size, s.customers.size, s.reservations.size)
 
-    /** 병합 확인창을 닫음(뒤로) — 확인 전이면 게스트 데이터는 그대로 두고 다음 실행에 다시 묻는다. */
+    /** 창을 닫음(뒤로) — 확인 전이면 게스트 데이터는 그대로 두고 다음 실행에 다시 묻는다. 병합 중에는 닫지 않는다. */
     fun dismiss() {
-        val migrated = _phase.value.let { it is MigrationPhase.AssigneeMerge || (it is MigrationPhase.Error && it.migrated) }
-        _phase.value = MigrationPhase.Idle
-        if (migrated) onDone()
+        val p = _phase.value
+        if (p == MigrationPhase.Merging || (p is MigrationPhase.AssigneeMerge && p.processing)) return
+        val migrated = p is MigrationPhase.AssigneeMerge || (p is MigrationPhase.Error && p.migrated)
+        if (migrated) done() else _phase.value = MigrationPhase.Idle
     }
 
     fun toggle(newAssigneeId: Int) {
         val p = _phase.value as? MigrationPhase.AssigneeMerge ?: return
-        _phase.value = p.copy(merge = p.merge + (newAssigneeId to !(p.merge[newAssigneeId] ?: true)))
+        if (!p.processing) _phase.value = p.copy(merge = p.merge + (newAssigneeId to !(p.merge[newAssigneeId] ?: true)))
     }
-
-    private var lastMerge: MigrationPhase.AssigneeMerge? = null
 
     /** '완료' — 병합으로 고른 쌍마다 새 담당자의 예약을 기존 담당자로 옮기고 새 담당자를 지운다. */
-    suspend fun completeAssigneeMerge() {
-        var p = _phase.value as? MigrationPhase.AssigneeMerge ?: return
-        if (p.processing) return
-        _phase.value = p.copy(processing = true)
-        for (pair in p.pairs) {
-            if (p.merge[pair.newAssignee.id] == true) {
-                try {
-                    call("api/assignees/merge", "POST", json.encodeToString(MergeBody.serializer(), MergeBody(pair.newAssignee.id, pair.existing.id)))
-                } catch (e: ApiError) {
-                    lastMerge = p.copy(processing = false) // 다시 시도는 남은 쌍만 — 이미 병합한 쌍을 두 번 보내지 않게
-                    _phase.value = MigrationPhase.Error("${assigneeLabel} 병합에 실패했습니다. 잠시 후 다시 시도해 주세요.", migrated = true)
-                    return
+    fun completeAssigneeMerge() {
+        val start = _phase.value as? MigrationPhase.AssigneeMerge ?: return
+        if (start.processing) return
+        _phase.value = start.copy(processing = true)
+        val at = generation
+        job = scope.launch {
+            var p = start
+            for (pair in start.pairs) {
+                if (p.merge[pair.newAssignee.id] == true) {
+                    try {
+                        call("api/assignees/merge", "POST", json.encodeToString(MergeBody.serializer(), MergeBody(pair.newAssignee.id, pair.existing.id)))
+                    } catch (e: ApiError) {
+                        if (at != generation) return@launch
+                        lastMerge = p // 다시 시도는 남은 쌍만 — 이미 병합한 쌍을 두 번 보내지 않게
+                        _phase.value = MigrationPhase.Error("$assigneeLabel 병합에 실패했습니다. 잠시 후 다시 시도해 주세요.", migrated = true)
+                        return@launch
+                    }
                 }
+                p = p.copy(pairs = p.pairs - pair)
             }
-            p = p.copy(pairs = p.pairs - pair)
+            if (at == generation) done()
         }
-        done()
     }
 
-    /** 담당자 호칭(업종별) — 화면이 넣는다. */
-    var assigneeLabel = "담당자"
-
-    private fun finish() {
-        clearGuest()
-        done()
+    /** 로그아웃 — 묻던 창은 그 계정 것이라 닫는다. 보내던 이관은 끝까지 가서 게스트 데이터를 정리한다. */
+    fun reset() {
+        generation++
+        _phase.value = MigrationPhase.Idle
+        lastMerge = null
     }
 
     private fun done() {
@@ -146,6 +181,19 @@ class GuestMigration(
     }
 
     companion object {
+        @Volatile private var instance: GuestMigration? = null
+
+        // shortcut: 프로세스가 보내는 도중 죽으면(드묾) 서버엔 들어갔는데 게스트 데이터가 남아 다음 로그인에 409 확인창이 뜬다 — 병합을 누르면 겹친다. 생기면 보내기 전 표시를 남긴다
+        fun forApp(context: Context): GuestMigration = instance ?: synchronized(this) {
+            instance ?: run {
+                val app = context.applicationContext
+                val guest = GuestStore.forApp(app)
+                GuestMigration(
+                    call = SessionStore.forApp(app).api::send, guest = { guest.snapshot.value }, clearGuest = guest::reset,
+                    onDone = { ServerStore.forApp(app).refresh(force = true) },
+                ).also { instance = it }
+            }
+        }
         /** 웹 — 새로 생긴 담당자마다 기존 담당자 중 이름이 같은 첫 사람. */
         internal fun mergePairs(all: List<Assignee>, newIds: Set<Int>): List<MergePair> {
             val existing = all.filterNot { it.id in newIds }
