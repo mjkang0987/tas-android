@@ -243,14 +243,19 @@ fun TasTextArea(
     val focused by interaction.collectIsFocusedAsState()
     BasicTextField(
         value = value,
-        // 넘치면 넘는 부분만 자른다(웹 maxLength — 붙여 넣기를 통째로 버리지 않는다). 이모지를 반으로 자르지 않게
+        // 넘치면 방금 들어온 글(커서 앞)에서 넘는 만큼만 뺀다 — 웹 maxLength 처럼 있던 글 끝을 지우지 않는다. 이모지를 반으로 자르지 않게
         onValueChange = { v ->
             if (maxLength == null || v.text.length <= maxLength) {
                 onValueChange(v)
             } else {
-                val end = if (Character.isHighSurrogate(v.text[maxLength - 1])) maxLength - 1 else maxLength
-                val cut = v.text.take(end)
-                onValueChange(TextFieldValue(cut, TextRange(minOf(v.selection.end, cut.length))))
+                val end = v.selection.end
+                var start = end - (v.text.length - maxLength)
+                if (start < 0) {
+                    // 커서 앞에서 다 못 빼는 경우(드묾) — 늘어나지 않게 그대로 둔다
+                    return@BasicTextField
+                }
+                if (start > 0 && Character.isLowSurrogate(v.text[start])) start--
+                onValueChange(TextFieldValue(v.text.removeRange(start, end), TextRange(start)))
             }
         },
         minLines = minLines,
