@@ -276,10 +276,12 @@ internal fun SegmentedTabs(
     role: Role = Role.Tab,
     fontSize: TextUnit = TasSizes.TinyFont,
     minHeight: Dp = 0.dp,
+    groupLabel: String? = null,
 ) {
     Row(
         modifier
             .fillMaxWidth()
+            .then(if (groupLabel != null) Modifier.semantics { contentDescription = groupLabel } else Modifier)
             .clip(TasShapes.Chip)
             .background(TasColors.Gray2)
             .padding(3.dp)

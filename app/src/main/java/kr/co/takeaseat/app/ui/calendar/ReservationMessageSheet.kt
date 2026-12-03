@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -11,6 +12,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -51,6 +53,12 @@ class MessageSheetState {
     fun open(reservationId: Int, kind: MessageKind) { target = reservationId to kind }
     fun close() { target = null }
 }
+
+/** 화면을 돌려도(액티비티 다시 만들기) 열린 시트가 남게 — 상세 목록이 rememberSaveable 인 것과 맞춘다 */
+val MessageSheetSaver = Saver<MessageSheetState, List<Any>>(
+    save = { state -> state.target?.let { listOf(it.first, it.second.name) } ?: emptyList() },
+    restore = { saved -> MessageSheetState().apply { if (saved.size == 2) open(saved[0] as Int, MessageKind.valueOf(saved[1] as String)) } },
+)
 
 val LocalMessageSheet = staticCompositionLocalOf { MessageSheetState() }
 
@@ -166,6 +174,7 @@ private fun ReservationMessageSheet(snapshot: LocalDbSnapshot, reservationId: In
                 role = Role.RadioButton,
                 fontSize = TasSizes.SmallFont,
                 minHeight = 30.dp,
+                groupLabel = "안내 종류",
             )
             TasTextArea(label = "보낼 글 (여기서 고쳐도 문구 틀은 그대로예요)", value = text, onValueChange = { text = it }, minLines = 9)
             // 웹 휴대폰 안내 + '문구 틀 바꾸기' 링크(게스트 = 오너)
@@ -179,7 +188,8 @@ private fun ReservationMessageSheet(snapshot: LocalDbSnapshot, reservationId: In
                     withStyle(SpanStyle(color = TasColors.Brand, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)) { append("문구 틀 바꾸기") }
                 },
                 fontSize = TasSizes.SmallFont,
-                modifier = Modifier.clickable(role = Role.Button, onClick = onEditTemplates),
+                // 글자만 한 링크는 누르기 어려워 누르는 자리를 48 로 넓힌다
+                modifier = Modifier.minimumInteractiveComponentSize().clickable(role = Role.Button, onClick = onEditTemplates),
             )
         }
     }
