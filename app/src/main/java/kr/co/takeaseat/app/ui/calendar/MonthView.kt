@@ -9,11 +9,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import kr.co.takeaseat.app.ui.nav.LocalAsideToggle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.CircleShape
@@ -97,7 +103,7 @@ fun MonthView(
     }
     CalendarGridWithList(
         modifier = modifier,
-        grid = { gridModifier ->
+        grid = { gridModifier, stretchTo ->
             MonthGrid(
                 date = date,
                 today = today,
@@ -109,6 +115,7 @@ fun MonthView(
                 assigneeColors = assigneeColors,
                 onSelect = onSelect,
                 onReservationClick = onReservationClick,
+                stretchTo = stretchTo,
                 modifier = gridModifier,
             )
         },
@@ -136,22 +143,82 @@ fun MonthView(
 /**
  * 웹은 격자(월·연) 높이를 고정하고 남는 자리를 아래 목록이 제 안에서 스크롤한다. 가로 화면처럼 낮으면 격자가 잘리고
  * 목록이 0 이 되므로, 격자 밑에 [MIN_LIST_HEIGHT] 가 안 남을 때만 격자·목록을 한 스크롤로 잇는다(목록은 lazy 아님).
+ * 넓은 화면(웹 641px 이상)은 목록이 격자 오른쪽 기둥(폭 30%, 200~280, 왼쪽 선)이고 제 안에서 스크롤한다.
+ * 격자는 [grid] 의 둘째 값(높이)까지 줄을 늘리고, 그 높이도 못 채울 만큼 낮으면 격자만 스크롤한다.
  */
 @Composable
 internal fun CalendarGridWithList(
     modifier: Modifier,
-    grid: @Composable (Modifier) -> Unit,
+    grid: @Composable (Modifier, stretchTo: Dp?) -> Unit,
     list: @Composable (lazy: Boolean, Modifier) -> Unit,
 ) {
     val density = LocalDensity.current
+    val wide = LocalAsideToggle.current != null
     BoxWithConstraints(modifier) {
+        if (wide) {
+            val height = maxHeight
+            val listWidth = (maxWidth * 0.3f).coerceIn(200.dp, 280.dp)
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                    grid(Modifier.fillMaxWidth(), height)
+                }
+                list(true, Modifier.width(listWidth).fillMaxHeight())
+            }
+            return@BoxWithConstraints
+        }
         var gridHeight by remember { mutableStateOf(0.dp) }
         val compact = gridHeight > maxHeight - MIN_LIST_HEIGHT
         Column(Modifier.fillMaxSize().then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
-            grid(Modifier.onSizeChanged { gridHeight = with(density) { it.height.toDp() } })
+            grid(Modifier.onSizeChanged { gridHeight = with(density) { it.height.toDp() } }, null)
             list(!compact, if (compact) Modifier else Modifier.weight(1f))
         }
     }
+}
+
+/**
+ * 웹 grid-auto-rows: 1fr. [fixed] 뒤 줄들을 [minHeight] 안에서 같은 높이로 늘린다(앞 [fixed] 줄, 요일 줄은 제 높이).
+ * 내용이 그 높이보다 큰 줄은 내용만큼(나머지 줄이 그만큼 나눠 줄어든다), 다 합쳐도 모자라면 길어진다(바깥이 스크롤).
+ * [gap] 은 늘리는 줄 사이에만(요일 줄과 첫 주 사이는 폰처럼 붙인다).
+ */
+@Composable
+internal fun FillRows(minHeight: Dp, gap: Dp, fixed: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val gapPx = gap.roundToPx()
+        val natural = measurables.map { it.minIntrinsicHeight(width) }
+        val gaps = gapPx * (natural.size - fixed - 1).coerceAtLeast(0)
+        val heights = fillRowHeights(natural, fixed, minHeight.roundToPx() - gaps)
+        val placeables = measurables.mapIndexed { i, m -> m.measure(Constraints.fixed(width, heights[i])) }
+        layout(width, heights.sum() + gaps) {
+            var y = 0
+            placeables.forEachIndexed { i, pl ->
+                pl.place(0, y)
+                y += pl.height + if (i >= fixed) gapPx else 0
+            }
+        }
+    }
+}
+
+/**
+ * [FillRows] 의 줄 높이. [fixed] 앞 줄은 제 높이, 나머지는 [available](간격 뺀 높이) 안에서 같은 높이 f 로.
+ * f 보다 큰 줄은 제 높이. 나눗셈 나머지는 f 로 맞춘 마지막 줄에 더해 빈틈이 안 남게.
+ */
+internal fun fillRowHeights(natural: List<Int>, fixed: Int, available: Int): List<Int> {
+    val heights = natural.toMutableList()
+    var left = available - natural.take(fixed).sum()
+    var count = natural.size - fixed
+    var target = 0
+    for (h in natural.drop(fixed).sortedDescending()) {
+        target = left / count
+        if (h <= target) break
+        left -= h
+        count--
+    }
+    if (count == 0) return heights
+    var last = -1
+    for (i in fixed until heights.size) if (natural[i] <= target) { heights[i] = target; last = i }
+    heights[last] += left - target * count
+    return heights
 }
 
 /** 웹 Days(월) + MonthWrap — 요일 줄과 날짜 격자. */
@@ -167,11 +234,12 @@ private fun MonthGrid(
     assigneeColors: Map<Int, String>,
     onSelect: (LocalDate) -> Unit,
     onReservationClick: (Int) -> Unit,
+    stretchTo: Dp?,
     modifier: Modifier,
 ) {
     val closedWeekdays = snapshot.storeSettings.closedWeekdays
-    Column(modifier) {
-        // 웹 Days(월) — 요일 줄도 격자와 같은 여백·간격이라야 양끝 칸이 어긋나지 않는다.
+    // 웹 Days(월) — 요일 줄도 격자와 같은 여백·간격이라야 양끝 칸이 어긋나지 않는다.
+    val weekdayRow = @Composable {
         Row(Modifier.fillMaxWidth().padding(GridPadding), horizontalArrangement = Arrangement.spacedBy(CellGap)) {
             for (index in 0..6) {
                 // 이 줄은 일요일부터, WEEKDAYS·closedWeekdays 는 월요일=0
@@ -191,27 +259,40 @@ private fun MonthGrid(
                 )
             }
         }
-        Column(Modifier.fillMaxWidth().padding(GridPadding), verticalArrangement = Arrangement.spacedBy(CellGap)) {
-            monthGrid(date).chunked(7).forEach { week ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CellGap)) {
-                    week.forEach { day ->
-                        val key = day.toDateKey()
-                        DayCell(
-                            day = day,
-                            adjacent = day.month != date.month,
-                            isToday = day == today,
-                            isSelected = day == selected,
-                            closedKind = storeClosedKind(snapshot.storeSettings, key),
-                            reservations = reservationsByDate[key].orEmpty(),
-                            customerNames = customerNames,
-                            firstVisit = firstVisit,
-                            assigneeColors = assigneeColors,
-                            onSelect = { onSelect(day) },
-                            onReservationClick = onReservationClick,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+    }
+    val weeks = monthGrid(date).chunked(7)
+    val weekRow = @Composable { week: List<LocalDate>, rowModifier: Modifier ->
+        Row(rowModifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CellGap)) {
+            week.forEach { day ->
+                val key = day.toDateKey()
+                DayCell(
+                    day = day,
+                    adjacent = day.month != date.month,
+                    isToday = day == today,
+                    isSelected = day == selected,
+                    closedKind = storeClosedKind(snapshot.storeSettings, key),
+                    reservations = reservationsByDate[key].orEmpty(),
+                    customerNames = customerNames,
+                    firstVisit = firstVisit,
+                    assigneeColors = assigneeColors,
+                    onSelect = { onSelect(day) },
+                    onReservationClick = onReservationClick,
+                    // 늘린 줄에선 칸도 끝까지(휴무 바탕이 줄 높이만큼)
+                    modifier = Modifier.weight(1f).then(if (stretchTo != null) Modifier.fillMaxHeight() else Modifier),
+                )
+            }
+        }
+    }
+    if (stretchTo != null) {
+        FillRows(stretchTo, CellGap, fixed = 1, modifier) {
+            weekdayRow()
+            weeks.forEach { weekRow(it, Modifier.padding(GridPadding)) }
+        }
+    } else {
+        Column(modifier) {
+            weekdayRow()
+            Column(Modifier.fillMaxWidth().padding(GridPadding), verticalArrangement = Arrangement.spacedBy(CellGap)) {
+                weeks.forEach { weekRow(it, Modifier) }
             }
         }
     }

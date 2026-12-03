@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kr.co.takeaseat.app.ui.nav.LocalAsideToggle
 import androidx.compose.ui.unit.sp
 import kr.co.takeaseat.app.domain.LocalDbSnapshot
 import kr.co.takeaseat.app.domain.Reservation
@@ -78,11 +79,15 @@ internal fun ReservationListSection(
     val groups = remember(reservations, grouped) {
         if (grouped) reservations.groupBy { it.date }.toList() else listOf("" to reservations)
     }
+    // 넓은 화면은 격자 오른쪽 기둥(CalendarGridWithList) — 웹처럼 위 선 대신 왼쪽 선
+    val side = LocalAsideToggle.current != null
     Column(
         modifier
-            .fillMaxWidth()
-            .drawBehindThemed { colors -> drawRect(colors.LightGray, size = Size(size.width, 1.dp.toPx())) } // 웹 border-top
-            .padding(top = 1.dp),
+            .then(if (side) Modifier else Modifier.fillMaxWidth())
+            .drawBehindThemed { colors ->
+                drawRect(colors.LightGray, size = if (side) Size(1.dp.toPx(), size.height) else Size(size.width, 1.dp.toPx())) // 웹 border-top / border-left
+            }
+            .padding(start = if (side) 1.dp else 0.dp, top = if (side) 0.dp else 1.dp),
     ) {
         Row(
             Modifier.fillMaxWidth().background(TasColors.Gray2).padding(horizontal = 16.dp, vertical = 6.dp),

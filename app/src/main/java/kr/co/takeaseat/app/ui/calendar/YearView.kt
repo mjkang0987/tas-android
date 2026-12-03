@@ -64,9 +64,9 @@ fun YearView(
     val revenue = remember(byMonth, snapshot.services) { byMonth.map { bookedRevenueTotal(it, snapshot.services) } }
     CalendarGridWithList(
         modifier = modifier,
-        grid = { gridModifier ->
-            // 웹 StyledYear — 한 줄에 4달, 간격·안쪽 여백 5
-            Column(gridModifier.fillMaxWidth().padding(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        grid = { gridModifier, stretchTo ->
+            // 웹 StyledYear — 한 줄에 4달, 간격·안쪽 여백 5. 넓은 화면은 세 줄이 높이를 나눠 채운다.
+            val rows = @Composable {
                 (1..12).chunked(4).forEach { row ->
                     // 같은 줄 칸 높이를 맞춘다(웹 grid align-self: stretch) — '자세히'가 줄마다 같은 자리에
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -84,6 +84,11 @@ fun YearView(
                         }
                     }
                 }
+            }
+            if (stretchTo != null) {
+                FillRows(stretchTo - 10.dp, 5.dp, fixed = 0, gridModifier.padding(5.dp)) { rows() }
+            } else {
+                Column(gridModifier.fillMaxWidth().padding(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) { rows() }
             }
         },
         list = { lazy, listModifier ->

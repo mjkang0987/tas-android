@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -415,7 +416,7 @@ private fun DateField(label: String, date: LocalDate, bounds: LocalDate, onPick:
     }
 }
 
-/** 웹 RevenueKpiGrid(모바일 2열) — 테두리 1 옅은 회색, 10 둥글게, 흰 → #f9fbff, 그림자 0 8 20 5%. */
+/** 웹 RevenueKpiGrid(화면 폭 1080 초과 5열 · 640 초과 3열 · 그 이하 2열). 테두리 1 옅은 회색, 10 둥글게, 흰 → #f9fbff, 그림자 0 8 20 5%. */
 @Composable
 private fun KpiGrid(summary: RevenueSummary, onClick: (RevenueMetric) -> Unit) {
     val cards = listOf(
@@ -425,12 +426,19 @@ private fun KpiGrid(summary: RevenueSummary, onClick: (RevenueMetric) -> Unit) {
         KpiItem(RevenueMetric.Returning, "재방문 고객 수", "${summary.returningCustomerCount}명"),
         KpiItem(RevenueMetric.Paid, "결제완료", formatPrice(summary.paidTotal)),
     )
+    // 웹 미디어쿼리처럼 창(뷰포트) 폭으로. 왼쪽 메뉴를 접고 펴도 열 수는 그대로(차트 그리드와 같은 기준)
+    val windowWidth = LocalWindowInfo.current.containerDpSize.width
+    val columns = when {
+        windowWidth > 1080.dp -> 5
+        windowWidth > 640.dp -> 3
+        else -> 2
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        cards.chunked(2).forEach { row ->
+        cards.chunked(columns).forEach { row ->
             // 웹 grid — 한 줄의 카드는 같은 높이(설명 붙은 '총 매출' 옆 카드도 늘어난다)
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEach { KpiCard(it) { onClick(it.metric) } }
-                if (row.size == 1) Box(Modifier.weight(1f))
+                repeat(columns - row.size) { Box(Modifier.weight(1f)) }
             }
         }
     }
@@ -455,7 +463,7 @@ private fun RowScope.KpiCard(item: KpiItem, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(label, color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont)
-        Text(value, color = TasColors.Black, fontSize = BigFont, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(value, color = TasColors.Black, fontSize = BigFont, fontWeight = FontWeight.Bold) // 웹처럼 좁으면 줄내림(5열·큰 글씨에서 잘리지 않게)
         if (sub != null) Text(sub, color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont)
     }
 }
