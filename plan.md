@@ -7,6 +7,54 @@
 
 ---
 
+## 🟡 진행 · 로그인(계정 매장) — 21단계
+
+### 요구 (2026-12-03, 사용자 "만들자")
+- 웹·iOS 계정으로 쓰는 매장이 안드로이드에서 자기 데이터를 보게 한다. iOS 구현을 그대로 옮긴다.
+- 기준: iOS `SessionStore`·`LoginView`·`WebAuthSession`·`APIClient`·`TASService`·`AppConfig`, 서버 `mobile-auth/complete.ts`·`exchange.ts`·`auth/api-session.ts`.
+
+### 흐름 (iOS 와 같음)
+웹 `/login?callbackUrl=/api/mobile-auth/complete?nonce=…&mobile=1` 을 Custom Tabs 로 연다 → 소셜 로그인 →
+서버가 `…://auth/callback?code=` 로 돌려보냄 → 앱이 `POST /api/mobile-auth/exchange {code, nonce}` → Bearer accessToken(30일) 보관 →
+`GET /api/store` 로 세션 확정(401 이면 토큰 버리고 로그인 화면).
+
+### 서버에 필요한 것 (PM 보고 2026-12-03)
+- `complete.ts` 가 `tasios://auth/callback` 고정이다. 안드로이드용: `complete?nonce=…&app=android` 면 `tasandroid://auth/callback`(A안).
+  대안 B: 앱이 `tasios` 스킴을 등록(서버 수정 없음). → PM 결정 A안, tas #324 에 들어가 main 머지·운영 배포(2026-12-03).
+
+### 단계 (단계별 PR, 순서대로 머지)
+- ① 로그인·세션 (`claude/android-login`, v0.9.0) — `AppConfig`(서버 주소: gradle `tasApiBaseUrl`, 기본 운영) · `ApiClient`(HttpURLConnection + kotlinx.serialization, 새 의존성 없음) ·
+  `TokenStore`(Android Keystore AES-GCM 로 암호화해 SharedPreferences 에, EncryptedSharedPreferences 는 지원 중단이라 안 씀) ·
+  `SessionStore`(loading·signedOut·guest·signedIn, 로그인 시작 nonce 는 프로세스가 죽어도 남게 저장) · 로그인 화면(웹 `/login` 카드) · 딥링크 `tasandroid://auth/callback` ·
+  Custom Tabs(`androidx.browser`). 만료: iOS 처럼 시작 때 401 이면 로그인 화면, 더해서 쓰는 중 401 도 로그인 화면으로.
+  **출시 빌드에서는 로그인 화면을 숨긴다(`LOGIN_ENABLED`)** — ②~④ 가 다 들어가야 계정 매장이 쓸 수 있고, Play 는 앱 안 계정 삭제(④)를 요구한다. ④ 에서 켠다.
+- ② 서버 데이터 읽기·쓰기 — 화면이 쓰는 `GuestStore`(snapshot + update)를 저장소 인터페이스로 빼고 서버 구현을 붙인다. 쓰기 28곳은 iOS `TASService` 처럼 동작별 메서드로.
+- ③ 게스트 → 계정 이관 — `/api/migrate-local`, 동의 버전 확인 뒤, 409 면 병합 확인, 같은 이름 담당자 병합 확인(iOS 와 같음).
+- ④ 계정 관리·탈퇴 — 설정에 계정 관리(사용 상태·별명·이메일·로그아웃·회원탈퇴), `GET /api/account/me`·`DELETE /api/account/delete`(tas #324). `LOGIN_ENABLED` 켬.
+
+### 새로 만드는 부품 (이유)
+- 로그인 화면: 웹 `/login` 에 해당하는 화면이 앱에 없다. 입력칸·보조 버튼은 기존 부품을 쓰고, 소셜 버튼(웹 색 그대로)만 화면 안 private 으로 둔다.
+
+### 확인할 것
+- 로컬 `hair_reservations`(로컬 Postgres·테스트 계정)로: 코드 교환·nonce 불일치 401·만료 토큰 401→로그인 화면·로그아웃.
+  소셜 로그인 자체는 로컬 키가 없으면 앱이 저장한 nonce 로 테스트 code 를 만들어 딥링크로 넣는다(iOS #324 확인 방식).
+
+### ① 기능검증 (2026-12-03, 로컬 `hair_reservations` main(#324 포함) worktree + 로컬 전용 DB `tas_android_login` + 테스트 계정, 에뮬레이터 Small_Phone)
+- 확인: 로그인 화면(웹과 같은 모양, 어두운 화면) · 카카오 → Custom Tabs 로 `/login?callbackUrl=…nonce…&app=android` · 브라우저 닫으면 오류 없이 취소 ·
+  앱이 저장한 nonce 로 만든 테스트 code → 교환 200 → 매장 이름 · 앱 다시 열면 Keystore 토큰으로 복원 · 로그아웃하면 토큰 삭제 ·
+  nonce 불일치 401 → 실패 문구 · `error=no_store` 문구 · 서버가 토큰을 거부(401) → 토큰 지우고 로그인 화면 ·
+  서버 `complete?app=android` 302 → Chrome → 앱(no_session 문구) · 게스트로 사용하기 → 다시 열어도 게스트 · 출시 빌드 `LOGIN_ENABLED=false`.
+- 검증 중 고친 것: 인터넷 권한 없음(앱이 서버를 처음 부름) · `/api/store` 매장 이름 키는 `storeName` · 디버그 예시 데이터가 '게스트 쓰던 기기'로 보여 로그인 화면이 안 뜸 ·
+  초대코드 칸에 한글 자판이 떠 한글이 들어감(영문 자판 + 영문·숫자만) · 키보드가 버튼을 가림(imePadding).
+- 코드리뷰(독립 에이전트) 뒤 고친 것: 200 인데 JSON 이 아닌 응답(공용 와이파이 로그인 페이지)·본문 읽다 끊김·Keystore 오류로 앱이 죽음 → 모두 잡아 로그인 화면 ·
+  launcher 의 singleTask 가 로그인 중 Custom Tab 을 지움 → 콜백만 받는 `AuthRedirectActivity`(화면 없음, AppAuth 방식)로 넘기고 singleTask 제거 ·
+  깨진 %인코딩 콜백으로 앱이 죽음 · 다른 앱이 `?error=아무 글` 로 로그인 화면에 글을 띄움 → 로그인 시작 전 콜백은 버리고 모르는 사유는 고정 문구 ·
+  최근 앱에서 다시 열면 첫 콜백을 또 처리 · 시작 때 빈 화면 → 로딩 표시('불러오는 중') · 시작 때 네트워크 오류면 이유 문구(토큰은 남겨 다음에 다시) · 프로세스 종료 뒤 돌아온 교환 중 버튼 막음.
+- 2·3회차 확인: 이상한 콜백 두 개에 앱이 살아 있고 문구 없음 · 브라우저에 있는 동안 앱 프로세스를 죽여도 콜백으로 로그인되고 Custom Tab 이 닫힘 · 서버를 끄고 열면 로딩 → '네트워크 오류' · 단위 테스트.
+- main #44(게스트 로그아웃) 병합 뒤: 게스트 로그아웃하면 웹처럼 로그인 화면으로(다시 열어도 로그인 화면). 출시 빌드는 로그인을 숨겨 빈 게스트 그대로.
+- 남은 한계: 로그인 중 홈 화면 아이콘으로 돌아오면 런처의 작업 초기화로 Custom Tab 이 빠진다(에뮬레이터 확인, launchMode 와 무관). nonce 는 남아 있어 그 브라우저에서 마저 로그인하면 들어온다.
+- 못 본 것: 실제 소셜 로그인(로컬에 OAuth 키 없음, 운영 계정 금지). 로컬 dev 서버의 `/login` 은 에뮬레이터(10.0.2.2)에서 빈 화면 — Next dev 가 다른 호스트의 개발 리소스를 막는 것으로 보이며 운영과 무관(확인 안 함).
+
 ## 🟡 진행 · 설정에 게스트 로그아웃·고객센터·사용 안내 (`claude/settings-guest-logout`, v0.8.0)
 
 ### 요구 (2026-12-03, 사용자 "앱 게스트로 쓰는데 로그아웃이 어디 있냐")

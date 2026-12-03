@@ -18,7 +18,9 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1 // CI(play.yml)가 실행 번호로 넣는다
-        versionName = "0.8.0"
+        versionName = "0.9.0"
+        // 서버 주소 — 로컬 서버로 볼 때 ./gradlew -PtasApiBaseUrl=http://10.0.2.2:3000 (에뮬레이터에서 본 내 컴퓨터)
+        buildConfigField("String", "TAS_API_BASE_URL", "\"${findProperty("tasApiBaseUrl") ?: "https://takeaseat.co.kr"}\"")
     }
 
     signingConfigs {
@@ -31,7 +33,10 @@ android {
     }
 
     buildTypes {
+        // 로그인 화면 — ②서버 데이터·③이관·④계정 삭제가 다 들어가기 전까지 출시 빌드에서는 숨긴다(plan.md 21단계)
+        debug { buildConfigField("boolean", "LOGIN_ENABLED", "true") }
         release {
+            buildConfigField("boolean", "LOGIN_ENABLED", "false")
             if (keystoreProps != null) signingConfig = signingConfigs.getByName("release")
         }
     }
@@ -43,6 +48,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -55,6 +61,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.browser)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)

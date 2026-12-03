@@ -68,6 +68,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxWithConstraints
 import kr.co.takeaseat.app.ui.theme.TasColors
 import kr.co.takeaseat.app.ui.theme.TasTheme
+import android.content.ActivityNotFoundException
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Text
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kr.co.takeaseat.app.data.SessionState
+import kr.co.takeaseat.app.data.SessionStore
+import kr.co.takeaseat.app.ui.components.ActionButton
+import kr.co.takeaseat.app.ui.login.LoginScreen
 
 class MainActivity : ComponentActivity() {
     // 예약 알림을 눌러 열었을 때 띄울 예약 — 상세를 연 뒤 비운다
@@ -83,27 +96,82 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         // shortcut: 첫 실행 때 메인 스레드에서 작은 JSON 파일 하나를 읽는다. 데이터가 커지면 백그라운드 로드로 바꾼다.
-        val store = GuestStore.forApp(this).also(::seedDebugData)
+        val store = GuestStore.forApp(this)
         ReminderScheduler.ensureChannel(this)
         if (ReminderScheduler.shouldAskPermissionOnce(this)) askNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         // 회전으로 다시 만들어질 때 같은 알림 인텐트로 상세를 또 열지 않게 처음 만들 때만
         if (savedInstanceState == null) openReservationId = reminderTarget(intent)
-        setContent { TasTheme { TasApp(store, openReservationId, onReservationOpened = { openReservationId = null }) } }
+        val session = SessionStore.forApp(this).also { it.bootstrap() }
+        // 브라우저에 가 있는 사이 프로세스가 죽었으면 로그인 콜백이 처음 인텐트로 온다
+        if (savedInstanceState == null) fresh(intent)?.dataString?.let(session::handleCallback)
+        setContent {
+            TasTheme {
+                val state by session.state.collectAsState()
+                when (val s = state) {
+                    // 저장된 토큰을 서버에 확인하는 동안(iOS '불러오는 중…')
+                    SessionState.Loading -> Box(Modifier.fillMaxSize().background(TasColors.Surface), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = TasColors.Brand, modifier = Modifier.semantics { contentDescription = "불러오는 중" })
+                    }
+                    SessionState.SignedOut -> {
+                        val authenticating by session.authenticating.collectAsState()
+                        val error by session.lastError.collectAsState()
+                        LoginScreen(authenticating, error, onLogin = { provider, invite -> openLogin(session.beginSignIn(provider, invite)) }, onGuest = session::enterGuest)
+                    }
+                    SessionState.Guest -> {
+                        // 디버그 예시 데이터는 게스트로 들어온 뒤에만 — 먼저 넣으면 '게스트로 쓰던 기기'로 보여 로그인 화면이 안 뜬다
+                        LaunchedEffect(Unit) { seedDebugData(store) }
+                        TasApp(store, openReservationId, onReservationOpened = { openReservationId = null }, onGuestLoggedOut = session::leaveGuest)
+                    }
+                    is SessionState.SignedIn -> SignedInPending(s.storeName, onSignOut = session::signOut)
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.dataString?.let(SessionStore.forApp(this)::handleCallback) == true) return
         reminderTarget(intent)?.let { openReservationId = it }
     }
 
-    // 최근 앱에서 다시 열면 시스템이 처음 인텐트(알림)를 또 주므로 그때는 무시한다
+    override fun onResume() {
+        super.onResume()
+        // 콜백 없이 돌아왔으면(브라우저 닫기·뒤로) 로그인 취소 — onNewIntent(콜백)가 먼저 불린다
+        SessionStore.forApp(this).browserClosed()
+    }
+
+    // 웹 로그인을 Custom Tabs 로 — 진짜 브라우저라 Google OAuth 가 막히지 않고, 이미 로그인한 브라우저 쿠키도 쓴다(iOS ASWebAuthenticationSession 자리)
+    private fun openLogin(url: String) {
+        try {
+            CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse(url))
+        } catch (e: ActivityNotFoundException) {
+            SessionStore.forApp(this).browserClosed()
+        }
+    }
+
+    // 최근 앱에서 다시 열면 시스템이 처음 인텐트(알림·로그인 콜백)를 또 주므로 그때는 무시한다
+    private fun fresh(intent: Intent?): Intent? = intent?.takeIf { it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
+
     private fun reminderTarget(intent: Intent?): Int? =
-        intent?.takeIf { it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
+        fresh(intent)
             ?.getIntExtra(ReminderScheduler.EXTRA_RESERVATION_ID, -1)?.takeIf { it >= 0 }
 }
 
+// shortcut: ②(서버 데이터 읽기·쓰기) 전까지 로그인하면 매장 이름과 로그아웃만 보인다. 디버그 빌드에서만 닿는다(LOGIN_ENABLED).
 @Composable
-private fun TasApp(store: GuestStore, openReservationId: Int?, onReservationOpened: () -> Unit) {
+private fun SignedInPending(storeName: String, onSignOut: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(TasColors.Surface).statusBarsPadding().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(storeName, color = TasColors.Black)
+        Text("계정 매장 데이터는 다음 단계에서 연결돼요.", color = TasColors.DarkGray2)
+        ActionButton("로그아웃", onClick = onSignOut)
+    }
+}
+
+@Composable
+private fun TasApp(store: GuestStore, openReservationId: Int?, onReservationOpened: () -> Unit, onGuestLoggedOut: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(TasTab.Calendar) }
     // 예약 알림 — 데이터가 바뀔 때마다(추가·변경·취소) 알람을 다시 맞춘다
     val context = LocalContext.current
@@ -199,7 +267,7 @@ private fun TasApp(store: GuestStore, openReservationId: Int?, onReservationOpen
                                 )
                                 TasTab.Customers -> CustomersScreen(store, addRequested = customerAdd, onAddHandled = { customerAdd = false })
                                 TasTab.Revenue -> RevenueScreen(store)
-                                TasTab.Settings -> SettingsScreen(store, settingsPage, onPage = { settingsPage = it }, onLoggedOut = { settingsPage = null; tab = TasTab.Calendar })
+                                TasTab.Settings -> SettingsScreen(store, settingsPage, onPage = { settingsPage = it }, onLoggedOut = { settingsPage = null; tab = TasTab.Calendar; onGuestLoggedOut() })
                             }
                         }
                     }

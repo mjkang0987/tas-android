@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 로그인(21단계) — 서버 API 호출 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- 예약 알림(15-1) — 알림 표시, 예약 시각 정확히(지시자 결정: 정확한 시각), 재부팅 뒤 다시 맞추기 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -21,6 +24,20 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- 로그인 콜백 — 서버 mobile-auth/complete 가 tasandroid://auth/callback?code= 로 돌려보낸다. 받아서 MainActivity 로 넘기고 닫는다 -->
+        <activity
+            android:name=".AuthRedirectActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tasandroid" android:host="auth" android:path="/callback" />
             </intent-filter>
         </activity>
         <receiver
