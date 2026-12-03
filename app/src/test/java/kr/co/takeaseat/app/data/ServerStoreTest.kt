@@ -2,6 +2,7 @@ package kr.co.takeaseat.app.data
 
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kr.co.takeaseat.app.domain.Assignee
 import kr.co.takeaseat.app.domain.Customer
@@ -43,6 +44,17 @@ class ServerStoreTest {
         cacheFile = File.createTempFile("account", ".json").apply { deleteOnExit(); writeText(GuestStore.json.encodeToString(LocalDbSnapshot.serializer(), base)) }, // 화면 스냅샷 = base
         dispatcher = Dispatchers.Unconfined,
     )
+
+    @Test fun `오프라인이면 실패를 알리고 바꾼 것을 되돌린다`() {
+        val offline = ServerStore(
+            call = { _, _, _ -> throw ApiError.Transport(java.io.IOException("offline")) },
+            cacheFile = File.createTempFile("account", ".json").apply { deleteOnExit(); writeText(GuestStore.json.encodeToString(LocalDbSnapshot.serializer(), base)) },
+            dispatcher = Dispatchers.Unconfined,
+        )
+        offline.update { changeReservationStatus(it, 1, ReservationStatus.NOSHOW) }
+        assertEquals(base, offline.snapshot.value)
+        assertEquals("네트워크 오류가 발생했습니다.", runBlocking { offline.errors.first() })
+    }
 
     private fun push(prev: LocalDbSnapshot, next: LocalDbSnapshot) = runBlocking { store.push(prev, next) }
     private fun sent() = calls.map { "${it.second} ${it.first}" }

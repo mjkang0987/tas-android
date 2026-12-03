@@ -65,7 +65,11 @@ class ServerStore(
                 lock.withLock {
                     val ok = runCatching { push(prev, next) }.onFailure { report(it) }.isSuccess
                     pending--
-                    if (!ok || remapped) { remapped = false; if (pending == 0) runCatching { load() } }
+                    if (!ok || remapped) {
+                        remapped = false
+                        // 서버 데이터로 다시 맞춘다. 그것도 안 되면(오프라인) 이 변경을 되돌린다 — 웹처럼, 저장 안 된 걸 저장된 듯 보이지 않게
+                        if (pending == 0 && runCatching { load() }.isFailure && !ok) set(remap(prev))
+                    }
                 }
             }
         }
