@@ -73,6 +73,12 @@ class SessionStore(
         _state.value = SessionState.Guest
     }
 
+    /** 게스트 로그아웃(데이터를 지운 뒤) — 웹처럼 로그인 화면으로. 로그인을 숨긴 빌드에서는 빈 게스트 그대로. */
+    fun leaveGuest() {
+        prefs.edit().remove(KEY_GUEST).apply()
+        if (BuildConfig.LOGIN_ENABLED) _state.value = SessionState.SignedOut
+    }
+
     /** 로그인 시작 주소를 만든다 — 부르는 쪽이 Custom Tabs 로 연다. nonce 는 돌아왔을 때 교환에 쓴다. */
     fun beginSignIn(provider: String, invite: String?): String {
         _lastError.value = null

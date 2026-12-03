@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
                     SessionState.Guest -> {
                         // 디버그 예시 데이터는 게스트로 들어온 뒤에만 — 먼저 넣으면 '게스트로 쓰던 기기'로 보여 로그인 화면이 안 뜬다
                         LaunchedEffect(Unit) { seedDebugData(store) }
-                        TasApp(store, openReservationId, onReservationOpened = { openReservationId = null })
+                        TasApp(store, openReservationId, onReservationOpened = { openReservationId = null }, onGuestLoggedOut = session::leaveGuest)
                     }
                     is SessionState.SignedIn -> SignedInPending(s.storeName, onSignOut = session::signOut)
                 }
@@ -171,7 +171,7 @@ private fun SignedInPending(storeName: String, onSignOut: () -> Unit) {
 }
 
 @Composable
-private fun TasApp(store: GuestStore, openReservationId: Int?, onReservationOpened: () -> Unit) {
+private fun TasApp(store: GuestStore, openReservationId: Int?, onReservationOpened: () -> Unit, onGuestLoggedOut: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(TasTab.Calendar) }
     // 예약 알림 — 데이터가 바뀔 때마다(추가·변경·취소) 알람을 다시 맞춘다
     val context = LocalContext.current
@@ -267,7 +267,7 @@ private fun TasApp(store: GuestStore, openReservationId: Int?, onReservationOpen
                                 )
                                 TasTab.Customers -> CustomersScreen(store, addRequested = customerAdd, onAddHandled = { customerAdd = false })
                                 TasTab.Revenue -> RevenueScreen(store)
-                                TasTab.Settings -> SettingsScreen(store, settingsPage, onPage = { settingsPage = it }, onLoggedOut = { settingsPage = null; tab = TasTab.Calendar })
+                                TasTab.Settings -> SettingsScreen(store, settingsPage, onPage = { settingsPage = it }, onLoggedOut = { settingsPage = null; tab = TasTab.Calendar; onGuestLoggedOut() })
                             }
                         }
                     }
