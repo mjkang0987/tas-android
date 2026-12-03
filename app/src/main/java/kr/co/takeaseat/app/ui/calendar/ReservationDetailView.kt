@@ -86,6 +86,7 @@ fun ReservationDetailView(
     historyCount: Int = 0,
     onOpenHistory: () -> Unit = {},
     onCustomerClick: (() -> Unit)? = null,
+    onSendMessage: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -144,13 +145,15 @@ fun ReservationDetailView(
             if (bookingId != null) NaverBookingInfo(bookingId, reservation.naverBookingUrl)
             else LabelBadge(reservation.channel ?: "전화예약", LabelTone.Info, fontSize = TasSizes.TinyFont)
         }
-        if (historyCount > 0) HistoryButton(historyCount, onOpenHistory)
+        // 웹 — 서버가 보내지 않는다. 사장님이 복사·문자·카카오톡으로 보낼 글을 준비한다(지운 고객·확정대기는 없음)
+        if (onSendMessage != null) SectionButton("손님에게 안내 보내기", onSendMessage)
+        if (historyCount > 0) SectionButton("변경 이력 ($historyCount)", onOpenHistory)
     }
 }
 
-/** 웹 StyledHistorySection + StyledHistoryButton — 위 구분선(위 16·안 12), 흰 바탕 버튼 "변경 이력 (N)" + 오른쪽 ›. */
+/** 웹 StyledHistorySection + StyledHistoryButton — 위 구분선(위 16·안 12), 흰 바탕 버튼("변경 이력 (N)"·"손님에게 안내 보내기") + 오른쪽 ›. */
 @Composable
-private fun HistoryButton(count: Int, onClick: () -> Unit) {
+private fun SectionButton(text: String, onClick: () -> Unit) {
     Column(
         Modifier
             .padding(top = 8.dp) // 행 간격 8 + 8 = 웹 margin-top 16
@@ -168,7 +171,7 @@ private fun HistoryButton(count: Int, onClick: () -> Unit) {
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("변경 이력 ($count)", color = TasColors.DarkGray, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).lineBox(14.sp, TasSizes.SmallFont))
+            Text(text, color = TasColors.DarkGray, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).lineBox(14.sp, TasSizes.SmallFont))
             Text("\u203A", color = TasColors.Gray, fontSize = TasSizes.LargeFont, modifier = Modifier.clearAndSetSemantics {})
         }
     }
