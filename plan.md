@@ -23,7 +23,7 @@
   대안 B: 앱이 `tasios` 스킴을 등록(서버 수정 없음). → PM 결정 A안, tas #324 에 들어가 main 머지·운영 배포(2026-12-03).
 
 ### 단계 (단계별 PR, 순서대로 머지)
-- ① 로그인·세션 (`claude/android-login`, v0.8.0) — `AppConfig`(서버 주소: gradle `tasApiBaseUrl`, 기본 운영) · `ApiClient`(HttpURLConnection + kotlinx.serialization, 새 의존성 없음) ·
+- ① 로그인·세션 (`claude/android-login`, v0.9.0) — `AppConfig`(서버 주소: gradle `tasApiBaseUrl`, 기본 운영) · `ApiClient`(HttpURLConnection + kotlinx.serialization, 새 의존성 없음) ·
   `TokenStore`(Android Keystore AES-GCM 로 암호화해 SharedPreferences 에, EncryptedSharedPreferences 는 지원 중단이라 안 씀) ·
   `SessionStore`(loading·signedOut·guest·signedIn, 로그인 시작 nonce 는 프로세스가 죽어도 남게 저장) · 로그인 화면(웹 `/login` 카드) · 딥링크 `tasandroid://auth/callback` ·
   Custom Tabs(`androidx.browser`). 만료: iOS 처럼 시작 때 401 이면 로그인 화면, 더해서 쓰는 중 401 도 로그인 화면으로.
