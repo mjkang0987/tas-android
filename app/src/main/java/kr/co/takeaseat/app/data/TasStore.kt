@@ -1,0 +1,29 @@
+package kr.co.takeaseat.app.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kr.co.takeaseat.app.BuildConfig
+import kr.co.takeaseat.app.domain.LocalDbSnapshot
+
+/**
+ * 화면이 읽고 쓰는 매장 데이터 — 게스트는 기기 파일([GuestStore]), 계정은 서버([ServerStore]).
+ * 웹 calendarStore 처럼 화면은 같은 스냅샷 모양만 보고, 어디에 저장되는지는 모른다.
+ */
+interface TasStore {
+    val snapshot: StateFlow<LocalDbSnapshot>
+
+    /** 바꾼 스냅샷을 바로 화면에 보이고 저장한다. 서버면 뒤에서 보낸다. */
+    fun update(transform: (LocalDbSnapshot) -> LocalDbSnapshot)
+
+    /** 저장 실패 문구 — 화면이 토스트로 띄운다. 게스트는 없다. */
+    val errors: Flow<String> get() = emptyFlow()
+
+    companion object {
+        /** 지금 쓰는 매장 — 알림 수신기처럼 화면 밖에서 부를 때. 토큰이 있으면 계정 매장(마지막으로 받은 캐시). */
+        fun active(context: Context): TasStore =
+            if (BuildConfig.LOGIN_ENABLED && TokenStore(context.applicationContext).token != null) ServerStore.forApp(context)
+            else GuestStore.forApp(context)
+    }
+}

@@ -18,7 +18,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import kr.co.takeaseat.app.MainActivity
 import kr.co.takeaseat.app.R
-import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.DEFAULT_REMINDER_LEAD
 import kr.co.takeaseat.app.domain.ReservationReminder
 import kr.co.takeaseat.app.domain.ReminderKind
@@ -87,7 +87,7 @@ object ReminderScheduler {
      */
     fun sync(context: Context, force: Boolean = false) {
         val app = context.applicationContext
-        val snapshot = GuestStore.forApp(app).snapshot.value
+        val snapshot = TasStore.active(app).snapshot.value
         val customers = snapshot.customers.associate { it.id to it.name }
         val lead = leadMinutes(app)
         val late = lateAlertMinutesOf(snapshot.storeSettings)
@@ -149,7 +149,7 @@ object ReminderScheduler {
 
     /** 울릴 때 — 그사이 예약이 바뀌었을 수 있어 지금 데이터로 다시 확인하고 띄운다(지각은 그새 완료·노쇼·결제됐으면 안 띄움). */
     internal fun fire(context: Context, reservationId: Int, kind: ReminderKind) {
-        val snapshot = GuestStore.forApp(context.applicationContext).snapshot.value
+        val snapshot = TasStore.active(context).snapshot.value
         val reservation = snapshot.reservations.firstOrNull { it.id == reservationId }
         val customers = snapshot.customers.associate { it.id to it.name }
         val reminder = reservation?.let { reminderOf(kind, it, customers, leadMinutes(context), lateAlertMinutesOf(snapshot.storeSettings)) }

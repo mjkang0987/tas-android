@@ -32,9 +32,10 @@ sealed interface SessionState {
  */
 class SessionStore(
     private val tokens: TokenStore,
-    private val api: ApiClient,
+    internal val api: ApiClient,
     private val prefs: android.content.SharedPreferences,
     private val hasGuestData: () -> Boolean,
+    private val onSignedOut: () -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -125,6 +126,13 @@ class SessionStore(
 
     fun signOut() {
         tokens.clear()
+        onSignedOut() // 계정 매장 캐시를 기기에 남기지 않는다
+        _state.value = SessionState.SignedOut
+    }
+
+    /** 계정 매장을 처음 받지 못했다(네트워크 등) — loadSession 실패와 같이 이유를 띄우고 로그인 화면, 토큰은 남긴다. */
+    fun loadFailed(message: String) {
+        _lastError.value = message
         _state.value = SessionState.SignedOut
     }
 
@@ -156,9 +164,11 @@ class SessionStore(
                 val app = context.applicationContext
                 val tokens = TokenStore(app)
                 val guest = GuestStore.forApp(app)
-                SessionStore(tokens, ApiClient(tokens), app.getSharedPreferences("session", Context.MODE_PRIVATE)) {
-                    guest.snapshot.value.let { it.onboarded || it.reservations.isNotEmpty() || it.customers.isNotEmpty() }
-                }.also { instance = it }
+                SessionStore(
+                    tokens, ApiClient(tokens), app.getSharedPreferences("session", Context.MODE_PRIVATE),
+                    hasGuestData = { guest.snapshot.value.let { it.onboarded || it.reservations.isNotEmpty() || it.customers.isNotEmpty() } },
+                    onSignedOut = { ServerStore.forApp(app).clear() },
+                ).also { instance = it }
             }
         }
 

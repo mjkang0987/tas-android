@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.Customer
 import kr.co.takeaseat.app.domain.POINT_HISTORY_LABELS
 import kr.co.takeaseat.app.domain.PointHistoryEntry
@@ -98,7 +99,7 @@ private val pointSettingsSaver = Saver<PointSettings, String>(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PointManageScreen(store: GuestStore, modifier: Modifier = Modifier) {
+fun PointManageScreen(store: TasStore, modifier: Modifier = Modifier) {
     val snapshot by store.snapshot.collectAsState()
     val details = rememberDetailStack()
     var tab by rememberSaveable { mutableStateOf(PointTab.History) }

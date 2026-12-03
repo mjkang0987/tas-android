@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
-import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.storeLabels
 import kr.co.takeaseat.app.domain.UNASSIGNED_FILTER
 import kr.co.takeaseat.app.domain.matchesCalendarAssignee
@@ -44,7 +44,7 @@ import kr.co.takeaseat.app.ui.rememberDetailStack
 /** 캘린더 탭 — 일·3일·주·월·년 보기(웹 `/day|three|week/yyyy/mm/dd`, `/month/yyyy/mm`, `/year/yyyy`). */
 @Composable
 fun CalendarScreen(
-    store: GuestStore,
+    store: TasStore,
     modifier: Modifier = Modifier,
     openReservationId: Int? = null,
     onReservationOpened: () -> Unit = {},

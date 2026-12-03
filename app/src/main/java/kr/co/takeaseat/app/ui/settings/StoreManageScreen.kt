@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
-import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.CATEGORY_NAMES
 import kr.co.takeaseat.app.domain.CLOSED_WEEKDAY_LABELS
 import kr.co.takeaseat.app.domain.SHOP_INDUSTRIES
@@ -78,7 +78,7 @@ import kr.co.takeaseat.app.ui.theme.TasSizes
  * 매장명 다국어 칸은 고객 예약 서비스를 켠 매장만 보여 게스트엔 없다.
  */
 @Composable
-fun StoreManageScreen(store: GuestStore, modifier: Modifier = Modifier) {
+fun StoreManageScreen(store: TasStore, modifier: Modifier = Modifier) {
     val snapshot by store.snapshot.collectAsState()
     val toast = LocalToast.current
     val saved = snapshot.storeSettings

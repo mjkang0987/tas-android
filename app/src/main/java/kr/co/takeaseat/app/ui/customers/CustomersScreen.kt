@@ -73,7 +73,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
-import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.Customer
 import kr.co.takeaseat.app.domain.CustomerMemoTag
 import kr.co.takeaseat.app.domain.CustomerReservationGroup
@@ -113,7 +113,7 @@ import kr.co.takeaseat.app.ui.theme.TasSizes
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun CustomersScreen(store: GuestStore, modifier: Modifier = Modifier, addRequested: Boolean = false, onAddHandled: () -> Unit = {}) {
+fun CustomersScreen(store: TasStore, modifier: Modifier = Modifier, addRequested: Boolean = false, onAddHandled: () -> Unit = {}) {
     val snapshot by store.snapshot.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var openIds by rememberSaveable { mutableStateOf(listOf<Int>()) }

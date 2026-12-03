@@ -1,0 +1,397 @@
+package kr.co.takeaseat.app.data
+
+import android.content.Context
+import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kr.co.takeaseat.app.domain.Assignee
+import kr.co.takeaseat.app.domain.Customer
+import kr.co.takeaseat.app.domain.LocalDbSnapshot
+import kr.co.takeaseat.app.domain.PointHistoryEntry
+import kr.co.takeaseat.app.domain.PointSettings
+import kr.co.takeaseat.app.domain.Reservation
+import kr.co.takeaseat.app.domain.ReservationHistoryEntry
+import kr.co.takeaseat.app.domain.ReservationStatus
+import kr.co.takeaseat.app.domain.ServiceItem
+import kr.co.takeaseat.app.domain.StoreBusinessHours
+import kr.co.takeaseat.app.domain.StoreSettings
+import kr.co.takeaseat.app.domain.emptyLocalDbSnapshot
+import kr.co.takeaseat.app.domain.firstVisitDates
+
+/**
+ * 계정 매장 데이터 — 웹 calendarStore 의 로그인 경로. 화면 변경을 바로 보이고(낙관적) 바뀌기 전·뒤를 비교해 서버 API 로 보낸다.
+ * 서버는 적립금·이력을 다시 계산하지 않고 받은 값을 저장한다(웹 클라이언트가 계산) — 그 계산은 게스트 변환 함수가 이미 웹과 같다.
+ * 보내기는 한 줄로 차례대로. 실패하면 서버에서 다시 받아 덮고 [errors] 로 알린다(웹은 되돌리고 토스트).
+ * 마지막 스냅샷은 [cacheFile] 에 둬 다음 실행 첫 화면과 예약 알림(화면 밖)에 쓴다.
+ */
+class ServerStore(
+    private val transport: suspend (path: String, method: String, body: String?) -> String,
+    private val cacheFile: File,
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    confirmed: LocalDbSnapshot? = null, // 테스트용 — 서버에서 이미 받은 상태로 시작
+) : TasStore {
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val json = GuestStore.json // 웹 JSON.stringify 모양(없는 선택 값은 키 없음)
+
+    /** 서버가 가진 것으로 확인된 스냅샷. 이 프로세스에서 아직 못 받았으면 null — 그동안은 보내지 않는다(옛 캐시로 서버를 덮지 않게). */
+    private var base: LocalDbSnapshot? = confirmed
+
+    /** 아직 서버에 못 보낸 화면 변경 — 서버 데이터를 다시 받으면 그 위에 다시 적용한다(웹의 낙관적 변경과 같은 결과). */
+    private val ops = mutableListOf<(LocalDbSnapshot) -> LocalDbSnapshot>()
+
+    private val _snapshot = MutableStateFlow(confirmed ?: loadCache() ?: emptyAccount())
+    override val snapshot: StateFlow<LocalDbSnapshot> = _snapshot.asStateFlow()
+
+    /** 캐시가 있거나 서버에서 받았으면 true — 처음 로그인한 직후 빈 매장을 진짜처럼 보이지 않게. */
+    private val _ready = MutableStateFlow(confirmed != null || cacheFile.exists())
+    val ready: StateFlow<Boolean> = _ready.asStateFlow()
+
+    /** 캐시도 없이 처음 받기가 실패했을 때 문구 — 로그인 화면이 띄운다. */
+    private val _firstLoadError = MutableStateFlow<String?>(null)
+    val firstLoadError: StateFlow<String?> = _firstLoadError.asStateFlow()
+
+    private val _errors = Channel<String>(Channel.BUFFERED) // 화면이 받기 전에 난 실패도 남는다
+    override val errors: Flow<String> = _errors.receiveAsFlow()
+
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val lock = Mutex() // 보내기와 다시 받기가 겹치지 않게
+    private var epoch = 0 // 로그아웃마다 +1 — 그 전에 시작한 보내기·받기는 결과를 버린다
+    private var loadedAt = 0L
+
+    private class Abandoned : Exception()
+
+    init {
+        scope.launch {
+            for (unit in wake) lock.withLock { runCatching { drain() } }
+        }
+    }
+
+    override fun update(transform: (LocalDbSnapshot) -> LocalDbSnapshot) {
+        val next = transform(_snapshot.value)
+        if (next == _snapshot.value) return
+        ops += transform
+        set(next)
+        wake.trySend(Unit)
+    }
+
+    /** 서버에서 다시 받는다 — 로그인·앱으로 돌아올 때. 방금 받았으면 건너뛴다(로그인 직후 화면과 onResume 이 같이 부른다). */
+    fun refresh() {
+        if (System.currentTimeMillis() - loadedAt < 5_000) return
+        loadedAt = System.currentTimeMillis()
+        val at = epoch
+        scope.launch {
+            lock.withLock {
+                runCatching { load() }.onFailure { e ->
+                    if (e is Abandoned || at != epoch) return@withLock
+                    loadedAt = 0
+                    if (_ready.value) report(e) else _firstLoadError.value = message(e)
+                }
+                if (ops.isNotEmpty()) drain() // 받는 동안 생긴 변경을 새 데이터 위에서 보낸다
+            }
+        }
+    }
+
+    /** 로그아웃 — 계정 데이터를 기기에 남기지 않는다. 보내는 중이던 것도 결과를 버린다. */
+    fun clear() {
+        epoch++
+        base = null
+        ops.clear()
+        cacheFile.delete()
+        _snapshot.value = emptyAccount()
+        _ready.value = false
+        _firstLoadError.value = null
+        loadedAt = 0
+        while (_errors.tryReceive().isSuccess) Unit // 지난 계정의 실패 문구를 다음 로그인에 띄우지 않게
+    }
+
+    // ---- 보내기 ----
+
+    // 쌓인 변경을 한 번에: 서버 상태(base)와 그 위에 변경을 적용한 것의 차이를 보낸다
+    private suspend fun drain() {
+        while (ops.isNotEmpty()) {
+            val confirmed = base ?: return // 아직 서버에서 못 받았다 — 받으면 refresh 가 이어서 부른다
+            val sending = ops.toList()
+            val target = sending.fold(confirmed) { s, op -> op(s) }
+            val result = runCatching { push(confirmed, target) }
+            if (result.exceptionOrNull() is Abandoned) return
+            ops.subList(0, minOf(sending.size, ops.size)).clear() // 보냈거나 실패한 것 — 실패는 웹처럼 버린다(되돌림)
+            result.onSuccess { base = it }.onFailure { e ->
+                report(e)
+                runCatching { load() } // 서버 데이터로 다시 맞춘다. 오프라인이면 마지막 확인 상태로(= 실패한 변경 되돌림)
+            }
+            set(ops.fold(base ?: confirmed) { s, op -> op(s) })
+        }
+    }
+
+    // ---- 읽기 ----
+
+    private suspend fun load() {
+        val services = get("api/services", ServicesBody.serializer())
+        val assignees = get("api/assignees", AssigneesBody.serializer())
+        val store = get("api/store", StoreBody.serializer())
+        val reservations = get("api/reservations", ReservationsBody.serializer())
+        val customers = get("api/customers", CustomersBody.serializer())
+        val server = LocalDbSnapshot(
+            customers = customers.customers,
+            reservations = reservations.reservations,
+            history = reservations.history,
+            services = services.services,
+            categoryBaseColors = services.categoryBaseColors,
+            assignees = assignees.assignees,
+            storeSettings = StoreSettings(
+                businessHours = store.businessHours,
+                closedDates = store.closedDates,
+                closedWeekdays = store.closedWeekdays,
+                pointSettings = store.pointSettings,
+                lateAlertMinutes = _snapshot.value.storeSettings.lateAlertMinutes, // 서버에 없는 앱 설정 — 기기(캐시)에만
+            ),
+            onboarded = true,
+            storeName = store.storeName,
+            shopType = store.shopType,
+            usePointSystem = store.usePointSystem,
+            useMembershipSystem = store.useMembershipSystem,
+            useCouponSystem = store.useCouponSystem,
+            useOnlineBooking = store.useOnlineBooking,
+            messageTemplates = store.messageTemplates.orEmpty(),
+        )
+        base = server
+        set(ops.fold(server) { s, op -> op(s) }) // 받는 동안 생긴 변경은 새 데이터 위에 다시
+        _ready.value = true
+        _firstLoadError.value = null
+    }
+
+    // ---- 비교: 서버 상태(prev)와 화면 상태(next) → 웹이 동작마다 부르는 API. 서버 번호로 고친 next 를 돌려준다 ----
+
+    internal suspend fun push(prev: LocalDbSnapshot, next0: LocalDbSnapshot): LocalDbSnapshot {
+        var next = next0
+
+        if (next.services != prev.services || next.categoryBaseColors != prev.categoryBaseColors) {
+            send("api/services", "PUT", ServicesBody(next.services, next.categoryBaseColors), ServicesBody.serializer())
+        }
+
+        val removedAssignees = prev.assignees.map { it.id }.toSet() - next.assignees.map { it.id }.toSet()
+        removedAssignees.forEach { send("api/assignees", "DELETE", IdBody(it), IdBody.serializer()) }
+        if (next.assignees.toSet() != prev.assignees.filterNot { it.id in removedAssignees }.toSet()) {
+            send("api/assignees", "PUT", AssigneesBody(next.assignees), AssigneesBody.serializer())
+        }
+
+        // 웹 syncCustomerFirstVisitDates — 예약이 바뀌면 첫 방문일이 달라진 고객도 서버에 적는다(앱은 그릴 때 계산하지만 웹은 저장값을 쓴다)
+        if (next.reservations != prev.reservations) {
+            val dates = firstVisitDates(next.reservations)
+            next = next.copy(customers = next.customers.map { c ->
+                if (c.deleted == true || dates[c.id] == c.firstVisitDate) c else c.copy(firstVisitDate = dates[c.id])
+            })
+        }
+
+        // 새 고객·예약 — 서버가 다른 번호를 주면 그 번호로. 그 번호를 아직 안 보낸 다른 새 항목이 쓰고 있으면 그것부터 비켜 둔다
+        val prevCustomers = prev.customers.associateBy { it.id }
+        val newCustomers = next.customers.map { it.id }.filter { it !in prevCustomers }.toMutableList()
+        while (newCustomers.isNotEmpty()) {
+            val local = newCustomers.removeAt(0)
+            val c = next.customers.first { it.id == local }
+            val id = call("api/customers", "POST", json.encodeToString(CustomerBody.serializer(), CustomerBody(c)))
+                .let { json.decodeFromString(CreatedCustomer.serializer(), it).id }
+            if (id == local) continue
+            if (id in newCustomers) {
+                val free = freeId(next.customers.map { it.id } + prev.customers.map { it.id } + id)
+                next = renameCustomer(next, id, free)
+                newCustomers[newCustomers.indexOf(id)] = free
+            }
+            next = renameCustomer(next, local, id)
+        }
+        val prevReservations = prev.reservations.associateBy { it.id }
+        val newReservations = next.reservations.map { it.id }.filter { it !in prevReservations }.toMutableList()
+        while (newReservations.isNotEmpty()) {
+            val local = newReservations.removeAt(0)
+            val r = next.reservations.first { it.id == local }
+            val id = call("api/reservations", "POST", json.encodeToString(Reservation.serializer(), r))
+                .let { json.decodeFromString(ReservationBody.serializer(), it).reservation.id }
+            if (id == local) continue
+            if (id in newReservations) {
+                val free = freeId(next.reservations.map { it.id } + prev.reservations.map { it.id } + id)
+                next = renameReservation(next, id, free)
+                newReservations[newReservations.indexOf(id)] = free
+            }
+            next = renameReservation(next, local, id)
+        }
+
+        val changed = next.reservations.mapNotNull { r -> prevReservations[r.id]?.takeIf { it != r }?.let { it to r } }
+            // 담당자 삭제로 미지정된 예약은 서버 DELETE 가 이미 바꿨다
+            .filterNot { (a, b) -> a.assigneeId in removedAssignees && a.copy(assigneeId = null) == b }
+        val serverWritten = mutableSetOf<String>() // 서버가 이미 적은 이력 줄(취소 환급)
+        if (next.services != prev.services && changed.isNotEmpty() && changed.all { (a, b) -> a.copy(service = b.service, price = b.price, endTime = b.endTime) == b }) {
+            // 서비스 이름·가격 바꾸기가 앞으로 예약에 퍼진 것 — 웹처럼 한 번에(이력·알림 없이)
+            send("api/reservations", "PUT", Updates(changed.map { (a, b) -> Update(a, b) }), Updates.serializer())
+        } else {
+            for ((a, b) in changed) {
+                if (isStatusChange(a, b)) {
+                    val res = call("api/reservations", "PATCH", json.encodeToString(StatusBody.serializer(), StatusBody(b.id, b.status!!)))
+                    // 취소 환급은 서버가 적었다 — 앱이 만든 같은 환급 줄(다른 id)을 서버 줄로 바꿔, 아래 고객 저장에 두 번 올라가지 않게
+                    json.decodeFromString(PatchResult.serializer(), res).pointRefund?.let { next = withRefund(next, b.id, it); serverWritten += it.history.id }
+                } else {
+                    send("api/reservations", "PUT", Update(a, b), Update.serializer())
+                }
+            }
+        }
+
+        // 고객 — 이력은 새 줄만(서버는 없는 id 만 넣고 지우지 않는다)
+        val customers = next.customers.mapNotNull { c ->
+            val before = prevCustomers[c.id] ?: return@mapNotNull c.takeIf { !it.memoTags.isNullOrEmpty() || !it.pointHistories.isNullOrEmpty() }
+            if (c == before || c.deleted == true) return@mapNotNull null
+            val known = before.pointHistories.orEmpty().map { it.id }.toSet()
+            c.copy(pointHistories = c.pointHistories.orEmpty().filterNot { it.id in known || it.id in serverWritten })
+        }
+        if (customers.isNotEmpty()) send("api/customers", "PUT", CustomersBody(customers), CustomersBody.serializer())
+
+        // shortcut: 값을 비우는(null) 변경은 보내지 않는다 — 지금 화면엔 매장 이름·업종을 비우는 길이 없다. 생기면 키를 명시적으로 보낸다
+        val patch = StorePatch(
+            storeName = next.storeName.takeIf { it != prev.storeName },
+            shopType = next.shopType.takeIf { it != prev.shopType },
+            usePointSystem = next.usePointSystem.takeIf { it != prev.usePointSystem },
+            messageTemplates = next.messageTemplates.takeIf { it != prev.messageTemplates },
+        )
+        if (patch != StorePatch()) send("api/store", "PATCH", patch, StorePatch.serializer())
+        val settings = next.storeSettings.copy(lateAlertMinutes = null)
+        if (settings != prev.storeSettings.copy(lateAlertMinutes = null)) {
+            send("api/store", "PUT", settings, StoreSettings.serializer())
+        }
+        return next
+    }
+
+    /** 취소·노쇼·되돌리기 — 상태만 바뀐 것(취소는 결제도 비운다). 웹은 PATCH, 서버가 취소 환급을 한다. */
+    private fun isStatusChange(a: Reservation, b: Reservation): Boolean {
+        val stopped = setOf(ReservationStatus.CANCELLED, ReservationStatus.NOSHOW)
+        val restoring = a.status in stopped && (b.status ?: ReservationStatus.ACTIVE) == ReservationStatus.ACTIVE
+        if (b.status !in stopped && !restoring) return false
+        val strip = { r: Reservation -> r.copy(status = null, paymentEntries = null, paymentCompleted = null, paymentMethod = null, pointEarned = null) }
+        return strip(a) == strip(b)
+    }
+
+    private fun withRefund(s: LocalDbSnapshot, reservationId: Int, refund: PointRefund) = s.copy(customers = s.customers.map { c ->
+        if (c.id != refund.customerId) c
+        else c.copy(
+            points = refund.balance,
+            pointHistories = c.pointHistories.orEmpty().filterNot { it.type == "payment_adjust" && it.relatedReservationId == reservationId && it.id != refund.history.id } +
+                listOfNotNull(refund.history.takeIf { h -> c.pointHistories.orEmpty().none { it.id == h.id } }),
+        )
+    })
+
+    // shortcut: 서버가 번호를 바꾸면 그 번호를 들고 열려 있는 상세 창·아직 못 보낸 다음 변경은 옛 번호라 닿지 않는다.
+    // 온라인 예약·다른 기기가 같은 틈에 번호를 쓴 드문 경우 — 자주 나면 화면이 번호 대신 바뀌지 않는 키를 들게 한다
+    private fun renameCustomer(s: LocalDbSnapshot, from: Int, to: Int) = s.copy(
+        customers = s.customers.map { if (it.id == from) it.copy(id = to) else it },
+        reservations = s.reservations.map { if (it.customerId == from) it.copy(customerId = to) else it },
+        history = s.history.map { h ->
+            h.copy(
+                before = if (h.before.customerId == from) h.before.copy(customerId = to) else h.before,
+                after = if (h.after.customerId == from) h.after.copy(customerId = to) else h.after,
+            )
+        },
+    )
+
+    private fun renameReservation(s: LocalDbSnapshot, from: Int, to: Int): LocalDbSnapshot {
+        fun r(x: Reservation) = if (x.id == from) x.copy(id = to) else x
+        return s.copy(
+            reservations = s.reservations.map(::r),
+            history = s.history.map { h -> if (h.reservationId == from) h.copy(reservationId = to, before = r(h.before), after = r(h.after)) else h },
+            customers = s.customers.map { c ->
+                c.copy(pointHistories = c.pointHistories?.map { h -> if (h.relatedReservationId == from) h.copy(relatedReservationId = to) else h })
+            },
+        )
+    }
+
+    private fun freeId(used: List<Int>) = (used.maxOrNull() ?: 0) + 1
+
+    // ---- 바탕 ----
+
+    private fun set(s: LocalDbSnapshot) {
+        _snapshot.value = s
+        runCatching { cacheFile.writeText(json.encodeToString(LocalDbSnapshot.serializer(), s)) }
+    }
+
+    private fun loadCache(): LocalDbSnapshot? = runCatching {
+        json.decodeFromString(LocalDbSnapshot.serializer(), cacheFile.readText())
+    }.getOrNull()
+
+    private fun emptyAccount() = emptyLocalDbSnapshot().copy(onboarded = true)
+
+    private fun message(e: Throwable) = (e as? ApiError)?.message ?: "저장하지 못했습니다. 다시 시도해주세요."
+
+    private fun report(e: Throwable) {
+        _errors.trySend(message(e))
+    }
+
+    private suspend fun <T> get(path: String, serializer: KSerializer<T>): T = json.decodeFromString(serializer, call(path, "GET", null))
+
+    private suspend fun <T> send(path: String, method: String, body: T, serializer: KSerializer<T>) {
+        call(path, method, json.encodeToString(serializer, body))
+    }
+
+    // 모든 서버 호출 — 기다리는 사이 로그아웃했으면 결과를 버린다(지난 계정 데이터를 다시 쓰지 않게)
+    private suspend fun call(path: String, method: String, body: String?): String {
+        val at = epoch
+        val out = transport(path, method, body)
+        if (at != epoch) throw Abandoned()
+        return out
+    }
+
+    @Serializable private data class ServicesBody(val services: List<ServiceItem> = emptyList(), val categoryBaseColors: Map<String, String> = emptyMap())
+    @Serializable private data class AssigneesBody(val assignees: List<Assignee> = emptyList())
+    @Serializable private data class CustomersBody(val customers: List<Customer> = emptyList())
+    @Serializable private data class ReservationsBody(val reservations: List<Reservation> = emptyList(), val history: List<ReservationHistoryEntry> = emptyList())
+    @Serializable private data class StoreBody(
+        val businessHours: StoreBusinessHours = StoreBusinessHours(),
+        val closedDates: List<String> = emptyList(),
+        val closedWeekdays: List<Int> = emptyList(),
+        val pointSettings: PointSettings = PointSettings(),
+        val storeName: String? = null,
+        val shopType: String? = null,
+        val usePointSystem: Boolean? = null,
+        val useMembershipSystem: Boolean? = null,
+        val useCouponSystem: Boolean? = null,
+        val useOnlineBooking: Boolean? = null,
+        val messageTemplates: Map<String, String>? = null,
+    )
+    @Serializable private data class StorePatch(
+        val storeName: String? = null,
+        val shopType: String? = null,
+        val usePointSystem: Boolean? = null,
+        val messageTemplates: Map<String, String>? = null,
+    )
+    @Serializable private data class IdBody(val id: Int)
+    @Serializable private data class CustomerBody(val customer: Customer)
+    @Serializable private data class CreatedCustomer(val id: Int)
+    @Serializable private data class ReservationBody(val reservation: Reservation)
+    @Serializable private data class Update(val prev: Reservation, val updated: Reservation)
+    @Serializable private data class Updates(val updates: List<Update>)
+    @Serializable private data class StatusBody(val id: Int, val status: String)
+    @Serializable private data class PointRefund(val customerId: Int, val balance: Int, val history: PointHistoryEntry)
+    @Serializable private data class PatchResult(val pointRefund: PointRefund? = null)
+
+    companion object {
+        const val CACHE_FILE = "account-db.json"
+
+        @Volatile private var instance: ServerStore? = null
+
+        fun forApp(context: Context): ServerStore = instance ?: synchronized(this) {
+            instance ?: run {
+                val app = context.applicationContext
+                val api = SessionStore.forApp(app).api
+                ServerStore(api::send, File(app.filesDir, CACHE_FILE)).also { instance = it }
+            }
+        }
+    }
+}

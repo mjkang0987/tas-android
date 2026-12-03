@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import java.time.LocalDateTime
 import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.FormField
 import kr.co.takeaseat.app.domain.DetailAction
 import kr.co.takeaseat.app.domain.Reservation
@@ -61,7 +62,7 @@ private val paymentFormSaver = Saver<PaymentForm, String>(
  */
 @Composable
 internal fun ReservationDetailSheet(
-    store: GuestStore,
+    store: TasStore,
     reservation: Reservation,
     isNewCustomer: Boolean,
     serviceColorMap: Map<String, String>,

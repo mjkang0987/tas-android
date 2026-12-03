@@ -18,7 +18,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.addCustomer
 import kr.co.takeaseat.app.domain.validateCustomerAdd
 import kr.co.takeaseat.app.ui.components.ActionButton
@@ -31,7 +31,7 @@ import kr.co.takeaseat.app.ui.components.TasTextField
  * 규칙은 `domain/CustomerAdd.kt`. 게스트는 기기에 바로 저장되니 웹의 '추가 중…'(서버 대기)은 없다.
  */
 @Composable
-fun CustomerAddSheet(store: GuestStore, onDismiss: () -> Unit) {
+fun CustomerAddSheet(store: TasStore, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var tel by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }

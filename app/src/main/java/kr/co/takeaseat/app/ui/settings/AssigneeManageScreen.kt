@@ -55,7 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.ASSIGNEE_STATUSES
 import kr.co.takeaseat.app.domain.Assignee
 import kr.co.takeaseat.app.domain.CLOSED_WEEKDAY_LABELS
@@ -89,7 +89,7 @@ import kr.co.takeaseat.app.ui.theme.TasSizes
  * 색은 웹 브라우저 색 고르기 대신 메모 태그 8색 중에서. 규칙은 `domain/AssigneeManage.kt`.
  */
 @Composable
-fun AssigneeManageScreen(store: GuestStore, modifier: Modifier = Modifier) {
+fun AssigneeManageScreen(store: TasStore, modifier: Modifier = Modifier) {
     val snapshot by store.snapshot.collectAsState()
     val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }
     val (active, onLeave, resigned) = remember(snapshot.assignees) { splitAssigneesByStatus(snapshot.assignees) }

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.CustomerEditForm
 import kr.co.takeaseat.app.domain.MEMO_TAG_COLORS
 import kr.co.takeaseat.app.domain.Reservation
@@ -83,7 +84,7 @@ private const val PAGE_SIZE = 5
  * 게스트라 삭제(사장 전용)·병합·분리는 없다(10-4 결정). 삭제(익명)된 고객은 보기만. 규칙은 `domain/CustomerDetail.kt`.
  */
 @Composable
-fun CustomerDetailSheet(store: GuestStore, customerId: Int, onReservationClick: (Reservation) -> Unit, onDismiss: () -> Unit) {
+fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (Reservation) -> Unit, onDismiss: () -> Unit) {
     val snapshot by store.snapshot.collectAsState()
     val customer = snapshot.customers.firstOrNull { it.id == customerId }
     if (customer == null) { LaunchedEffect(customerId) { onDismiss() }; return }

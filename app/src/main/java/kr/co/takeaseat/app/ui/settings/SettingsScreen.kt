@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.storeLabels
 import kr.co.takeaseat.app.ui.components.ScreenHeader
 import kr.co.takeaseat.app.ui.components.svgLineIcon
@@ -74,11 +75,11 @@ object SettingsPage {
 /**
  * 웹 `/menu`(모바일 설정) — 위 카드(매장명·게스트) · 항목 묶음 · 이용약관·개인정보처리방침.
  * 아직 없는 화면의 줄은 숨긴다(계정 관리는 로그인 때). 적립금 관리는 적립금 시스템을 켰을 때만.
- * [onLoggedOut] — 게스트 로그아웃으로 데이터를 지운 뒤 처음 화면(캘린더)으로.
+ * [onLoggedOut] — 게스트 로그아웃으로 데이터를 지운 뒤 처음 화면(캘린더)으로. [onSignOut] 이 있으면 계정 매장 — 웹처럼 확인 없이 로그아웃.
  * [page] 가 있으면 그 하위 화면 — 뒤로 가기·설정 탭 다시 누르기로 메뉴로 돌아온다(웹은 탭을 다시 눌러 /menu 로).
  */
 @Composable
-fun SettingsScreen(store: GuestStore, page: String?, onPage: (String?) -> Unit, onLoggedOut: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(store: TasStore, page: String?, onPage: (String?) -> Unit, onLoggedOut: () -> Unit, modifier: Modifier = Modifier, onSignOut: (() -> Unit)? = null) {
     val snapshot by store.snapshot.collectAsState()
     val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }
     val context = LocalContext.current
@@ -96,7 +97,7 @@ fun SettingsScreen(store: GuestStore, page: String?, onPage: (String?) -> Unit, 
             ScreenHeader("설정")
             SettingsMenu(
                 storeName = snapshot.storeName, serviceLabel = labels.service, assigneeLabel = labels.assignee, usePointSystem = snapshot.usePointSystem == true,
-                onPage = onPage, onGuide = { showGuide = true }, onLogout = { confirmLogout = true },
+                guest = onSignOut == null, onPage = onPage, onGuide = { showGuide = true }, onLogout = onSignOut ?: { confirmLogout = true },
             )
             if (confirmLogout) {
                 // 웹 AsideGuestLogout 문구. 'SNS 계정 연동' 안내는 앱에 로그인이 없어 뺀다(iOS 와 같음).
@@ -107,7 +108,7 @@ fun SettingsScreen(store: GuestStore, page: String?, onPage: (String?) -> Unit, 
                     onDismiss = { confirmLogout = false },
                 ) {
                     confirmLogout = false
-                    store.reset() // 예약 알람은 데이터가 바뀌면 ReminderScheduler.sync 가 거둔다
+                    (store as? GuestStore)?.reset() // 예약 알람은 데이터가 바뀌면 ReminderScheduler.sync 가 거둔다
                     context.getSystemService(NotificationManager::class.java)?.cancelAll() // 지운 예약의 알림이 남지 않게
                     toast.show("로그아웃되었습니다.")
                     onLoggedOut()
@@ -120,7 +121,7 @@ fun SettingsScreen(store: GuestStore, page: String?, onPage: (String?) -> Unit, 
 
 @Composable
 private fun SettingsMenu(
-    storeName: String?, serviceLabel: String, assigneeLabel: String, usePointSystem: Boolean,
+    storeName: String?, serviceLabel: String, assigneeLabel: String, usePointSystem: Boolean, guest: Boolean,
     onPage: (String) -> Unit, onGuide: () -> Unit, onLogout: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -136,7 +137,8 @@ private fun SettingsMenu(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             if (!storeName.isNullOrBlank()) Text(storeName, color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont, fontWeight = FontWeight.SemiBold)
-            Text("게스트", color = TasColors.Black, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            // shortcut: 계정 이름은 ④(GET /api/account/me)에서 — 그전까지 웹이 이름이 없을 때 쓰는 '-'
+            Text(if (guest) "게스트" else "-", color = TasColors.Black, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         MenuGroup {
             MenuRow(StoreIcon, "매장 관리") { onPage(SettingsPage.STORE) }
@@ -163,7 +165,7 @@ private fun SettingsMenu(
                 MenuDivider()
                 MenuRow(LogoutIcon, "로그아웃", chevron = false, onClick = onLogout)
             }
-            Text(
+            if (guest) Text(
                 "게스트 데이터는 이 기기에만 저장돼요. 로그아웃하면 모두 삭제됩니다.",
                 color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont, lineHeight = 16.sp, modifier = Modifier.padding(horizontal = 6.dp),
             )

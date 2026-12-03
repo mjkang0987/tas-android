@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.NEW_CATEGORY
 import kr.co.takeaseat.app.domain.ServiceForm
 import kr.co.takeaseat.app.domain.ServiceItem
@@ -92,7 +93,7 @@ import kr.co.takeaseat.app.ui.theme.TasSizes
  * 순서 바꾸기(끌기)는 웹도 모바일 터치에선 안 돼 넣지 않았다. 대표색은 메모 태그 8색 중에서(안드로이드엔 기본 색 고르기가 없다).
  */
 @Composable
-fun ServiceManageScreen(store: GuestStore, modifier: Modifier = Modifier) {
+fun ServiceManageScreen(store: TasStore, modifier: Modifier = Modifier) {
     val toastState = LocalToast.current
     val snapshot by store.snapshot.collectAsState()
     val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }
