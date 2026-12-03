@@ -176,8 +176,9 @@ internal fun CalendarGridWithList(
 }
 
 /**
- * 웹 grid-auto-rows: 1fr. 줄들을 [minHeight] 까지 고르게 늘린다. 앞 [fixed] 줄(요일 줄)은 제 높이 그대로.
- * 줄마다 제 높이(내용)보다는 줄지 않아, [minHeight] 가 모자라면 그만큼 길어진다(바깥이 스크롤).
+ * 웹 grid-auto-rows: 1fr. [fixed] 뒤 줄들을 [minHeight] 안에서 같은 높이로 늘린다(앞 [fixed] 줄, 요일 줄은 제 높이).
+ * 내용이 그 높이보다 큰 줄은 내용만큼(나머지 줄이 그만큼 나눠 줄어든다), 다 합쳐도 모자라면 길어진다(바깥이 스크롤).
+ * [gap] 은 늘리는 줄 사이에만(요일 줄과 첫 주 사이는 폰처럼 붙인다).
  */
 @Composable
 internal fun FillRows(minHeight: Dp, gap: Dp, fixed: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -185,15 +186,39 @@ internal fun FillRows(minHeight: Dp, gap: Dp, fixed: Int, modifier: Modifier = M
         val width = constraints.maxWidth
         val gapPx = gap.roundToPx()
         val natural = measurables.map { it.minIntrinsicHeight(width) }
-        val gaps = gapPx * (measurables.size - 1).coerceAtLeast(0)
-        val stretched = measurables.size - fixed
-        val extra = if (stretched > 0) (minHeight.roundToPx() - natural.sum() - gaps).coerceAtLeast(0) / stretched else 0
-        val placeables = measurables.mapIndexed { i, m -> m.measure(Constraints.fixed(width, natural[i] + if (i >= fixed) extra else 0)) }
-        layout(width, placeables.sumOf { it.height } + gaps) {
+        val gaps = gapPx * (natural.size - fixed - 1).coerceAtLeast(0)
+        val heights = fillRowHeights(natural, fixed, minHeight.roundToPx() - gaps)
+        val placeables = measurables.mapIndexed { i, m -> m.measure(Constraints.fixed(width, heights[i])) }
+        layout(width, heights.sum() + gaps) {
             var y = 0
-            placeables.forEach { it.place(0, y); y += it.height + gapPx }
+            placeables.forEachIndexed { i, pl ->
+                pl.place(0, y)
+                y += pl.height + if (i >= fixed) gapPx else 0
+            }
         }
     }
+}
+
+/**
+ * [FillRows] 의 줄 높이. [fixed] 앞 줄은 제 높이, 나머지는 [available](간격 뺀 높이) 안에서 같은 높이 f 로.
+ * f 보다 큰 줄은 제 높이. 나눗셈 나머지는 f 로 맞춘 마지막 줄에 더해 빈틈이 안 남게.
+ */
+internal fun fillRowHeights(natural: List<Int>, fixed: Int, available: Int): List<Int> {
+    val heights = natural.toMutableList()
+    var left = available - natural.take(fixed).sum()
+    var count = natural.size - fixed
+    var target = 0
+    for (h in natural.drop(fixed).sortedDescending()) {
+        target = left / count
+        if (h <= target) break
+        left -= h
+        count--
+    }
+    if (count == 0) return heights
+    var last = -1
+    for (i in fixed until heights.size) if (natural[i] <= target) { heights[i] = target; last = i }
+    heights[last] += left - target * count
+    return heights
 }
 
 /** 웹 Days(월) + MonthWrap — 요일 줄과 날짜 격자. */
