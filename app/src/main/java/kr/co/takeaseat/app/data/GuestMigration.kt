@@ -73,7 +73,7 @@ class GuestMigration(
                 // 병합할 실제 레코드가 없으면(매장 이름만·건너뛴 온보딩) 묻지 않고 정리
                 if (snapshot.customers.isEmpty() && snapshot.reservations.isEmpty() && snapshot.services.isEmpty() && snapshot.assignees.isEmpty()) { clearGuest(); done() }
                 else _phase.value = confirmOf(snapshot)
-            } catch (e: ApiError) {
+            } catch (e: Exception) { // ApiError 만이 아니라 응답 해석 실패(공용 와이파이 로그인 페이지)도 — 앱 범위라 놓치면 앱이 죽는다
                 // 403(직원)·네트워크 — 게스트 데이터는 그대로, 다음 실행에 다시(웹·iOS 와 같음)
             }
         }
@@ -88,7 +88,7 @@ class GuestMigration(
         job = scope.launch {
             val newIds = try {
                 send(snapshot, confirm = true).newAssigneeLegacyIds
-            } catch (e: ApiError) {
+            } catch (e: Exception) {
                 if (at == generation) _phase.value = MigrationPhase.Error("병합에 실패했습니다. 잠시 후 다시 시도해 주세요.", migrated = false)
                 return@launch
             }
@@ -97,7 +97,7 @@ class GuestMigration(
             // 목록을 못 받으면 묻지 않는다 — 이관은 끝났다(iOS 와 같음)
             val assignees = try {
                 json.decodeFromString(AssigneeList.serializer(), call("api/assignees", "GET", null)).assignees
-            } catch (e: ApiError) { null }
+            } catch (e: Exception) { null }
             if (at != generation) return@launch
             val pairs = assignees?.let { mergePairs(it, newIds.toSet()) }.orEmpty()
             if (pairs.isEmpty()) done() else _phase.value = MigrationPhase.AssigneeMerge(pairs, pairs.associate { it.newAssignee.id to true })
@@ -145,7 +145,7 @@ class GuestMigration(
                 if (p.merge[pair.newAssignee.id] == true) {
                     try {
                         call("api/assignees/merge", "POST", json.encodeToString(MergeBody.serializer(), MergeBody(pair.newAssignee.id, pair.existing.id)))
-                    } catch (e: ApiError) {
+                    } catch (e: Exception) {
                         if (at != generation) return@launch
                         lastMerge = p // 다시 시도는 남은 쌍만 — 이미 병합한 쌍을 두 번 보내지 않게
                         _phase.value = MigrationPhase.Error("$assigneeLabel 병합에 실패했습니다. 잠시 후 다시 시도해 주세요.", migrated = true)

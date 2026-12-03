@@ -137,6 +137,7 @@ class SessionStore(
 
     /** 계정 매장을 처음 받지 못했다(네트워크 등) — loadSession 실패와 같이 이유를 띄우고 로그인 화면, 토큰은 남긴다. */
     fun loadFailed(message: String) {
+        onSignedOut() // 계정 캐시·이관 창을 다음 로그인(다른 계정일 수 있다)에 남기지 않는다
         _lastError.value = message
         _state.value = SessionState.SignedOut
     }

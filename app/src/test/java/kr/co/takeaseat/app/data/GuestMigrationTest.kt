@@ -125,4 +125,11 @@ class GuestMigrationTest {
         assertEquals(emptyLocalDbSnapshot(), guest) // 서버엔 들어갔다 — 다시 올리지 않게
         assertEquals(0, refreshed) // 지난 계정 매장을 다시 받지 않는다
     }
+
+    @Test fun `200 인데 JSON 이 아니면(공용 와이파이 로그인 페이지) 죽지 않고 게스트 데이터를 남긴다`() {
+        replies["POST api/migrate-local"] = { "<html>login</html>" }
+        m.start("owner", "계정가게")
+        assertEquals(guestData, guest)
+        assertEquals(MigrationPhase.Idle, m.phase.value)
+    }
 }
