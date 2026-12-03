@@ -245,11 +245,13 @@ fun TasTextArea(
         value = value,
         // 넘치면 방금 들어온 글(커서 앞)에서 넘는 만큼만 뺀다 — 웹 maxLength 처럼 있던 글 끝을 지우지 않는다. 이모지를 반으로 자르지 않게
         onValueChange = { v ->
-            if (maxLength == null || v.text.length <= maxLength) {
+            // 기준은 이전 글 길이와 한도 중 큰 쪽 — 저장값이 이모지로 한도를 넘어도(저장은 글자 단위) 커서 이동·지우기는 그대로 둔다
+            val over = if (maxLength == null) 0 else v.text.length - maxOf(maxLength, value.text.length)
+            if (over <= 0) {
                 onValueChange(v)
             } else {
                 val end = v.selection.end
-                var start = end - (v.text.length - maxLength)
+                var start = end - over
                 if (start < 0) {
                     // 커서 앞에서 다 못 빼는 경우(드묾) — 늘어나지 않게 그대로 둔다
                     return@BasicTextField
