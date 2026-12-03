@@ -89,6 +89,7 @@ class SessionStore(
     /** `tasandroid://auth/callback?code=…|error=…` 처리. 우리 콜백이 아니면 false. */
     fun handleCallback(uri: String): Boolean {
         val link = AuthDeepLink.parse(uri) ?: return false
+        if (_state.value != SessionState.SignedOut) return true // 로그인 화면이 아닐 때 온 오래된 콜백은 버린다
         val nonce = tokens.pendingNonce
         tokens.pendingNonce = null // 한 번만 — 같은 콜백이 다시 와도 두 번 바꾸지 않는다
         when (link) {
@@ -124,7 +125,7 @@ class SessionStore(
         try {
             val store = ApiClient.json.decodeFromString(StoreName.serializer(), api.send("api/store"))
             val user = tokens.token?.let(::decodeClaims) ?: SessionUser()
-            _state.value = SessionState.SignedIn(user, store.name)
+            _state.value = SessionState.SignedIn(user, store.storeName)
         } catch (e: ApiError) {
             if (e is ApiError.Unauthorized) tokens.clear()
             if (fromSignIn) _lastError.value = e.message
@@ -134,7 +135,7 @@ class SessionStore(
 
     @Serializable private data class ExchangeBody(val code: String, val nonce: String)
     @Serializable private data class ExchangeResponse(val accessToken: String)
-    @Serializable private data class StoreName(val name: String = "")
+    @Serializable private data class StoreName(val storeName: String = "") // GET /api/store 응답의 매장 이름 키
 
     companion object {
         private const val KEY_GUEST = "guest"
