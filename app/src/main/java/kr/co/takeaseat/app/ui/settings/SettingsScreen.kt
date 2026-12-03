@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import kr.co.takeaseat.app.data.GuestStore
 import kr.co.takeaseat.app.data.SessionState
 import kr.co.takeaseat.app.data.SessionStore
+import kr.co.takeaseat.app.data.isStaff
 import androidx.compose.ui.text.style.TextOverflow
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.storeLabels
@@ -98,8 +99,10 @@ fun SettingsScreen(
     var showGuide by rememberSaveable { mutableStateOf(false) }
     val profile = session?.profile?.collectAsState()?.value
     val role = (session?.state?.collectAsState()?.value as? SessionState.SignedIn)?.user?.role
+    val staff = isStaff(role)
     if (page != null) BackHandler { onPage(null) }
-    when (page) {
+    // 웹 isSettingsMenuVisible — 멤버는 계정 관리 말고 하위 화면에 들어가지 않는다(안내 메시지 시트의 '문구 수정' 등 다른 길로 와도 메뉴)
+    when (if (staff && page != SettingsPage.ACCOUNT) null else page) {
         SettingsPage.ACCOUNT -> if (session != null) AccountScreen(session, role, profile, modifier)
         SettingsPage.STORE -> StoreManageScreen(store, modifier)
         SettingsPage.SERVICE -> ServiceManageScreen(store, modifier)
@@ -110,7 +113,7 @@ fun SettingsScreen(
             ScreenHeader("설정")
             SettingsMenu(
                 storeName = snapshot.storeName, serviceLabel = labels.service, assigneeLabel = labels.assignee, usePointSystem = snapshot.usePointSystem == true,
-                guest = session == null, staff = role != null && role != "owner", name = profile?.nickname, email = profile?.email,
+                guest = session == null, staff = staff, name = profile?.nickname, email = profile?.email,
                 onPage = onPage, onGuide = { showGuide = true }, onLogout = session?.let { it::signOut } ?: { confirmLogout = true },
             )
             if (confirmLogout) {

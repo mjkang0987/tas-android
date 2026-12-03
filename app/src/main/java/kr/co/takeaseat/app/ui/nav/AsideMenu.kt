@@ -98,7 +98,7 @@ fun AsideMenu(
         } else {
             // 웹 StyledUserInfoLink — 별명(12 600) · 이메일(11, 70%), 누르면 계정 관리
             Column(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "계정 관리 열기") { onOpen(AsideDestination.Account) }
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "계정 관리 열기") { onOpen(AsideDestination.Account) }
                     .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp),
             ) {
                 Text(account.name ?: "-", color = TasColors.AsideText, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp)

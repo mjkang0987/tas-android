@@ -59,6 +59,7 @@ import kr.co.takeaseat.app.ui.nav.AsidePrefs
 import kr.co.takeaseat.app.ui.nav.AsideMenu
 import kr.co.takeaseat.app.ui.nav.AsideDestination
 import kr.co.takeaseat.app.ui.nav.AsideAccount
+import kr.co.takeaseat.app.data.isStaff
 import kr.co.takeaseat.app.ui.calendar.CalendarCommand
 import kr.co.takeaseat.app.domain.storeLabels
 import kr.co.takeaseat.app.data.GuestMigration
@@ -252,7 +253,7 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                         val role = (session?.state?.collectAsState()?.value as? SessionState.SignedIn)?.user?.role
                         AsideMenu(
                             storeName = snapshot.storeName,
-                            account = session?.let { AsideAccount(profile?.nickname, profile?.email, staff = role != "owner") },
+                            account = session?.let { AsideAccount(profile?.nickname, profile?.email, staff = isStaff(role)) },
                             tab = tab,
                             calendarView = calendarView,
                             settingsPage = settingsPage,
