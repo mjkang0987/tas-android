@@ -167,7 +167,7 @@ fun AssigneeManageScreen(store: GuestStore, modifier: Modifier = Modifier) {
 
 /** 웹 ConfirmDialog(danger) — 가운데 확인창, 취소 · 빨간 확인. */
 @Composable
-private fun ConfirmSheet(title: String, message: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun ConfirmSheet(title: String, message: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     DetailSheet(
         title = title,
         onDismiss = onDismiss,
