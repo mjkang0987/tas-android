@@ -10,12 +10,19 @@ takeaseat(TAS) 서비스의 안드로이드 클라이언트.
 
 - 1단계 — 프로젝트 골격과 하단 탭 4개(캘린더·고객·매출·설정).
 - 2단계 — 게스트 데이터(기기 안 JSON) + 캘린더 일 화면.
-- 이후 — 예약 추가·상세·수정·결제, 고객, 매출, 설정(매장·서비스·담당자·적립금·안내 메시지), 캘린더 일·3일·주·월·년 보기, 예약 알림(기기 알림), 손님 안내 보내기(복사·문자·카카오톡). 진행·다음 작업은 `plan.md`.
+- 이후 — 예약 추가·상세·수정·결제, 고객, 매출, 설정(매장·서비스·담당자·적립금·안내 메시지), 캘린더 일·3일·주·월·년 보기, 예약 알림(기기 알림), 손님 안내 보내기(복사·문자·카카오톡). 
+- 21단계(진행) — 로그인: 웹 소셜 로그인(Custom Tabs) → `tasandroid://auth/callback` → Bearer 토큰. 출시 빌드에서는 아직 숨김(`LOGIN_ENABLED`). 진행·다음 작업은 `plan.md`.
 
 ## 실행
 
 ```bash
 ./gradlew assembleDebug testDebugUnitTest
+```
+
+로컬 서버(`hair_reservations`)로 로그인을 볼 때는 에뮬레이터에서 본 내 컴퓨터 주소로 빌드한다.
+
+```bash
+./gradlew assembleDebug -PtasApiBaseUrl=http://10.0.2.2:3100
 ```
 
 Android Studio 내장 JDK(또는 JDK 17+)로 돈다. `compileSdk` 37 플랫폼이 SDK에 있어야 한다.
@@ -27,12 +34,15 @@ app/src/main/java/kr/co/takeaseat/app/
   MainActivity.kt       진입점 · 탭 전환
   domain/               웹 features/*/model.ts 이식(순수 Kotlin) — 모델·색·타임라인 배율/겹침·휴무
   data/GuestStore       게스트 저장소 — 웹 LocalDbSnapshot 과 같은 JSON 파일(local-db.v1.json)
+  data/SessionStore     로그인 상태(로딩·로그인 화면·게스트·로그인) · 코드 교환 · 콜백 해석(iOS SessionStore)
+  data/ApiClient        서버 호출(Bearer) · AppConfig(서버 주소) / TokenStore(Keystore 암호화 토큰)
+  ui/login/             로그인 화면(웹 /login)
   notify/               예약 알림 — ReminderScheduler(알람 맞추기·알림), 울림·재부팅 리시버. 권한: 알림·정확한 알람·부팅 완료
   ui/theme/             TasTokens(웹 globalStyle.ts :root 이식) · TasTheme(라이트 전용, 웹 줄높이)
   ui/nav/               MobileTabBar(웹 MobileTabBar.tsx 이식) · TabIcon(웹 AsideMenuIcon SVG)
   ui/components/        신규 배지·서비스 칩·lineBox(한글 줄높이)·svgLineIcon
   ui/calendar/          CalendarScreen · CalendarHeader(보기 탭 포함) · CalendarTimeline(일·3일·주) · MonthView(월 격자) · YearView(열두 달) · ReservationListSection(고른 날·달 목록) · ReservationCard · NotificationCenter(알림 종·시트) · 예약 창들
-app/src/debug/          예시 데이터(빈 매장일 때만, 예약 추가 화면 전까지)
+app/src/debug/          예시 데이터(게스트로 들어온 빈 매장일 때만) · 로컬 서버용 평문 HTTP 허용
 app/src/main/res/      앱 아이콘(mipmap-anydpi-v26 적응형 — 앞면 웹 logo.svg 의자, 바탕 웹 아이콘 그라데이션) · 알림 아이콘
 store/                 Play 스토어 등록용 512px 아이콘(png) + 원본 svg. 앱 아이콘을 바꾸면 svg 도 고쳐 다시 뽑는다. 휴대전화·태블릿 스크린샷(listing.md)
 ```

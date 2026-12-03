@@ -39,6 +39,15 @@
 - 로컬 `hair_reservations`(로컬 Postgres·테스트 계정)로: 코드 교환·nonce 불일치 401·만료 토큰 401→로그인 화면·로그아웃.
   소셜 로그인 자체는 로컬 키가 없으면 앱이 저장한 nonce 로 테스트 code 를 만들어 딥링크로 넣는다(iOS #324 확인 방식).
 
+### ① 기능검증 (2026-12-03, 로컬 `hair_reservations` main(#324 포함) worktree + 로컬 전용 DB `tas_android_login` + 테스트 계정, 에뮬레이터 Small_Phone)
+- 확인: 로그인 화면(웹과 같은 모양, 어두운 화면) · 카카오 → Custom Tabs 로 `/login?callbackUrl=…nonce…&app=android` · 브라우저 닫으면 오류 없이 취소 ·
+  앱이 저장한 nonce 로 만든 테스트 code → 교환 200 → 매장 이름 · 앱 다시 열면 Keystore 토큰으로 복원 · 로그아웃하면 토큰 삭제 ·
+  nonce 불일치 401 → 실패 문구 · `error=no_store` 문구 · 서버가 토큰을 거부(401) → 토큰 지우고 로그인 화면 ·
+  서버 `complete?app=android` 302 → Chrome → 앱(no_session 문구) · 게스트로 사용하기 → 다시 열어도 게스트 · 출시 빌드 `LOGIN_ENABLED=false`.
+- 검증 중 고친 것: 인터넷 권한 없음(앱이 서버를 처음 부름) · `/api/store` 매장 이름 키는 `storeName` · 디버그 예시 데이터가 '게스트 쓰던 기기'로 보여 로그인 화면이 안 뜸 ·
+  초대코드 칸에 한글 자판이 떠 한글이 들어감(영문 자판 + 영문·숫자만) · 키보드가 버튼을 가림(imePadding).
+- 못 본 것: 실제 소셜 로그인(로컬에 OAuth 키 없음, 운영 계정 금지). 로컬 dev 서버의 `/login` 은 에뮬레이터(10.0.2.2)에서 빈 화면 — Next dev 가 다른 호스트의 개발 리소스를 막는 것으로 보이며 운영과 무관(확인 안 함).
+
 ---
 
 ## ✅ 완료 · 예약 안내 메시지 (`claude/notice-message`, v0.7.0)
