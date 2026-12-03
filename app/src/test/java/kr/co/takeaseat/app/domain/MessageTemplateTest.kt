@@ -67,4 +67,10 @@ class MessageTemplateTest {
         assertEquals("", values["예약 조회 링크"])
         assertEquals("12월 5일(토)", values["날짜"])
     }
+
+    @Test fun `저장 - 고친 종류만 남고 기본 문구로 되돌리면 빠진다`() {
+        val saved = saveMessageTemplate(LocalDbSnapshot(), MessageKind.CONFIRM, "확정 {고객명}")
+        assertEquals(mapOf("confirm" to "확정 {고객명}"), saved.messageTemplates)
+        assertEquals(emptyMap<String, String>(), saveMessageTemplate(saved, MessageKind.CONFIRM, DEFAULT_MESSAGE_TEMPLATES.getValue(MessageKind.CONFIRM)).messageTemplates)
+    }
 }
