@@ -12,7 +12,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -53,12 +52,6 @@ class MessageSheetState {
     fun open(reservationId: Int, kind: MessageKind) { target = reservationId to kind }
     fun close() { target = null }
 }
-
-/** 화면을 돌려도(액티비티 다시 만들기) 열린 시트가 남게 — 상세 목록이 rememberSaveable 인 것과 맞춘다 */
-val MessageSheetSaver = Saver<MessageSheetState, List<Any>>(
-    save = { state -> state.target?.let { listOf(it.first, it.second.name) } ?: emptyList() },
-    restore = { saved -> MessageSheetState().apply { if (saved.size == 2) open(saved[0] as Int, MessageKind.valueOf(saved[1] as String)) } },
-)
 
 val LocalMessageSheet = staticCompositionLocalOf { MessageSheetState() }
 
