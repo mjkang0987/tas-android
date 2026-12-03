@@ -18,7 +18,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1 // CI(play.yml)가 실행 번호로 넣는다
-        versionName = "0.6.5"
+        versionName = "0.8.0"
         // 서버 주소 — 로컬 서버로 볼 때 ./gradlew -PtasApiBaseUrl=http://10.0.2.2:3000 (에뮬레이터에서 본 내 컴퓨터)
         buildConfigField("String", "TAS_API_BASE_URL", "\"${findProperty("tasApiBaseUrl") ?: "https://takeaseat.co.kr"}\"")
     }

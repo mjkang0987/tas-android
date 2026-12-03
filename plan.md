@@ -20,10 +20,10 @@
 
 ### 서버에 필요한 것 (PM 보고 2026-12-03)
 - `complete.ts` 가 `tasios://auth/callback` 고정이다. 안드로이드용: `complete?nonce=…&app=android` 면 `tasandroid://auth/callback`(A안).
-  대안 B: 앱이 `tasios` 스킴을 등록(서버 수정 없음). 결정 전까지 A 로 만들고 로컬 서버에 A 패치를 커밋 없이 얹어 검증한다.
+  대안 B: 앱이 `tasios` 스킴을 등록(서버 수정 없음). → PM 결정 A안, tas #324 에 들어가 main 머지·운영 배포(2026-12-03).
 
 ### 단계 (단계별 PR, 순서대로 머지)
-- ① 로그인·세션 (`claude/android-login`) — `AppConfig`(서버 주소: gradle `tasApiBaseUrl`, 기본 운영) · `ApiClient`(HttpURLConnection + kotlinx.serialization, 새 의존성 없음) ·
+- ① 로그인·세션 (`claude/android-login`, v0.8.0) — `AppConfig`(서버 주소: gradle `tasApiBaseUrl`, 기본 운영) · `ApiClient`(HttpURLConnection + kotlinx.serialization, 새 의존성 없음) ·
   `TokenStore`(Android Keystore AES-GCM 로 암호화해 SharedPreferences 에, EncryptedSharedPreferences 는 지원 중단이라 안 씀) ·
   `SessionStore`(loading·signedOut·guest·signedIn, 로그인 시작 nonce 는 프로세스가 죽어도 남게 저장) · 로그인 화면(웹 `/login` 카드) · 딥링크 `tasandroid://auth/callback` ·
   Custom Tabs(`androidx.browser`). 만료: iOS 처럼 시작 때 401 이면 로그인 화면, 더해서 쓰는 중 401 도 로그인 화면으로.
@@ -38,6 +38,48 @@
 ### 확인할 것
 - 로컬 `hair_reservations`(로컬 Postgres·테스트 계정)로: 코드 교환·nonce 불일치 401·만료 토큰 401→로그인 화면·로그아웃.
   소셜 로그인 자체는 로컬 키가 없으면 앱이 저장한 nonce 로 테스트 code 를 만들어 딥링크로 넣는다(iOS #324 확인 방식).
+
+---
+
+## ✅ 완료 · 예약 안내 메시지 (`claude/notice-message`, v0.7.0)
+
+### 요구 (2026-12-03, PM. 웹 `hair_reservations` `claude/reservation-notice-message` 와 같은 기능, iOS 는 이번에 빼요)
+- TAS 는 무료라 서버가 문자·알림톡을 보내지 않는다. 사장님이 글을 복사하거나 자기 폰 문자·카카오톡으로 보낸다.
+- 문구 틀 3종(예약 확정·변경·취소). 설정 > 안내 메시지에서 고치고, 기본 문구로 되돌리기(확인 창). 값: {고객명} {날짜} {시간} {서비스} {담당자} {매장명} {예약 조회 링크}. 기기(게스트 스냅샷 `messageTemplates`)에 저장, 웹 게스트와 같은 모양.
+- 예약 상세 '손님에게 안내 보내기' → 시트: 종류 고르기, 값이 채워진 글(고칠 수 있음), 복사하기·문자 보내기·카카오톡으로 보내기. 결과는 토스트.
+  - 문자: `ACTION_SENDTO smsto:번호` + `sms_body`. 번호 없으면 받는 사람 없이 열고 안내.
+  - 카카오톡: `ACTION_SEND` text 를 `com.kakao.talk` 에. 없으면 시스템 공유 창. Kakao SDK 안 씀.
+- 취소·변경(날짜·시간·담당자·서비스) 직후 토스트 '안내 보내기' 버튼으로 권한다(강요 없음). 노쇼·완료·결제는 권하지 않는다. 확정은 온라인 예약(로그인) 전용이라 앱엔 아직 없다.
+
+### 구현
+- `domain/MessageTemplate.kt`: 웹 `features/messages/template.ts` 이식(기본 문구, 채우기: 값이 다 빈 줄은 뺌, 정리, 날짜 표기, 상태 변경 → 종류). 테스트 `MessageTemplateTest`.
+- `LocalDbSnapshot.messageTemplates`.
+- 토스트에 동작 버튼 하나(웹 ToastContainer 와 같은 8초, 누를 수 있게).
+- 화면 2개(PM 승인 뒤): 설정 안내 메시지 화면, 안내 보내기 시트(`DetailSheet`).
+
+### 영향 파일
+- `domain/MessageTemplate.kt`(새), `domain/Models.kt`, `ui/components/TasToast.kt`, `ui/calendar/ReservationDetailSheet.kt`·`ReservationDetailView.kt`, `ui/settings/SettingsScreen.kt`, `ui/nav/AsideMenu.kt`·`TabIcon.kt`, `MainActivity.kt`.
+- 새 부품(PM 승인): `TasTextArea`(FormControls, TasTextField 와 같은 테두리·라벨), `MessageTemplateScreen`, `ReservationMessageSheet`(+`MessageSend.kt` 복사·문자·카카오톡). `SegmentedTabs` 는 보기 탭에서 꺼내 같이 쓴다.
+
+### 리뷰에서 고친 것
+- TalkBack 을 켜면 버튼 달린 알림은 저절로 닫지 않는다(머티리얼 스낵바와 같다, ✕ 로 닫음). 알림을 읽을 때 '안내 보내기 버튼이 있어요'까지 읽는다.
+- 문자 앱·공유 창에 다녀오는 동안 알림 시간을 세지 않는다. 앱이 멈춘 뒤 시작한 타이머는 돌아왔을 때 처음부터(그렇지 않으면 '공유 창을 열었어요'가 돌아오자마자 사라졌다). 상세 창(Dialog)의 생명주기는 멈추지 않아 액티비티 것을 쓴다.
+- 문구 틀: 값 버튼은 커서 자리(처음엔 끝)에 넣고 칸으로 초점. 흐린 버튼은 '사용 중지됨'으로 읽힘. 1000자 넘는 붙여 넣기는 넘는 부분만 자른다(이모지 반쪽 없이).
+- (2회차) 넘는 글자는 방금 넣은 글에서만 뺀다(있던 글 끝을 지우지 않음). 돌아와 다시 센 알림 시간을 기록해 다른 창으로 옮겨 그려도 바로 사라지지 않는다. TalkBack 켜고 끄기를 따라간다. 빈 문구 저장 시 칸으로 초점.
+- '문구 틀 바꾸기' 링크 누르는 자리 48, 종류 고르기 묶음 이름 '안내 종류'.
+- 안내 시트는 화면을 다시 만들면(회전·다크 모드) 닫힌다. 되살리면 되살아난 상세 창 뒤에 깔려 가려졌다. 상세는 남아 한 번 더 누르면 된다.
+
+### 확인 (Small_Phone 에뮬레이터 5600, 카카오톡 없음)
+- 상세 '손님에게 안내 보내기' → 시트(확정 문구, 담당자·매장명 채움). 복사하기 토스트, 문자 보내기 → Google 메시지에 번호·본문 채워 열림, 카카오톡으로 보내기 → 카카오톡이 없어 시스템 공유 창으로 넘어가고 돌아오면 '카카오톡이 없어 공유 창을 열었어요.'.
+- 취소 → '예약을 취소했어요 · 안내 보내기' → 취소 문구 시트. 변경(서비스 바꿈) → '예약을 바꿨어요' → 변경 문구 시트. '문구 틀 바꾸기' → 설정 안내 메시지.
+- 설정: 값 넣기(끝에) → 저장 토스트 → 기본 문구로 되돌리기 확인 창 → 되돌림, 저장 파일 `messageTemplates` 비워짐. 다크 모드 전환 뒤 상세 그대로·시트 다시 열림.
+- 단위 테스트 `MessageTemplateTest` 통과.
+- 확인 못 함: 실제 카카오톡 설치 기기(카카오톡이 바로 열리는지), 삼성 메시지 등 제조사 문자 앱의 `sms_body`, TalkBack 실제 낭독.
+
+### 결정 필요
+- 예약 추가 직후에도 확정 안내를 권할지(웹도 지금은 안 권함).
+- 넓은 화면으로 회전하면 상세 창도 닫히는 것(이번 변경 전부터, 레이아웃이 바뀌며 새로 그림).
+- 앱 전체 작은 버튼(ActionButton 30·토스트 ✕ 32)이 48 보다 작다. 웹 크기를 따른 것이라 앱 전체로 정할 일.
 
 ---
 

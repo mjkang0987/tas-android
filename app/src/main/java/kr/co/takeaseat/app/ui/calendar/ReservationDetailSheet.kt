@@ -1,5 +1,8 @@
 package kr.co.takeaseat.app.ui.calendar
 
+import kr.co.takeaseat.app.domain.MessageKind
+import kr.co.takeaseat.app.domain.messageKindForStatusChange
+import kr.co.takeaseat.app.ui.components.LocalToast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
@@ -68,6 +71,14 @@ internal fun ReservationDetailSheet(
 ) {
     val snapshot by store.snapshot.collectAsState()
     val customer = snapshot.customers.firstOrNull { it.id == reservation.customerId }
+    val toast = LocalToast.current
+    val messageSheet = LocalMessageSheet.current
+    // 바뀐 뒤 손님 안내를 권한다(웹 updateReservation·cancelReservation 끝) — 취소·변경만, 노쇼·완료·결제는 없음
+    fun offerMessage() {
+        val now = store.snapshot.value
+        val after = now.reservations.firstOrNull { it.id == reservation.id } ?: return
+        messageKindForStatusChange(reservation, after)?.let { toast.offerReservationMessage(messageSheet, now, reservation.id, it) }
+    }
     // 웹은 담당자 번호 0 을 미지정으로 본다
     val assignee = reservation.assigneeId?.takeIf { it != 0 }?.let { id -> snapshot.assignees.firstOrNull { it.id == id } }
     val catalogMap = remember(snapshot.services) { buildCatalogMap(snapshot.services) }
@@ -137,6 +148,7 @@ internal fun ReservationDetailSheet(
                         val status = if (mode == DetailMode.Cancelling) ReservationStatus.CANCELLED else ReservationStatus.NOSHOW
                         ActionButton(if (mode == DetailMode.Cancelling) "예약 취소" else "노쇼 처리", tone = ActionTone.Danger, onClick = {
                             store.update { changeReservationStatus(it, reservation.id, status) }
+                            offerMessage()
                             onDismiss() // 웹: 취소·노쇼하면 상세가 닫힌다
                         })
                     }
@@ -182,6 +194,7 @@ internal fun ReservationDetailSheet(
                         ActionButton("취소", onClick = { mode = DetailMode.Editing })
                         ActionButton("저장", tone = ActionTone.Primary, onClick = {
                             store.update { applyEdit(it, reservation, form, knownNames) }
+                            offerMessage()
                             mode = DetailMode.View // 웹: 저장하면 상세(보기)로 남는다
                         })
                     }
@@ -202,6 +215,11 @@ internal fun ReservationDetailSheet(
                 historyCount = history.size,
                 onOpenHistory = { historyOpen = true },
                 onCustomerClick = onCustomerClick,
+                onSendMessage = if (customer?.deleted == true || reservation.status == ReservationStatus.REQUESTED) {
+                    null // 지운 고객은 보낼 곳이 없고, 확정대기는 아직 알릴 결과가 없다(웹과 같다)
+                } else {
+                    { messageSheet.open(reservation.id, if (reservation.status == ReservationStatus.CANCELLED) MessageKind.CANCEL else MessageKind.CONFIRM) }
+                },
             )
             DetailMode.Cancelling -> ReservationConfirmSummary("이 예약을 취소하시겠습니까?", TasColors.Danger, reservation, customerName, labels)
             DetailMode.Noshow -> ReservationConfirmSummary("이 예약을 노쇼 처리하시겠습니까?", TasColors.Warning, reservation, customerName, labels)
