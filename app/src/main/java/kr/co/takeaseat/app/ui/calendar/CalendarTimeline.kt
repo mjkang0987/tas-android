@@ -102,6 +102,7 @@ data class TimelineColumn(
  * 일 = 한 칸. 3일·주 = 칸마다 "10.22 목" 머리줄(위에 고정) — 3일은 폭을 셋으로 나누고,
  * 주는 칸을 64 × 겹침 수로 못박아 넘치면 가로로 민다(시간축은 고정). 좁은 칸의 카드는 이름만.
  * 640dp 를 넘는 폭(가로 화면·태블릿)은 웹 데스크톱처럼 주도 겹침 수 비율로 폭을 나누고 카드를 다 보인다.
+ * 단 그렇게 나눈 한 칸이 64 보다 좁아지면 좁을 때처럼 가로로 민다.
  * 축 높이 = 90 + (끝-시작+1)시간 — 웹은 끝 시각 라벨까지 그린다. 3일·주는 그 90 안에 머리줄(24)이 든다.
  * 뷰를 바꿀 때 스크롤을 새로 잡도록 호출부가 `key(view)` 로 감싼다(웹도 뷰마다 새 노드).
  */
@@ -146,7 +147,9 @@ fun CalendarTimeline(
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val narrow = maxWidth <= NARROW_MAX
-        val sideways = view == CalendarView.Week && narrow
+        // 넓어도 한 날에 겹침이 몰려 한 칸이 읽히는 폭(64)보다 좁아지면("11.29 일"이 잘린다, 세로 태블릿) 좁을 때처럼 가로로 민다.
+        val sideways = view == CalendarView.Week &&
+            (narrow || (maxWidth - TasSizes.TimelineCol) / columns.sumOf { it.lanes } < WEEK_COL)
         // 칸 폭: 가로로 미는 주는 64 × 겹침 수, 넓은 화면의 주는 겹침 수 비율, 3일은 같은 몫.
         fun RowScope.columnWidth(column: TimelineColumn) = when {
             sideways -> Modifier.width(WEEK_COL * column.lanes)
@@ -196,7 +199,7 @@ fun CalendarTimeline(
                                 scale = scale,
                                 blockOffset = blockOffset,
                                 nowTop = nowTop,
-                                nameOnly = multi && narrow,
+                                nameOnly = multi && narrow || sideways, // 칸 폭이 좁을 때와 같으니 카드도 이름만
                                 // 3일·주는 머리줄이 "…일 보기, 정기휴무" 로 읽는다 — 칸에서 날짜 없이 또 읽지 않게.
                                 announceClosed = !multi,
                                 divider = multi && i != 6,
