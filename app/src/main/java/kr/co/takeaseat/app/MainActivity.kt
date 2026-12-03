@@ -61,6 +61,7 @@ import kr.co.takeaseat.app.ui.nav.AsideDestination
 import kr.co.takeaseat.app.ui.calendar.CalendarCommand
 import kr.co.takeaseat.app.domain.storeLabels
 import kr.co.takeaseat.app.data.GuestMigration
+import kr.co.takeaseat.app.data.AppConfig
 import kr.co.takeaseat.app.ui.login.GuestMigrationLayer
 import kr.co.takeaseat.app.domain.CalendarView
 import androidx.compose.ui.unit.dp
@@ -147,6 +148,9 @@ class MainActivity : ComponentActivity() {
                             phase, assigneeLabel,
                             onDiscard = migration::discard, onMerge = migration::merge, onRetry = migration::retry,
                             onToggle = migration::toggle, onComplete = migration::completeAssigneeMerge, onDismiss = migration::dismiss,
+                            onAgree = migration::agree,
+                            onDecline = { migration.decline(); session.signOut() }, // 웹: 동의 안 하면 로그아웃 — 게스트 데이터는 그대로('게스트로 사용하기'로 이어 쓴다)
+                            onViewDpa = { runCatching { CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse("${AppConfig.apiBaseUrl}/dpa")) } },
                         )
                     }
                 }

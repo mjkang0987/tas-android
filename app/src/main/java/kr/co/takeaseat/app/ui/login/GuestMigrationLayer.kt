@@ -1,6 +1,19 @@
 package kr.co.takeaseat.app.ui.login
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -48,9 +61,54 @@ fun GuestMigrationLayer(
     onToggle: (Int) -> Unit,
     onComplete: () -> Unit,
     onDismiss: () -> Unit,
+    onAgree: () -> Unit,
+    onDecline: () -> Unit,
+    onViewDpa: () -> Unit,
 ) {
     when (phase) {
         MigrationPhase.Idle -> Unit
+        is MigrationPhase.Consent -> {
+            // 웹 ConsentDpaLayer — 닫기 버튼 없음, 바깥·뒤로는 '동의 안 함'(웹 onClose)
+            var agree by rememberSaveable { mutableStateOf(false) }
+            DetailSheet(
+                title = "추가 동의 필요",
+                onDismiss = { if (!phase.submitting) onDecline() },
+                centered = true,
+                footer = {
+                    ActionButton("동의 안 함", onClick = onDecline, enabled = !phase.submitting)
+                    ActionButton(if (phase.submitting) "처리 중..." else "동의하고 계속", onClick = onAgree, tone = ActionTone.Primary, enabled = agree && !phase.submitting)
+                },
+            ) {
+                Text("계정 연동 시 데이터가 서버에 보관·처리되어 처리위탁 동의가 필요합니다.", color = TasColors.DarkGray, fontSize = TasSizes.MediumFont, lineHeight = 20.sp)
+                Row(Modifier.padding(top = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.weight(1f).heightIn(min = 48.dp).toggleable(value = agree, role = Role.Checkbox, onValueChange = { agree = it }),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Checkbox(checked = agree, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = TasColors.Brand), modifier = Modifier.size(18.dp))
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = TasColors.Brand, fontWeight = FontWeight.SemiBold)) { append("(필수)") }
+                                append(" 개인정보 처리위탁 동의")
+                            },
+                            color = TasColors.DarkGray, fontSize = TasSizes.Font, lineHeight = 20.sp,
+                        )
+                    }
+                    Text(
+                        "보기", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont, textDecoration = TextDecoration.Underline,
+                        modifier = Modifier.heightIn(min = 48.dp).wrapContentHeight()
+                            .clickable(role = Role.Button, onClickLabel = "개인정보 처리위탁 약관 보기", onClick = onViewDpa),
+                    )
+                }
+                phase.error?.let {
+                    Text(
+                        it, color = TasColors.Danger, fontSize = TasSizes.SmallFont, lineHeight = 18.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 12.dp).fillMaxWidth().background(TasColors.DangerBg, RoundedCornerShape(8.dp)).padding(8.dp)
+                            .semantics { liveRegion = LiveRegionMode.Assertive },
+                    )
+                }
+            }
+        }
         is MigrationPhase.Confirm -> DetailSheet(
             title = "로컬 데이터 병합",
             onDismiss = onDismiss,

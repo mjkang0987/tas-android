@@ -283,6 +283,7 @@ fun Modifier.drawBehindThemed(onDraw: DrawScope.(TasPalette) -> Unit): Modifier 
 
 object TasSizes {
     val LargeFont = 16.sp                                      // --large-font
+    val Font = 14.sp                                           // --font
     val MediumFont = 13.sp                                     // --medium-font
     val SmallFont = 12.sp                                      // --small-font
     val XSmallFont = 11.sp                                     // --xsmall-font

@@ -20,8 +20,12 @@ class GuestMigrationTest {
     )
     private var guest = guestData
     private var refreshed = 0
+    private var me = { """{"agreedTermsVersion":"2026-06-16","currentTermsVersion":"2026-06-16"}""" }
     private val m = GuestMigration(
-        call = { path, method, body -> calls += "$method $path" to body; replies["$method $path"]?.invoke() ?: "{}" },
+        call = { path, method, body ->
+            if (path == "api/account/me") me() // 동의 확인은 따로 — calls 에는 이관 호출만
+            else { calls += "$method $path" to body; replies["$method $path"]?.invoke() ?: "{}" }
+        },
         guest = { guest },
         clearGuest = { guest = emptyLocalDbSnapshot() },
         onDone = { refreshed++ },
@@ -140,5 +144,40 @@ class GuestMigrationTest {
         m.start("owner", "계정가게")
         assertEquals(1, calls.size)
         assertEquals(guestData, guest)
+    }
+
+    @Test fun `처리위탁 동의가 최신이 아니면 이관하지 않고 동의부터, 동의하면 서버에 적고 이관`() {
+        me = { """{"agreedTermsVersion":null,"currentTermsVersion":"2026-06-16"}""" }
+        m.start("owner", "계정가게")
+        assertEquals(MigrationPhase.Consent(), m.phase.value)
+        assertEquals(emptyList<Pair<String, String?>>(), calls) // 손님 데이터는 아직 안 올라감
+        m.agree()
+        assertEquals(listOf("POST api/consent", "POST api/migrate-local"), calls.map { it.first })
+        assertEquals(emptyLocalDbSnapshot(), guest)
+    }
+
+    @Test fun `동의 기록이 실패하면 이관하지 않고 다시 묻는다`() {
+        me = { """{"agreedTermsVersion":"2025-01-01","currentTermsVersion":"2026-06-16"}""" }
+        replies["POST api/consent"] = { throw ApiError.Transport(java.io.IOException()) }
+        m.start("owner", "계정가게")
+        m.agree()
+        assertEquals(MigrationPhase.Consent(error = "동의 처리 중 오류가 발생했습니다. 다시 시도해 주세요."), m.phase.value)
+        assertEquals(listOf("POST api/consent"), calls.map { it.first })
+    }
+
+    @Test fun `동의하지 않으면 이관하지 않고 게스트 데이터를 그대로`() {
+        me = { """{"currentTermsVersion":"2026-06-16"}""" }
+        m.start("owner", "계정가게")
+        m.decline()
+        m.start("owner", "계정가게")
+        assertEquals(emptyList<Pair<String, String?>>(), calls)
+        assertEquals(guestData, guest)
+        assertEquals(MigrationPhase.Idle, m.phase.value)
+    }
+
+    @Test fun `이관 본문에 안내 문구 틀도 싣는다`() {
+        guest = guestData.copy(messageTemplates = mapOf("confirm" to "확정"))
+        m.start("owner", "계정가게")
+        assertTrue(calls[0].second!!.contains("\"messageTemplates\":{\"confirm\":\"확정\"}"))
     }
 }

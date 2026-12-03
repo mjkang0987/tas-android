@@ -20,6 +20,8 @@ import kr.co.takeaseat.app.domain.ServiceItem
 /** 웹 `GuestMigrationLayer` 단계. */
 sealed interface MigrationPhase {
     data object Idle : MigrationPhase
+    /** 웹 `ConsentDpaLayer` — 계정에 처리위탁 동의(최신 약관 버전)가 없으면 손님 데이터를 올리기 전에 받는다. */
+    data class Consent(val submitting: Boolean = false, val error: String? = null) : MigrationPhase
     /** 이미 데이터가 있는 매장 — 게스트 데이터를 병합할지 삭제할지. */
     data class Confirm(val storeName: String, val assignees: Int, val customers: Int, val reservations: Int) : MigrationPhase
     data object Merging : MigrationPhase
@@ -58,7 +60,7 @@ class GuestMigration(
     /** 담당자 호칭(업종별) — 화면이 넣는다. */
     var assigneeLabel = "담당자"
 
-    /** 로그인 직후 — 웹: 사장님이고 게스트가 온보딩을 마쳤거나 건너뛰었으면(onboarded) 데이터가 비어도 보낸다. */
+    /** 로그인 직후 — 웹: 사장님이고 게스트가 온보딩을 마쳤거나 건너뛰었으면(onboarded) 데이터가 비어도 보낸다. 처리위탁 동의가 먼저. */
     fun start(role: String, accountStoreName: String) {
         val snapshot = guest()
         if (dismissed || role != "owner" || !snapshot.onboarded || _phase.value != MigrationPhase.Idle || job?.isActive == true) return
@@ -66,17 +68,54 @@ class GuestMigration(
         val at = generation
         job = scope.launch {
             try {
-                send(snapshot, confirm = false)
-                clearGuest() // 서버에 들어갔으면 로그아웃했어도 지운다 — 다시 올리지 않게
-                if (at == generation) done()
-            } catch (e: ApiError.Server) {
-                if (e.status != 409 || at != generation) return@launch // 웹처럼 조용히 — 다음 실행에 다시
-                // 병합할 실제 레코드가 없으면(매장 이름만·건너뛴 온보딩) 묻지 않고 정리
-                if (snapshot.customers.isEmpty() && snapshot.reservations.isEmpty() && snapshot.services.isEmpty() && snapshot.assignees.isEmpty()) { clearGuest(); done() }
-                else _phase.value = confirmOf(snapshot)
+                val me = json.decodeFromString(Me.serializer(), call("api/account/me", "GET", null))
+                if (at != generation) return@launch
+                // 웹 _app: termsVersion 이 최신이 아니면 이관하지 않고 동의부터(손님 개인정보를 서버에 올리기 전에)
+                if (me.agreedTermsVersion == null || me.agreedTermsVersion != me.currentTermsVersion) _phase.value = MigrationPhase.Consent()
+                else migrate(snapshot, at)
             } catch (e: Exception) { // ApiError 만이 아니라 응답 해석 실패(공용 와이파이 로그인 페이지)도 — 앱 범위라 놓치면 앱이 죽는다
                 // 403(직원)·네트워크 — 게스트 데이터는 그대로, 다음 실행에 다시(웹·iOS 와 같음)
             }
+        }
+    }
+
+    /** '동의하고 계속' — 동의를 서버에 적은 뒤에야 이관한다. */
+    fun agree() {
+        val p = _phase.value as? MigrationPhase.Consent ?: return
+        if (p.submitting) return
+        _phase.value = MigrationPhase.Consent(submitting = true)
+        val at = generation
+        job = scope.launch {
+            try {
+                call("api/consent", "POST", null)
+            } catch (e: Exception) {
+                if (at == generation) _phase.value = MigrationPhase.Consent(error = "동의 처리 중 오류가 발생했습니다. 다시 시도해 주세요.")
+                return@launch
+            }
+            if (at != generation) return@launch
+            _phase.value = MigrationPhase.Idle
+            try { migrate(guest(), at) } catch (e: Exception) { /* 조용히 — 다음 실행에 다시(동의는 끝났다) */ }
+        }
+    }
+
+    /** '동의 안 함' — 이관하지 않고 게스트 데이터를 그대로 둔다. 웹처럼 로그아웃은 부르는 쪽이. */
+    fun decline() {
+        if (_phase.value !is MigrationPhase.Consent) return
+        dismissed = true
+        _phase.value = MigrationPhase.Idle
+    }
+
+    /** confirm:false — 빈 매장이면 끝, 이미 데이터가 있으면(409) 병합 확인. 실패는 부르는 쪽이 받는다. */
+    private suspend fun migrate(snapshot: LocalDbSnapshot, at: Int) {
+        try {
+            send(snapshot, confirm = false)
+            clearGuest() // 서버에 들어갔으면 로그아웃했어도 지운다 — 다시 올리지 않게
+            if (at == generation) done()
+        } catch (e: ApiError.Server) {
+            if (e.status != 409 || at != generation) return // 웹처럼 조용히 — 다음 실행에 다시
+            // 병합할 실제 레코드가 없으면(매장 이름만·건너뛴 온보딩) 묻지 않고 정리
+            if (snapshot.customers.isEmpty() && snapshot.reservations.isEmpty() && snapshot.services.isEmpty() && snapshot.assignees.isEmpty()) { clearGuest(); done() }
+            else _phase.value = confirmOf(snapshot)
         }
     }
 
@@ -124,7 +163,7 @@ class GuestMigration(
     /** 창을 닫음(뒤로) — 확인 전이면 게스트 데이터는 그대로 두고 다음 실행에 다시 묻는다. 병합 중에는 닫지 않는다. */
     fun dismiss() {
         val p = _phase.value
-        if (p == MigrationPhase.Merging || (p is MigrationPhase.AssigneeMerge && p.processing)) return
+        if (p == MigrationPhase.Merging || p is MigrationPhase.Consent || (p is MigrationPhase.AssigneeMerge && p.processing)) return
         val migrated = p is MigrationPhase.AssigneeMerge || (p is MigrationPhase.Error && p.migrated)
         if (migrated) done() else { dismissed = true; _phase.value = MigrationPhase.Idle }
     }
@@ -177,7 +216,7 @@ class GuestMigration(
         val body = MigrateBody(
             shopName = s.storeName.orEmpty(), shopType = s.shopType, services = s.services,
             assignees = s.assignees.map { MigrateAssignee(it.id, it.name, it.color) },
-            customers = s.customers, reservations = s.reservations, confirm = confirm,
+            customers = s.customers, reservations = s.reservations, messageTemplates = s.messageTemplates, confirm = confirm,
         )
         return json.decodeFromString(MigrateResult.serializer(), call("api/migrate-local", "POST", json.encodeToString(MigrateBody.serializer(), body)))
     }
@@ -206,9 +245,10 @@ class GuestMigration(
     @Serializable private data class MigrateAssignee(val id: Int, val name: String, val color: String?)
     @Serializable private data class MigrateBody(
         val shopName: String, val shopType: String?, val services: List<ServiceItem>, val assignees: List<MigrateAssignee>,
-        val customers: List<Customer>, val reservations: List<Reservation>, val confirm: Boolean,
+        val customers: List<Customer>, val reservations: List<Reservation>, val messageTemplates: Map<String, String>, val confirm: Boolean,
     )
     @Serializable private data class MigrateResult(val newAssigneeLegacyIds: List<Int> = emptyList())
     @Serializable private data class AssigneeList(val assignees: List<Assignee> = emptyList())
+    @Serializable private data class Me(val agreedTermsVersion: String? = null, val currentTermsVersion: String? = null)
     @Serializable private data class MergeBody(val sourceId: Int, val targetId: Int)
 }
