@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         // shortcut: 첫 실행 때 메인 스레드에서 작은 JSON 파일 하나를 읽는다. 데이터가 커지면 백그라운드 로드로 바꾼다.
-        val store = GuestStore.forApp(this).also(::seedDebugData)
+        val store = GuestStore.forApp(this)
         ReminderScheduler.ensureChannel(this)
         if (ReminderScheduler.shouldAskPermissionOnce(this)) askNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         // 회전으로 다시 만들어질 때 같은 알림 인텐트로 상세를 또 열지 않게 처음 만들 때만
@@ -110,7 +110,11 @@ class MainActivity : ComponentActivity() {
                         val error by session.lastError.collectAsState()
                         LoginScreen(authenticating, error, onLogin = { provider, invite -> openLogin(session.beginSignIn(provider, invite)) }, onGuest = session::enterGuest)
                     }
-                    SessionState.Guest -> TasApp(store, openReservationId, onReservationOpened = { openReservationId = null })
+                    SessionState.Guest -> {
+                        // 디버그 예시 데이터는 게스트로 들어온 뒤에만 — 먼저 넣으면 '게스트로 쓰던 기기'로 보여 로그인 화면이 안 뜬다
+                        LaunchedEffect(Unit) { seedDebugData(store) }
+                        TasApp(store, openReservationId, onReservationOpened = { openReservationId = null })
+                    }
                     is SessionState.SignedIn -> SignedInPending(s.storeName, onSignOut = session::signOut)
                 }
             }
