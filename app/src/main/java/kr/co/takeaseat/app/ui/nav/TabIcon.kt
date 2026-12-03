@@ -27,6 +27,9 @@ enum class TabIconKind(
         ),
     ),
 
+    // case 'account': <circle cx=12 cy=8 r=3.5/> + 어깨
+    Account(strokes = listOf("M15.5 8A3.5 3.5 0 1 1 8.5 8A3.5 3.5 0 1 1 15.5 8Z", "M4 20C4 17.2 7.6 15 12 15C16.4 15 20 17.2 20 20")),
+
     // case 'revenue'
     Revenue(
         strokes = listOf(
