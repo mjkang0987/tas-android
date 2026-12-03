@@ -169,7 +169,11 @@ fun AssigneeManageScreen(store: TasStore, modifier: Modifier = Modifier) {
 
 /** 웹 ConfirmDialog(danger) — 가운데 확인창, 취소 · 빨간 확인. */
 @Composable
-internal fun ConfirmSheet(title: String, message: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun ConfirmSheet(
+    title: String, message: String, confirm: String, onDismiss: () -> Unit,
+    extra: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = null, // 웹 ConfirmDialog children(본문 아래)
+    onConfirm: () -> Unit,
+) {
     DetailSheet(
         title = title,
         onDismiss = onDismiss,
@@ -182,6 +186,7 @@ internal fun ConfirmSheet(title: String, message: String, confirm: String, onDis
         // 웹 ConfirmDialog word-break: keep-all — 낱말 가운데서 줄을 바꾸지 않는다
         Text(message, color = TasColors.DarkGray, fontSize = TasSizes.MediumFont, lineHeight = 20.sp,
             style = LocalTextStyle.current.copy(lineBreak = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)))
+        extra?.invoke(this)
     }
 }
 

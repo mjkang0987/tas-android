@@ -60,6 +60,9 @@ import kr.co.takeaseat.app.ui.nav.AsideMenu
 import kr.co.takeaseat.app.ui.nav.AsideDestination
 import kr.co.takeaseat.app.ui.calendar.CalendarCommand
 import kr.co.takeaseat.app.domain.storeLabels
+import kr.co.takeaseat.app.data.GuestMigration
+import kr.co.takeaseat.app.data.AppConfig
+import kr.co.takeaseat.app.ui.login.GuestMigrationLayer
 import kr.co.takeaseat.app.domain.CalendarView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
@@ -121,18 +124,34 @@ class MainActivity : ComponentActivity() {
                     SessionState.Guest -> {
                         // 디버그 예시 데이터는 게스트로 들어온 뒤에만 — 먼저 넣으면 '게스트로 쓰던 기기'로 보여 로그인 화면이 안 뜬다
                         LaunchedEffect(Unit) { seedDebugData(store) }
-                        TasApp(store, openReservationId, onReservationOpened = { openReservationId = null }, onGuestLoggedOut = session::leaveGuest)
+                        TasApp(store, openReservationId, onReservationOpened = { openReservationId = null }, onGuestLoggedOut = session::leaveGuest,
+                            onLinkAccount = session::linkAccount.takeIf { BuildConfig.LOGIN_ENABLED })
                     }
                     is SessionState.SignedIn -> {
                         val server = remember { ServerStore.forApp(this) }
                         val ready by server.ready.collectAsState()
                         val loadError by server.firstLoadError.collectAsState()
-                        LaunchedEffect(s.user) { server.refresh() }
+                        val migration = remember { GuestMigration.forApp(this) }
+                        LaunchedEffect(s.user) {
+                            server.refresh()
+                            migration.start(s.user.role, s.storeName) // 웹 _app: 로그인 직후 게스트 데이터를 계정으로
+                        }
                         // 캐시 없이 처음 받기가 실패하면 빈 매장을 띄우지 않고 로그인 화면에 이유를 — 토큰은 남겨 다음 실행에 다시
-                        LaunchedEffect(loadError) { loadError?.let { session.loadFailed(it); server.clear() } } // clear: 다음 로그인에 지난 실패가 남지 않게(캐시·변경은 아직 없다)
+                        LaunchedEffect(loadError) { loadError?.let(session::loadFailed) }
                         // 처음 로그인한 기기는 캐시가 없다 — 빈 매장을 잠깐 보이지 않게 받을 때까지 로딩
                         if (ready) TasApp(server, openReservationId, onReservationOpened = { openReservationId = null }, onGuestLoggedOut = {}, onSignOut = session::signOut)
                         else Loading()
+                        val phase by migration.phase.collectAsState()
+                        val shopType = server.snapshot.collectAsState().value.shopType
+                        val assigneeLabel = remember(shopType) { storeLabels(shopType).assignee }.also { migration.assigneeLabel = it }
+                        GuestMigrationLayer(
+                            phase, assigneeLabel,
+                            onDiscard = migration::discard, onMerge = migration::merge, onRetry = migration::retry,
+                            onToggle = migration::toggle, onComplete = migration::completeAssigneeMerge, onDismiss = migration::dismiss,
+                            onAgree = migration::agree,
+                            onDecline = { migration.decline(); session.signOut() }, // 웹: 동의 안 하면 로그아웃 — 게스트 데이터는 그대로('게스트로 사용하기'로 이어 쓴다)
+                            onViewDpa = { runCatching { CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse("${AppConfig.apiBaseUrl}/dpa")) } },
+                        )
                     }
                 }
             }
@@ -178,7 +197,7 @@ private fun Loading() {
 }
 
 @Composable
-private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened: () -> Unit, onGuestLoggedOut: () -> Unit, onSignOut: (() -> Unit)? = null) {
+private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened: () -> Unit, onGuestLoggedOut: () -> Unit, onSignOut: (() -> Unit)? = null, onLinkAccount: (() -> Unit)? = null) {
     var tab by rememberSaveable { mutableStateOf(TasTab.Calendar) }
     // 예약 알림 — 데이터가 바뀔 때마다(추가·변경·취소) 알람을 다시 맞춘다
     val context = LocalContext.current
@@ -276,7 +295,7 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                                 )
                                 TasTab.Customers -> CustomersScreen(store, addRequested = customerAdd, onAddHandled = { customerAdd = false })
                                 TasTab.Revenue -> RevenueScreen(store)
-                                TasTab.Settings -> SettingsScreen(store, settingsPage, onPage = { settingsPage = it }, onLoggedOut = { settingsPage = null; tab = TasTab.Calendar; onGuestLoggedOut() }, onSignOut = onSignOut)
+                                TasTab.Settings -> SettingsScreen(store, settingsPage, onPage = { settingsPage = it }, onLoggedOut = { settingsPage = null; tab = TasTab.Calendar; onGuestLoggedOut() }, onSignOut = onSignOut, onLinkAccount = onLinkAccount)
                             }
                         }
                     }

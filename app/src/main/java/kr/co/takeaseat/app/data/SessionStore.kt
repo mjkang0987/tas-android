@@ -80,6 +80,11 @@ class SessionStore(
         if (BuildConfig.LOGIN_ENABLED) _state.value = SessionState.SignedOut
     }
 
+    /** 게스트 'SNS 계정 연동하기' — 데이터를 두고 로그인 화면으로. 로그인하면 이관, '게스트로 사용하기'면 그대로 돌아온다. */
+    fun linkAccount() {
+        if (BuildConfig.LOGIN_ENABLED) _state.value = SessionState.SignedOut
+    }
+
     /** 로그인 시작 주소를 만든다 — 부르는 쪽이 Custom Tabs 로 연다. nonce 는 돌아왔을 때 교환에 쓴다. */
     fun beginSignIn(provider: String, invite: String?): String {
         _lastError.value = null
@@ -132,6 +137,7 @@ class SessionStore(
 
     /** 계정 매장을 처음 받지 못했다(네트워크 등) — loadSession 실패와 같이 이유를 띄우고 로그인 화면, 토큰은 남긴다. */
     fun loadFailed(message: String) {
+        onSignedOut() // 계정 캐시·이관 창을 다음 로그인(다른 계정일 수 있다)에 남기지 않는다
         _lastError.value = message
         _state.value = SessionState.SignedOut
     }
@@ -141,6 +147,7 @@ class SessionStore(
         try {
             val store = ApiClient.json.decodeFromString(StoreName.serializer(), api.send("api/store"))
             val user = tokens.token?.let(::decodeClaims) ?: SessionUser()
+            prefs.edit().remove(KEY_GUEST).apply() // 웹 clearGuestEntryResolved — 로그아웃하면 게스트가 아니라 로그인 화면으로(게스트 데이터가 남았으면 게스트로)
             _state.value = SessionState.SignedIn(user, store.storeName)
         } catch (e: Exception) { // 공용 와이파이 로그인 페이지처럼 200 인데 JSON 이 아니어도 죽지 않고 로그인 화면으로
             if (e is ApiError.Unauthorized) tokens.clear()
@@ -167,7 +174,7 @@ class SessionStore(
                 SessionStore(
                     tokens, ApiClient(tokens), app.getSharedPreferences("session", Context.MODE_PRIVATE),
                     hasGuestData = { guest.snapshot.value.let { it.onboarded || it.reservations.isNotEmpty() || it.customers.isNotEmpty() } },
-                    onSignedOut = { ServerStore.forApp(app).clear() },
+                    onSignedOut = { ServerStore.forApp(app).clear(); GuestMigration.forApp(app).reset() },
                 ).also { instance = it }
             }
         }
