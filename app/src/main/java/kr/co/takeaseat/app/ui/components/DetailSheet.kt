@@ -128,9 +128,12 @@ fun DetailSheet(
                 else -> TasShapes.SheetTop
             }
             val riseFrom = with(LocalDensity.current) { (if (wide) 12 else 32).dp.roundToPx() }
+            // 가운데 창은 키보드 위 남은 자리의 가운데로 — 웹은 브라우저가 화면을 키보드 위까지로 줄여 창이 따라 올라간다.
+            // 바텀시트는 아래(본문 끝)에서 따로 키보드를 피한다.
+            val imeBottom = if (wide) WindowInsets.ime.asPaddingValues().calculateBottomPadding() else 0.dp
             AnimatedVisibility(
                 visible = shown,
-                modifier = Modifier.align(if (wide) Alignment.Center else Alignment.BottomCenter),
+                modifier = Modifier.align(if (wide) Alignment.Center else Alignment.BottomCenter).padding(bottom = imeBottom),
                 // 웹 sheetSlideUp/layerPopIn — 32px 아래에서 올라오며 0.6 → 1 로 진해진다.
                 enter = slideInVertically(tween(if (wide) 220 else 260, easing = SheetEasing)) { riseFrom } +
                     fadeIn(tween(if (wide) 220 else 260, easing = SheetEasing), initialAlpha = 0.6f),
@@ -138,7 +141,7 @@ fun DetailSheet(
                 Column(
                     Modifier
                         .then(if (wide) Modifier.width(minOf(360.dp, maxWidth * 0.9f)) else Modifier.fillMaxWidth())
-                        .heightIn(max = maxHeight * (if (wide) 0.8f else 0.9f))
+                        .heightIn(max = (maxHeight - imeBottom) * (if (wide) 0.8f else 0.9f))
                         // 시트 안을 누른 건 바깥 닫기로 새지 않게 여기서 받는다(동작 없음).
                         .pointerInput(Unit) { detectTapGestures { } }
                         .clip(shape)
@@ -168,7 +171,6 @@ fun DetailSheet(
                         }
                     }
                     // 제스처 내비게이션 막대·키보드 아래로 내용이 들어가지 않게 — 시트 배경은 끝까지 깔린다(키보드가 뜨면 본문이 줄고 스크롤된다).
-                    // shortcut: 넓은 화면 가운데 창은 키보드를 피하지 않는다, 태블릿에서 가려지면 창을 위로 올린다.
                     if (!wide) Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)))
                 }
             }
