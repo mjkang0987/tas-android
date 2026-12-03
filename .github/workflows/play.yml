@@ -1,7 +1,7 @@
 # Play 내부 테스트 자동 업로드 (iOS testflight.yml 과 같은 방식).
 # 실행 방법 2가지:
 #   1) 수동: Actions → Play Upload → Run workflow
-#   2) 자동: main에 push(머지)될 때마다 (2026-12-03 사용자 결정, 전에는 [play] 표시 커밋만)
+#   2) 자동: main에 push된 커밋 메시지에 [play] 가 있을 때 (예: "Merge ... [play]")
 # 필요한 GitHub Secrets:
 #   PLAY_KEYSTORE_BASE64     업로드 키 ~/tas-release.jks 를 base64 로
 #   PLAY_KEYSTORE_PASSWORD   키 비밀번호 (저장소·키 비밀번호가 같다)
@@ -13,14 +13,10 @@ on:
   push:
     branches: [main]
 
-# 연달아 머지돼도 업로드는 한 번에 하나씩(취소하지 않고 줄 세움).
-concurrency:
-  group: play-upload
-  cancel-in-progress: false
-
 jobs:
   upload:
     runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[play]')
     steps:
       - uses: actions/checkout@v4
 
