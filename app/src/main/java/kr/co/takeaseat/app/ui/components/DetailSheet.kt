@@ -128,7 +128,7 @@ fun DetailSheet(
                 else -> TasShapes.SheetTop
             }
             val riseFrom = with(LocalDensity.current) { (if (wide) 12 else 32).dp.roundToPx() }
-            // 가운데 창은 키보드 위 남은 자리의 가운데로 — 웹은 브라우저가 화면을 키보드 위까지로 줄여 창이 따라 올라간다.
+            // 가운데 창은 키보드 위 남은 자리의 가운데로. 웹은 브라우저가 화면을 키보드 위까지로 줄여 창이 따라 올라간다.
             // 바텀시트는 아래(본문 끝)에서 따로 키보드를 피한다.
             val imeBottom = if (wide) WindowInsets.ime.asPaddingValues().calculateBottomPadding() else 0.dp
             AnimatedVisibility(
