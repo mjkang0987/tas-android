@@ -17,7 +17,7 @@ import kr.co.takeaseat.app.BuildConfig
 
 /** 토큰 안의 계정 — iOS `SessionUser`. */
 @Serializable
-data class SessionUser(val userId: String = "", val storeId: String = "", val role: String = "staff")
+data class SessionUser(val userId: String = "", val storeId: String = "", val role: String = "")
 
 /** GET /api/account/me 의 화면 표시용 — 웹 session.user.name·email. 이메일 없는 SNS 계정도 있다. */
 @Serializable
@@ -27,7 +27,7 @@ data class AccountProfile(val nickname: String? = null, val email: String? = nul
 data class AccountDeletion(val loading: Boolean = false, val error: String? = null)
 
 /** 웹 isLoggedInStaff — 오너가 아닌 로그인 계정. 계정이 없으면(게스트) false. */
-fun isStaff(role: String?): Boolean = role != null && role != "owner"
+fun isStaff(role: String?): Boolean = !role.isNullOrEmpty() && role != "owner" // 권한을 못 읽은 토큰으로 오너 화면을 막지 않는다
 
 sealed interface SessionState {
     data object Loading : SessionState
@@ -173,12 +173,13 @@ class SessionStore(
     fun deleteAccount() {
         if (_deletion.value.loading) return
         _deletion.value = AccountDeletion(loading = true)
+        val token = tokens.token
         scope.launch {
             try {
                 api.send("api/account/delete", "DELETE")
-                signOut()
+                if (tokens.token == token) signOut() // 그사이 로그아웃·다른 계정 로그인이면 그 세션을 건드리지 않는다
             } catch (e: Exception) { // 401 이면 문구 없이 — onUnauthorized 가 로그인 화면으로
-                _deletion.value = AccountDeletion(error = if (e is ApiError) deleteErrorMessage(e) else DELETE_FAILED)
+                if (tokens.token == token) _deletion.value = AccountDeletion(error = if (e is ApiError) deleteErrorMessage(e) else DELETE_FAILED)
             }
         }
     }

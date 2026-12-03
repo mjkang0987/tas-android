@@ -100,9 +100,10 @@ fun SettingsScreen(
     val profile = session?.profile?.collectAsState()?.value
     val role = (session?.state?.collectAsState()?.value as? SessionState.SignedIn)?.user?.role
     val staff = isStaff(role)
-    if (page != null) BackHandler { onPage(null) }
     // 웹 isSettingsMenuVisible — 멤버는 계정 관리 말고 하위 화면에 들어가지 않는다(안내 메시지 시트의 '문구 수정' 등 다른 길로 와도 메뉴)
-    when (if (staff && page != SettingsPage.ACCOUNT) null else page) {
+    val shown = if (staff && page != SettingsPage.ACCOUNT) null else page
+    if (shown != null) BackHandler { onPage(null) }
+    when (shown) {
         SettingsPage.ACCOUNT -> if (session != null) AccountScreen(session, role, profile, modifier)
         SettingsPage.STORE -> StoreManageScreen(store, modifier)
         SettingsPage.SERVICE -> ServiceManageScreen(store, modifier)
