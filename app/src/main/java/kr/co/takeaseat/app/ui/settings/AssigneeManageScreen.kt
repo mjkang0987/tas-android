@@ -1,5 +1,7 @@
 package kr.co.takeaseat.app.ui.settings
 
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -167,7 +169,7 @@ fun AssigneeManageScreen(store: GuestStore, modifier: Modifier = Modifier) {
 
 /** 웹 ConfirmDialog(danger) — 가운데 확인창, 취소 · 빨간 확인. */
 @Composable
-private fun ConfirmSheet(title: String, message: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun ConfirmSheet(title: String, message: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     DetailSheet(
         title = title,
         onDismiss = onDismiss,
@@ -176,7 +178,11 @@ private fun ConfirmSheet(title: String, message: String, confirm: String, onDism
             ActionButton("취소", onClick = onDismiss)
             ActionButton(confirm, onClick = onConfirm, tone = ActionTone.Danger)
         },
-    ) { Text(message, color = TasColors.DarkGray, fontSize = TasSizes.MediumFont, lineHeight = 20.sp) }
+    ) {
+        // 웹 ConfirmDialog word-break: keep-all — 낱말 가운데서 줄을 바꾸지 않는다
+        Text(message, color = TasColors.DarkGray, fontSize = TasSizes.MediumFont, lineHeight = 20.sp,
+            style = LocalTextStyle.current.copy(lineBreak = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase)))
+    }
 }
 
 private fun statusTone(status: String) = when (status) {

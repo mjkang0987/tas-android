@@ -64,4 +64,16 @@ class GuestStoreTest {
         assertTrue(snapshot.reservations.isEmpty())
         assertEquals("{not json", File(file.parentFile, "${file.name}.broken").readText())
     }
+
+    @Test fun `로그아웃(reset)하면 빈 매장으로 돌아가고 망가진 파일 백업도 지운다`() {
+        val file = tempFile()
+        val broken = File(file.parentFile, "${file.name}.broken").apply { writeText("옛 데이터") }
+        val store = GuestStore(file)
+        store.update { it.copy(onboarded = true, reservations = listOf(Reservation(1, "2026-10-17", "10:00", "10:30", "남성커트", customerId = 2))) }
+        store.reset()
+        assertTrue(store.snapshot.value.reservations.isEmpty())
+        assertFalse(store.snapshot.value.onboarded)
+        assertTrue(GuestStore(file).snapshot.value.reservations.isEmpty())
+        assertFalse(broken.exists())
+    }
 }
