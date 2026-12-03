@@ -40,16 +40,20 @@ class ServerStoreTest {
     private val calls = mutableListOf<Triple<String, String, String?>>()
     private val replies = mutableMapOf<String, String>()
     private val store = ServerStore(
-        call = { path, method, body -> calls += Triple(path, method, body); replies["$method $path"] ?: "{}" },
-        cacheFile = File.createTempFile("account", ".json").apply { deleteOnExit(); writeText(GuestStore.json.encodeToString(LocalDbSnapshot.serializer(), base)) }, // 화면 스냅샷 = base
+        transport = { path, method, body -> calls += Triple(path, method, body); replies["$method $path"] ?: "{}" },
+        cacheFile = tempFile(),
         dispatcher = Dispatchers.Unconfined,
+        confirmed = base,
     )
+
+    private fun tempFile() = File.createTempFile("account", ".json").apply { deleteOnExit(); delete() }
 
     @Test fun `오프라인이면 실패를 알리고 바꾼 것을 되돌린다`() {
         val offline = ServerStore(
-            call = { _, _, _ -> throw ApiError.Transport(java.io.IOException("offline")) },
-            cacheFile = File.createTempFile("account", ".json").apply { deleteOnExit(); writeText(GuestStore.json.encodeToString(LocalDbSnapshot.serializer(), base)) },
+            transport = { _, _, _ -> throw ApiError.Transport(java.io.IOException("offline")) },
+            cacheFile = tempFile(),
             dispatcher = Dispatchers.Unconfined,
+            confirmed = base,
         )
         offline.update { changeReservationStatus(it, 1, ReservationStatus.NOSHOW) }
         assertEquals(base, offline.snapshot.value)
@@ -62,11 +66,11 @@ class ServerStoreTest {
     @Test fun `취소는 PATCH — 서버가 돌려준 환급 줄로 바꾸고 앱이 만든 환급 줄은 올리지 않는다`() {
         replies["PATCH api/reservations"] = """{"pointRefund":{"customerId":1,"balance":5000,"history":{"id":"srv","type":"payment_adjust","delta":5000,"balance":5000,"description":"예약 취소","createdAt":"2026-12-03T00:00:00Z","relatedReservationId":1}}}"""
         val next = changeReservationStatus(base, 1, ReservationStatus.CANCELLED)
-        push(base, next)
+        val result = push(base, next)
         assertEquals(listOf("PATCH api/reservations", "PUT api/customers"), sent()) // 뒤는 첫 방문일(남은 예약 없음)
         assertTrue(calls[0].third!!.contains("\"status\":\"cancelled\""))
         assertTrue(calls[1].third!!.contains("\"pointHistories\":[]") && calls[1].third!!.contains("\"points\":5000"))
-        val histories = store.snapshot.value.customers[0].pointHistories.orEmpty()
+        val histories = result.customers[0].pointHistories.orEmpty()
         assertEquals(listOf("srv"), histories.map { it.id })
     }
 
@@ -132,5 +136,50 @@ class ServerStoreTest {
         calls.clear()
         push(base, base.copy(storeSettings = base.storeSettings.copy(closedWeekdays = listOf(0))))
         assertEquals(listOf("PUT api/store"), sent())
+    }
+
+    @Test fun `서버가 준 번호를 아직 안 보낸 새 고객이 쓰고 있으면 그 고객을 비켜 둔다`() {
+        val ids = ArrayDeque(listOf(3, 9)) // 첫 새 고객(2)에 3을 준다 — 두 번째 새 고객이 이미 3
+        val s = ServerStore({ path, method, body ->
+            calls += Triple(path, method, body)
+            if (method == "POST") """{"ok":true,"id":${ids.removeFirst()}}""" else "{}"
+        }, tempFile(), Dispatchers.Unconfined, base)
+        val next = base.copy(customers = base.customers + Customer(2, "가", "01000000002") + Customer(3, "나", "01000000003"))
+        val result = runBlocking { s.push(base, next) }
+        assertEquals(mapOf("가" to 3, "나" to 9), result.customers.drop(1).associate { it.name to it.id })
+        assertTrue(calls[1].third!!.contains("\"나\""))
+    }
+
+    @Test fun `로그아웃하면 보내던 결과로 지난 계정 데이터를 되살리지 않는다`() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val s = ServerStore({ _, _, _ -> gate.await(); "{}" }, tempFile(), Dispatchers.Unconfined, base)
+        s.update { changeReservationStatus(it, 1, ReservationStatus.NOSHOW) }
+        s.clear()
+        gate.complete(Unit)
+        assertEquals(emptyList<Reservation>(), s.snapshot.value.reservations)
+        assertTrue(!s.ready.value)
+    }
+
+    @Test fun `받는 동안 바꾼 것은 새 서버 데이터 위에 다시 적용해 보낸다`() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val server = base.copy(customers = listOf(base.customers[0].copy(name = "서버이름")))
+        val s = ServerStore({ path, method, body ->
+            calls += Triple(path, method, body)
+            if (method != "GET") return@ServerStore "{}"
+            gate.await()
+            when (path) {
+                "api/services" -> """{"services":${GuestStore.json.encodeToString(kotlinx.serialization.builtins.ListSerializer(ServiceItem.serializer()), server.services)},"categoryBaseColors":{}}"""
+                "api/assignees" -> """{"assignees":[{"id":2,"name":"원장"}]}"""
+                "api/reservations" -> """{"reservations":[${GuestStore.json.encodeToString(Reservation.serializer(), paid)}],"history":[]}"""
+                "api/customers" -> """{"customers":[${GuestStore.json.encodeToString(Customer.serializer(), server.customers[0])}]}"""
+                else -> "{}"
+            }
+        }, tempFile(), Dispatchers.Unconfined)
+        s.refresh() // 받기 시작 — gate 에서 멈춤
+        s.update { saveMessageTemplate(it, MessageKind.CONFIRM, "확정됐어요") }
+        gate.complete(Unit)
+        assertEquals("서버이름", s.snapshot.value.customers[0].name)
+        assertEquals("확정됐어요", s.snapshot.value.messageTemplates.values.first())
+        assertEquals("PATCH api/store", calls.last().let { "${it.second} ${it.first}" })
     }
 }

@@ -126,7 +126,10 @@ class MainActivity : ComponentActivity() {
                     is SessionState.SignedIn -> {
                         val server = remember { ServerStore.forApp(this) }
                         val ready by server.ready.collectAsState()
+                        val loadError by server.firstLoadError.collectAsState()
                         LaunchedEffect(s.user) { server.refresh() }
+                        // 캐시 없이 처음 받기가 실패하면 빈 매장을 띄우지 않고 로그인 화면에 이유를 — 토큰은 남겨 다음 실행에 다시
+                        LaunchedEffect(loadError) { loadError?.let { session.loadFailed(it); server.clear() } } // clear: 다음 로그인에 지난 실패가 남지 않게(캐시·변경은 아직 없다)
                         // 처음 로그인한 기기는 캐시가 없다 — 빈 매장을 잠깐 보이지 않게 받을 때까지 로딩
                         if (ready) TasApp(server, openReservationId, onReservationOpened = { openReservationId = null }, onGuestLoggedOut = {}, onSignOut = session::signOut)
                         else Loading()

@@ -130,6 +130,12 @@ class SessionStore(
         _state.value = SessionState.SignedOut
     }
 
+    /** 계정 매장을 처음 받지 못했다(네트워크 등) — loadSession 실패와 같이 이유를 띄우고 로그인 화면, 토큰은 남긴다. */
+    fun loadFailed(message: String) {
+        _lastError.value = message
+        _state.value = SessionState.SignedOut
+    }
+
     /** 토큰으로 매장을 조회해 세션 확정 — iOS `loadSession`. 401 이면 토큰을 버리고, 그 밖의 오류도 로그인 화면(토큰은 남겨 다음에 다시). */
     private suspend fun loadSession(fromSignIn: Boolean = false) {
         try {
