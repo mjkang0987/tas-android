@@ -7,6 +7,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import android.app.NotificationManager
 import kr.co.takeaseat.app.domain.REMINDER_LEAD_OPTIONS
 import kr.co.takeaseat.app.domain.reminderLeadLabel
 import kr.co.takeaseat.app.notify.ReminderScheduler
@@ -69,13 +72,18 @@ object SettingsPage {
 
 /**
  * 웹 `/menu`(모바일 설정) — 위 카드(매장명·게스트) · 항목 묶음 · 이용약관·개인정보처리방침.
- * 아직 없는 화면의 줄은 숨긴다(계정·고객센터·사용 안내·로그아웃은 로그인/온보딩 때). 적립금 관리는 적립금 시스템을 켰을 때만.
+ * 아직 없는 화면의 줄은 숨긴다(계정 관리는 로그인 때). 적립금 관리는 적립금 시스템을 켰을 때만.
+ * [onLoggedOut] — 게스트 로그아웃으로 데이터를 지운 뒤 처음 화면(캘린더)으로.
  * [page] 가 있으면 그 하위 화면 — 뒤로 가기·설정 탭 다시 누르기로 메뉴로 돌아온다(웹은 탭을 다시 눌러 /menu 로).
  */
 @Composable
-fun SettingsScreen(store: GuestStore, page: String?, onPage: (String?) -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(store: GuestStore, page: String?, onPage: (String?) -> Unit, onLoggedOut: () -> Unit, modifier: Modifier = Modifier) {
     val snapshot by store.snapshot.collectAsState()
     val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }
+    val context = LocalContext.current
+    val toast = LocalToast.current
+    var confirmLogout by rememberSaveable { mutableStateOf(false) }
+    var showGuide by rememberSaveable { mutableStateOf(false) }
     if (page != null) BackHandler { onPage(null) }
     when (page) {
         SettingsPage.STORE -> StoreManageScreen(store, modifier)
@@ -84,13 +92,35 @@ fun SettingsScreen(store: GuestStore, page: String?, onPage: (String?) -> Unit, 
         SettingsPage.POINT -> PointManageScreen(store, modifier)
         else -> Column(modifier.fillMaxSize()) {
             ScreenHeader("설정")
-            SettingsMenu(storeName = snapshot.storeName, serviceLabel = labels.service, assigneeLabel = labels.assignee, usePointSystem = snapshot.usePointSystem == true, onPage = onPage)
+            SettingsMenu(
+                storeName = snapshot.storeName, serviceLabel = labels.service, assigneeLabel = labels.assignee, usePointSystem = snapshot.usePointSystem == true,
+                onPage = onPage, onGuide = { showGuide = true }, onLogout = { confirmLogout = true },
+            )
+            if (confirmLogout) {
+                // 웹 AsideGuestLogout 문구. 'SNS 계정 연동' 안내는 앱에 로그인이 없어 뺀다(iOS 와 같음).
+                ConfirmSheet(
+                    title = "로그아웃할까요?",
+                    message = "이 기기에 저장된 예약·서비스·담당자·고객명단이 모두 삭제되며,\n되돌릴 수 없습니다.",
+                    confirm = "로그아웃",
+                    onDismiss = { confirmLogout = false },
+                ) {
+                    confirmLogout = false
+                    store.reset() // 예약 알람은 데이터가 바뀌면 ReminderScheduler.sync 가 거둔다
+                    context.getSystemService(NotificationManager::class.java)?.cancelAll() // 지운 예약의 알림이 남지 않게
+                    toast.show("로그아웃되었습니다.")
+                    onLoggedOut()
+                }
+            }
+            if (showGuide) GuideSheet(onDismiss = { showGuide = false })
         }
     }
 }
 
 @Composable
-private fun SettingsMenu(storeName: String?, serviceLabel: String, assigneeLabel: String, usePointSystem: Boolean, onPage: (String) -> Unit) {
+private fun SettingsMenu(
+    storeName: String?, serviceLabel: String, assigneeLabel: String, usePointSystem: Boolean,
+    onPage: (String) -> Unit, onGuide: () -> Unit, onLogout: () -> Unit,
+) {
     val context = LocalContext.current
     fun openWeb(path: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$WEB_ORIGIN$path"))) }
     // 웹 StyledPage — 12 12 24, 사이 14
@@ -117,6 +147,21 @@ private fun SettingsMenu(storeName: String?, serviceLabel: String, assigneeLabel
             MenuRow(ServiceIcon, "$serviceLabel 관리") { onPage(SettingsPage.SERVICE) }
             MenuDivider()
             MenuRow(AssigneeIcon, "$assigneeLabel 관리") { onPage(SettingsPage.ASSIGNEE) }
+        }
+        // 웹 `/menu` 둘째 묶음 — 고객센터 · 사용 안내 · 로그아웃(꺾쇠 없음).
+        // 아래 안내 줄은 iOS 문구에서 '로그인하면 계정으로 옮길 수 있어요'를 뺐다 — 안드로이드엔 아직 로그인이 없다.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MenuGroup {
+                MenuRow(InquiryIcon, "고객센터", onClickLabel = "웹 페이지 열기") { openWeb("/inquiry") }
+                MenuDivider()
+                MenuRow(GuideIcon, "사용 안내", onClick = onGuide)
+                MenuDivider()
+                MenuRow(LogoutIcon, "로그아웃", chevron = false, onClick = onLogout)
+            }
+            Text(
+                "게스트 데이터는 이 기기에만 저장돼요. 로그아웃하면 모두 삭제됩니다.",
+                color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont, lineHeight = 16.sp, modifier = Modifier.padding(horizontal = 6.dp),
+            )
         }
         // 웹에 없는 안드로이드 기능(지시자 2026-10-22) — 예약 시각 전 휴대폰 알림
         MenuGroup { ReminderRow() }
@@ -182,9 +227,9 @@ private fun MenuGroup(content: @Composable () -> Unit) {
 
 /** 웹 StyledRow — 52 높이, 좌우 14, 아이콘 상자 30(브랜드 옅은 배경) · 이름 14 굵게 · › . */
 @Composable
-private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun MenuRow(icon: ImageVector, label: String, chevron: Boolean = true, onClickLabel: String? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -192,7 +237,7 @@ private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
             Icon(icon, contentDescription = null, tint = TasColors.Brand, modifier = Modifier.size(18.dp))
         }
         Text(label, color = TasColors.Black, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Icon(ChevronRightIcon, contentDescription = null, tint = TasColors.DarkGray2, modifier = Modifier.size(18.dp))
+        if (chevron) Icon(ChevronRightIcon, contentDescription = null, tint = TasColors.DarkGray2, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -212,4 +257,8 @@ private val BellIcon = TabIconKind.Bell.toImageVector(1.8f)
 private val PointIcon = TabIconKind.Point.toImageVector(1.8f)
 private val AssigneeIcon = TabIconKind.Assignee.toImageVector(1.8f)
 private val ServiceIcon = TabIconKind.Service.toImageVector(1.8f)
+// 웹 AsideMenuIcon inquiry·guide, AuthActionIcon logout(선 1.8)
+private val InquiryIcon = svgLineIcon(24f, listOf("M6 5H18A3 3 0 0 1 21 8V16A3 3 0 0 1 18 19H6A3 3 0 0 1 3 16V8A3 3 0 0 1 6 5Z", "M3 7L12 13L21 7"), strokeWidth = 1.8f, name = "inquiry")
+private val GuideIcon = svgLineIcon(24f, listOf("M12 3C8.7 3 6 5.6 6 8.9C6 11 7.1 12.6 8.7 13.6V15.5H15.3V13.6C16.9 12.6 18 11 18 8.9C18 5.6 15.3 3 12 3Z", "M9.3 18H14.7M10.3 20.6H13.7"), strokeWidth = 1.8f, name = "guide")
+private val LogoutIcon = svgLineIcon(24f, listOf("M14 7L9 12L14 17", "M19.5 12H9.5", "M5 4.5V19.5"), strokeWidth = 1.8f, name = "logout")
 private val ChevronRightIcon = svgLineIcon(24f, listOf("M9 6l6 6-6 6"), strokeWidth = 2f, name = "chevron-right")
