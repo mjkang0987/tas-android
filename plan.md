@@ -27,7 +27,7 @@
   `TokenStore`(Android Keystore AES-GCM 로 암호화해 SharedPreferences 에, EncryptedSharedPreferences 는 지원 중단이라 안 씀) ·
   `SessionStore`(loading·signedOut·guest·signedIn, 로그인 시작 nonce 는 프로세스가 죽어도 남게 저장) · 로그인 화면(웹 `/login` 카드) · 딥링크 `tasandroid://auth/callback` ·
   Custom Tabs(`androidx.browser`). 만료: iOS 처럼 시작 때 401 이면 로그인 화면, 더해서 쓰는 중 401 도 로그인 화면으로.
-  **출시 빌드에서는 로그인 화면을 숨긴다(`LOGIN_ENABLED`)** — ②~④ 가 다 들어가야 계정 매장이 쓸 수 있고, Play 는 앱 안 계정 삭제(④)를 요구한다. ④ 에서 켠다.
+  **출시 빌드에서는 로그인 화면을 숨긴다(`LOGIN_ENABLED`)** — ②~④ 가 다 들어가야 계정 매장이 쓸 수 있고, Play 는 앱 안 계정 삭제(④)를 요구한다. ④ 에서 켠다. → ④ 에서 켰다.
 - ② 서버 데이터 읽기·쓰기 — 화면이 쓰는 `GuestStore`(snapshot + update)를 저장소 인터페이스로 빼고 서버 구현을 붙인다. 쓰기 28곳은 iOS `TASService` 처럼 동작별 메서드로.
 - ③ 게스트 → 계정 이관 — `/api/migrate-local`, 동의 버전 확인 뒤, 409 면 병합 확인, 같은 이름 담당자 병합 확인(iOS 와 같음).
 - ④ 계정 관리·탈퇴 — 설정에 계정 관리(사용 상태·별명·이메일·로그아웃·회원탈퇴), `GET /api/account/me`·`DELETE /api/account/delete`(tas #324). `LOGIN_ENABLED` 켬.
@@ -96,7 +96,34 @@
 - 못 본 것: 빈 매장(200) 경로(단위 테스트로만 — 테스트 계정 매장에 이미 데이터), 직원 403(단위 테스트로만), '보기'로 연 `/dpa`(웹 로그인 쿠키가 있어야 보임), TalkBack 낭독.
   웹 동의 창엔 닫기(X)가 없는데 앱 확인창 틀(`DetailSheet`)엔 늘 있다 — 누르면 '동의 안 함'과 같다.
 
+### ④ 계정 관리·탈퇴 (`claude/android-account`, ③ 위, v0.12.0) — 설계
+- `SessionStore.profile` — `GET /api/account/me` 의 별명·이메일. 로그인 직후·계정 관리 화면을 열 때 받는다. 받는 사이 토큰이 바뀌면 버리고, 로그아웃·`loadFailed` 에서 비운다.
+- `SessionStore.deleteAccount()` — `DELETE /api/account/delete` 뒤 로그아웃(오너면 서버가 매장째 지운다). 앱 범위에서 돌고 진행·오류를 `deletion` 에 둬 화면 회전에도 이어진다.
+  오류 문구는 웹 AccountDeleteModal 과 같다(서버 `{error}` → 없으면 '탈퇴 처리에 실패했습니다.', 연결 실패 '네트워크 오류가 발생했습니다.'). 401 은 문구 없이 로그인 화면.
+- 계정 관리 화면(`ui/settings/AccountScreen`) — 웹 `/mypage` 로그인 회원: PageHero(MY PAGE·로그인 회원), '사용 상태'(세션 상태·별명·이메일·권한), '로그인 계정'(로그아웃·회원탈퇴).
+  회원탈퇴 확인창은 웹 문구 그대로(오너/멤버 문구 다름), '탈퇴'를 그대로 써야 누를 수 있다.
+- 설정 머리 카드·넓은 화면 왼쪽 메뉴에 별명·이메일(웹 `/menu`·Aside), 메뉴 마지막에 '계정 관리', 약관 줄에 '개인정보 처리위탁'(로그인만).
+- 멤버(staff)는 웹 `isSettingsMenuVisible` 처럼 계정 관리만 — 메뉴에서 숨기고, 다른 길(안내 메시지 시트의 문구 수정)로 와도 하위 화면 대신 메뉴. 권한을 못 읽은 토큰은 멤버로 보지 않는다.
+- 출시 빌드 `LOGIN_ENABLED` true. 문제가 생기면 release 만 false 로 되돌리면 로그인 화면이 다시 숨는다.
+- 웹과 다른 점(서버 사정): 별명 수정(`PATCH /api/user/nickname`)과 연결된 SNS(`GET /api/account/linked`)는 서버가 쿠키 세션만 받아 앱이 부를 수 없다 — iOS 처럼 별명은 읽기만, SNS 줄은 뺐다.
+  게스트의 계정 관리(웹은 게스트에게도 GuestNotice·게스트 저장 데이터 카드로 보인다)는 iOS 처럼 뺐다.
+
+### ④ 리뷰·검증 (2026-12-03, 리뷰 3회 + 기능검증, 로컬 서버(tas #327)·로컬 DB·테스트 계정, 에뮬레이터 Small_Phone)
+- 리뷰 1회차: 탈퇴 요청이 화면 범위 코루틴이라 회전하면 끊기고 '처리 중...'에서 멈춤 → 세션 범위로 옮기고 상태를 세션에 · 멤버가 안내 메시지 시트의 '문구 수정'으로 매장 설정 화면에 들어감 → 설정 화면에서 막음 ·
+  멤버 판정이 두 군데 달랐음 → `isStaff` 하나로 · 왼쪽 메뉴 계정 줄 48dp.
+- 리뷰 2회차: 멤버가 막힌 화면에서 뒤로 가기가 한 번 헛돎 → 보여 주는 화면 기준으로 · 토큰에 권한이 없으면 오너를 멤버로 봄(기본값 staff) → 기본값 빈 값, 멤버로 안 봄 ·
+  탈퇴 중 다른 이유로 로그아웃되면 결과가 다음 세션에 남음 → 시작한 토큰이 그대로일 때만 반영.
+- 리뷰 3회차: 처음 받기 실패(loadFailed)가 탈퇴 상태를 비우지 않아 다음 세션에서 '처리 중...'으로 남을 수 있음 → 비움 · 토큰에 권한이 없으면 오너에게 멤버 경고 문구 → `account/me` 의 권한으로 보완 ·
+  게스트 안내 줄에 iOS 문구 '로그인하면 데이터를 계정으로 옮길 수 있어요.' 되살림(출시 빌드에도 로그인이 생겼다).
+- 기능검증: 오너(u_android) — 설정 머리에 별명·이메일, 계정 관리 줄, 계정 화면(권한 오너), 탈퇴 창의 오너 경고, '탈퇴'를 넣기 전 버튼은 흐리고 눌러도 요청 없음(서버 로그 0) ·
+  멤버(u_android_del, 로컬 DB 에 만든 st_android 직원) — 메뉴에 계정 관리·처리위탁 링크만, 계정 화면 이메일 '-'·권한 멤버 ·
+  같은 멤버 토큰(Bearer)으로 `account/me` 200 → `DELETE account/delete` 200 → 멤버 행만 지워지고 오너·매장은 남음.
+- 못 본 것: 앱에서 '탈퇴'를 입력하고 눌러 로그인 화면으로 돌아가는 마지막 단계. 호스트 부하(load 500대)로 에뮬레이터가 멈췄다가 꺼졌다(한글은 `adb input text` 로 못 넣어 클립보드로 넣던 중).
+  탈퇴 성공 뒤 `signOut()` 은 로그아웃 버튼과 같은 길이고, 오류 문구는 단위 테스트로 본다.
+- 남긴 것: 서버가 500 에 주는 영어 문구('Failed to delete account')를 그대로 띄운다 — 웹과 같다. `ActionButton` 은 원래 30dp 높이(웹 크기)라 터치 영역이 48dp 보다 작다 — 다른 화면과 같이 따로 정리.
+
 ### 새로 만드는 부품 (이유)
+- 계정 관리 화면(`ui/settings/AccountScreen`): 웹 `/mypage` 에 해당하는 화면이 앱에 없다. 카드는 매장 관리 `StoreCard`(여백 인자 추가), 버튼은 `ActionButton`(웹 로그아웃 버튼의 반전 색·아이콘 추가), 확인창은 `DetailSheet`·`TasTextField`·`FieldError` 를 쓴다.
 - 게스트 이관 창(`ui/login/GuestMigrationLayer`): 웹 `GuestMigrationLayer` 에 해당하는 화면이 앱에 없다. 기존 `DetailSheet`(가운데 확인창)·`ActionButton` 으로만 짰다.
 - 로그인 화면: 웹 `/login` 에 해당하는 화면이 앱에 없다. 입력칸·보조 버튼은 기존 부품을 쓰고, 소셜 버튼(웹 색 그대로)만 화면 안 private 으로 둔다.
 

@@ -386,11 +386,11 @@ internal val ButtonLine = 14.sp
 
 /** 웹 StyledActionButton 의 $primary / $danger / $dangerOutline. */
 /** [Blue] = 웹 --blue-color 채운 버튼(적립금 '충전'). [DangerSoft] = 웹 설정 StyledDeleteBtn(옅은 빨강 바탕 · 빨강 테두리·글자). */
-enum class ActionTone { Default, Primary, Danger, DangerOutline, DangerSoft, Blue }
+enum class ActionTone { Default, Primary, Danger, DangerOutline, DangerSoft, Blue, Inverse }
 
 /** 웹 StyledActionButton(모바일) — 30 높이, 7 둥글게, 좌우 10, 12. 채운 것(주·위험)은 흰 글자 600, 나머지 500. */
 @Composable
-fun ActionButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone: ActionTone = ActionTone.Default, enabled: Boolean = true) {
+fun ActionButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone: ActionTone = ActionTone.Default, enabled: Boolean = true, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(7.dp)
     Box(
         modifier
@@ -403,12 +403,14 @@ fun ActionButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
                     ActionTone.Danger -> TasColors.DangerFill
                     ActionTone.Blue -> TasColors.BlueFill
                     ActionTone.DangerSoft -> TasColors.DangerBg
+                    ActionTone.Inverse -> TasColors.InverseBg // 웹 mypage StyledLogoutBtn
                     else -> TasColors.Surface
                 },
             )
             .then(
                 when (tone) {
                     ActionTone.Default -> Modifier.border(1.dp, TasColors.Border, shape)
+                    ActionTone.Inverse -> Modifier.border(1.dp, TasColors.LightGray, shape)
                     ActionTone.DangerOutline, ActionTone.DangerSoft -> Modifier.border(1.dp, TasColors.DangerBorder, shape)
                     else -> Modifier
                 },
@@ -417,19 +419,24 @@ fun ActionButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text,
-            color = when (tone) {
-                ActionTone.Default -> TasColors.DarkGray
-                ActionTone.DangerOutline, ActionTone.DangerSoft -> TasColors.Danger
-                else -> TasColors.White
-            },
-            fontSize = TasSizes.SmallFont,
-            fontWeight = if (tone == ActionTone.Default) FontWeight.Medium else FontWeight.SemiBold,
-            maxLines = 1,
-            // 글자 상자 가운데가 아니라 글자 몸통 가운데로 — 한글이 1dp 아래로 처졌다(배지와 같은 방식, 웹 line-height normal 1.2)
-            modifier = Modifier.lineBox(ButtonLine, TasSizes.SmallFont),
-        )
+        val color = when (tone) {
+            ActionTone.Default -> TasColors.DarkGray
+            ActionTone.DangerOutline, ActionTone.DangerSoft -> TasColors.Danger
+            ActionTone.Inverse -> TasColors.InverseText
+            else -> TasColors.White
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+            Text(
+                text,
+                color = color,
+                fontSize = TasSizes.SmallFont,
+                fontWeight = if (tone == ActionTone.Default || tone == ActionTone.Inverse) FontWeight.Medium else FontWeight.SemiBold,
+                maxLines = 1,
+                // 글자 상자 가운데가 아니라 글자 몸통 가운데로 — 한글이 1dp 아래로 처졌다(배지와 같은 방식, 웹 line-height normal 1.2)
+                modifier = Modifier.lineBox(ButtonLine, TasSizes.SmallFont),
+            )
+        }
     }
 }
 

@@ -56,6 +56,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.SessionState
+import kr.co.takeaseat.app.data.SessionStore
+import kr.co.takeaseat.app.data.isStaff
+import androidx.compose.ui.text.style.TextOverflow
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.storeLabels
 import kr.co.takeaseat.app.ui.components.ScreenHeader
@@ -72,18 +76,19 @@ object SettingsPage {
     const val ASSIGNEE = "assignee"
     const val POINT = "point"
     const val MESSAGE = "message"
+    const val ACCOUNT = "account"
 }
 
 /**
  * 웹 `/menu`(모바일 설정) — 위 카드(매장명·게스트) · 항목 묶음 · 이용약관·개인정보처리방침.
- * 아직 없는 화면의 줄은 숨긴다(계정 관리는 로그인 때). 적립금 관리는 적립금 시스템을 켰을 때만.
- * [onLoggedOut] — 게스트 로그아웃으로 데이터를 지운 뒤 처음 화면(캘린더)으로. [onSignOut] 이 있으면 계정 매장 — 웹처럼 확인 없이 로그아웃.
+ * 아직 없는 화면의 줄은 숨긴다. 적립금 관리는 적립금 시스템을 켰을 때만, 계정 관리는 로그인했을 때만(iOS 와 같이), 멤버(staff)는 계정 관리만.
+ * [onLoggedOut] — 게스트 로그아웃으로 데이터를 지운 뒤 처음 화면(캘린더)으로. [session] 이 있으면 계정 매장 — 웹처럼 확인 없이 로그아웃.
  * [page] 가 있으면 그 하위 화면 — 뒤로 가기·설정 탭 다시 누르기로 메뉴로 돌아온다(웹은 탭을 다시 눌러 /menu 로).
  */
 @Composable
 fun SettingsScreen(
     store: TasStore, page: String?, onPage: (String?) -> Unit, onLoggedOut: () -> Unit, modifier: Modifier = Modifier,
-    onSignOut: (() -> Unit)? = null,
+    session: SessionStore? = null,
     onLinkAccount: (() -> Unit)? = null, // 게스트 — 데이터를 지우지 않고 로그인 화면으로(로그인하면 이관)
 ) {
     val snapshot by store.snapshot.collectAsState()
@@ -92,8 +97,15 @@ fun SettingsScreen(
     val toast = LocalToast.current
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     var showGuide by rememberSaveable { mutableStateOf(false) }
-    if (page != null) BackHandler { onPage(null) }
-    when (page) {
+    val profile = session?.profile?.collectAsState()?.value
+    // 토큰의 권한, 못 읽었으면 서버(account/me)가 준 권한
+    val role = (session?.state?.collectAsState()?.value as? SessionState.SignedIn)?.user?.role?.takeIf { it.isNotEmpty() } ?: profile?.role
+    val staff = isStaff(role)
+    // 웹 isSettingsMenuVisible — 멤버는 계정 관리 말고 하위 화면에 들어가지 않는다(안내 메시지 시트의 '문구 수정' 등 다른 길로 와도 메뉴)
+    val shown = if (staff && page != SettingsPage.ACCOUNT) null else page
+    if (shown != null) BackHandler { onPage(null) }
+    when (shown) {
+        SettingsPage.ACCOUNT -> if (session != null) AccountScreen(session, role, profile, modifier)
         SettingsPage.STORE -> StoreManageScreen(store, modifier)
         SettingsPage.SERVICE -> ServiceManageScreen(store, modifier)
         SettingsPage.ASSIGNEE -> AssigneeManageScreen(store, modifier)
@@ -103,7 +115,8 @@ fun SettingsScreen(
             ScreenHeader("설정")
             SettingsMenu(
                 storeName = snapshot.storeName, serviceLabel = labels.service, assigneeLabel = labels.assignee, usePointSystem = snapshot.usePointSystem == true,
-                guest = onSignOut == null, onPage = onPage, onGuide = { showGuide = true }, onLogout = onSignOut ?: { confirmLogout = true },
+                guest = session == null, staff = staff, name = profile?.nickname, email = profile?.email,
+                onPage = onPage, onGuide = { showGuide = true }, onLogout = session?.let { it::signOut } ?: { confirmLogout = true },
             )
             if (confirmLogout) {
                 // 웹 AsideGuestLogout 문구. 'SNS 계정 연동' 안내는 로그인을 켠 빌드에서만(로그인 화면이 없으면 갈 곳이 없다)
@@ -141,7 +154,7 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsMenu(
-    storeName: String?, serviceLabel: String, assigneeLabel: String, usePointSystem: Boolean, guest: Boolean,
+    storeName: String?, serviceLabel: String, assigneeLabel: String, usePointSystem: Boolean, guest: Boolean, staff: Boolean, name: String?, email: String?,
     onPage: (String) -> Unit, onGuide: () -> Unit, onLogout: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -151,32 +164,42 @@ private fun SettingsMenu(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // 웹 StyledHeaderCard — 매장명(11 굵게 회색) · 게스트(18 굵게)
+        // 웹 StyledHeaderCard — 매장명(11 굵게 회색) · 게스트/별명(18 굵게) · 이메일(12 회색)
         Column(
             Modifier.fillMaxWidth().clip(GroupShape).background(TasColors.Surface).border(1.dp, TasColors.LightGray, GroupShape).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             if (!storeName.isNullOrBlank()) Text(storeName, color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont, fontWeight = FontWeight.SemiBold)
-            // shortcut: 계정 이름은 ④(GET /api/account/me)에서 — 그전까지 웹이 이름이 없을 때 쓰는 '-'
-            Text(if (guest) "게스트" else "-", color = TasColors.Black, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(if (guest) "게스트" else name ?: "-", color = TasColors.Black, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            if (!guest && !email.isNullOrEmpty()) {
+                Text(email, color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         MenuGroup {
-            MenuRow(StoreIcon, "매장 관리") { onPage(SettingsPage.STORE) }
-            // 웹 settingsMenu — 적립금 시스템을 켠 매장만
-            if (usePointSystem) {
+            // 웹 isSettingsMenuVisible — 멤버(staff)는 고객 명단(아래 탭)·계정 관리만
+            if (!staff) {
+                MenuRow(StoreIcon, "매장 관리") { onPage(SettingsPage.STORE) }
+                // 웹 settingsMenu — 적립금 시스템을 켠 매장만
+                if (usePointSystem) {
+                    MenuDivider()
+                    MenuRow(PointIcon, "적립금 관리") { onPage(SettingsPage.POINT) }
+                }
+                // 웹 settingsMenu 차례 — 적립금 다음, 서비스 앞
                 MenuDivider()
-                MenuRow(PointIcon, "적립금 관리") { onPage(SettingsPage.POINT) }
+                MenuRow(MessageIcon, "안내 메시지") { onPage(SettingsPage.MESSAGE) }
+                MenuDivider()
+                MenuRow(ServiceIcon, "$serviceLabel 관리") { onPage(SettingsPage.SERVICE) }
+                MenuDivider()
+                MenuRow(AssigneeIcon, "$assigneeLabel 관리") { onPage(SettingsPage.ASSIGNEE) }
             }
-            // 웹 settingsMenu 차례 — 적립금 다음, 서비스 앞
-            MenuDivider()
-            MenuRow(MessageIcon, "안내 메시지") { onPage(SettingsPage.MESSAGE) }
-            MenuDivider()
-            MenuRow(ServiceIcon, "$serviceLabel 관리") { onPage(SettingsPage.SERVICE) }
-            MenuDivider()
-            MenuRow(AssigneeIcon, "$assigneeLabel 관리") { onPage(SettingsPage.ASSIGNEE) }
+            // 웹 settingsMenu 마지막 'my' — 게스트는 계정이 없어 뺀다(iOS 와 같다)
+            if (!guest) {
+                if (!staff) MenuDivider()
+                MenuRow(AccountIcon, "계정 관리") { onPage(SettingsPage.ACCOUNT) }
+            }
         }
         // 웹 `/menu` 둘째 묶음 — 고객센터 · 사용 안내 · 로그아웃(꺾쇠 없음).
-        // 아래 안내 줄은 iOS 문구에서 '로그인하면 계정으로 옮길 수 있어요'를 뺐다 — 안드로이드엔 아직 로그인이 없다.
+        // 아래 안내 줄은 iOS 문구와 같다.
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MenuGroup {
                 MenuRow(InquiryIcon, "고객센터", onClickLabel = "웹 페이지 열기") { openWeb("/inquiry") }
@@ -186,7 +209,7 @@ private fun SettingsMenu(
                 MenuRow(LogoutIcon, "로그아웃", chevron = false, onClick = onLogout)
             }
             if (guest) Text(
-                "게스트 데이터는 이 기기에만 저장돼요. 로그아웃하면 모두 삭제됩니다.",
+                "게스트 데이터는 이 기기에만 저장돼요. 로그아웃하면 모두 삭제됩니다. 로그인하면 데이터를 계정으로 옮길 수 있어요.",
                 color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont, lineHeight = 16.sp, modifier = Modifier.padding(horizontal = 6.dp),
             )
         }
@@ -196,6 +219,7 @@ private fun SettingsMenu(
         FlowRow(Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             LegalLink("이용약관") { openWeb("/terms") }
             LegalLink("개인정보처리방침") { openWeb("/privacy") }
+            if (!guest) LegalLink("개인정보 처리위탁") { openWeb("/dpa") }
         }
     }
 }
@@ -287,6 +311,7 @@ private val ServiceIcon = TabIconKind.Service.toImageVector(1.8f)
 // 웹 AsideMenuIcon inquiry·guide, AuthActionIcon logout(선 1.8)
 private val InquiryIcon = svgLineIcon(24f, listOf("M6 5H18A3 3 0 0 1 21 8V16A3 3 0 0 1 18 19H6A3 3 0 0 1 3 16V8A3 3 0 0 1 6 5Z", "M3 7L12 13L21 7"), strokeWidth = 1.8f, name = "inquiry")
 private val GuideIcon = svgLineIcon(24f, listOf("M12 3C8.7 3 6 5.6 6 8.9C6 11 7.1 12.6 8.7 13.6V15.5H15.3V13.6C16.9 12.6 18 11 18 8.9C18 5.6 15.3 3 12 3Z", "M9.3 18H14.7M10.3 20.6H13.7"), strokeWidth = 1.8f, name = "guide")
-private val LogoutIcon = svgLineIcon(24f, listOf("M14 7L9 12L14 17", "M19.5 12H9.5", "M5 4.5V19.5"), strokeWidth = 1.8f, name = "logout")
+internal val LogoutIcon = svgLineIcon(24f, listOf("M14 7L9 12L14 17", "M19.5 12H9.5", "M5 4.5V19.5"), strokeWidth = 1.8f, name = "logout")
 private val MessageIcon = TabIconKind.Message.toImageVector(1.8f)
+private val AccountIcon = TabIconKind.Account.toImageVector(1.8f)
 private val ChevronRightIcon = svgLineIcon(24f, listOf("M9 6l6 6-6 6"), strokeWidth = 2f, name = "chevron-right")

@@ -17,7 +17,17 @@ import kr.co.takeaseat.app.BuildConfig
 
 /** 토큰 안의 계정 — iOS `SessionUser`. */
 @Serializable
-data class SessionUser(val userId: String = "", val storeId: String = "", val role: String = "staff")
+data class SessionUser(val userId: String = "", val storeId: String = "", val role: String = "")
+
+/** GET /api/account/me 의 화면 표시용 — 웹 session.user.name·email. 이메일 없는 SNS 계정도 있다. */
+@Serializable
+data class AccountProfile(val nickname: String? = null, val email: String? = null, val role: String? = null)
+
+/** 회원탈퇴 진행 — 화면이 아니라 세션이 들고 있어 회전·접기로 화면이 다시 만들어져도 이어진다. */
+data class AccountDeletion(val loading: Boolean = false, val error: String? = null)
+
+/** 웹 isLoggedInStaff — 오너가 아닌 로그인 계정. 계정이 없으면(게스트) false. */
+fun isStaff(role: String?): Boolean = !role.isNullOrEmpty() && role != "owner" // 권한을 못 읽은 토큰으로 오너 화면을 막지 않는다
 
 sealed interface SessionState {
     data object Loading : SessionState
@@ -49,6 +59,13 @@ class SessionStore(
     /** 마지막 로그인 실패 문구(사용자 취소는 빼고). 로그인 화면이 띄운다. */
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    /** 로그인한 계정의 별명·이메일 — 로그인 직후와 계정 관리 화면을 열 때 받는다. 받기 전·실패면 null(화면은 '-'). */
+    private val _profile = MutableStateFlow<AccountProfile?>(null)
+    val profile: StateFlow<AccountProfile?> = _profile.asStateFlow()
+
+    private val _deletion = MutableStateFlow(AccountDeletion())
+    val deletion: StateFlow<AccountDeletion> = _deletion.asStateFlow()
 
     private var exchanging = false
 
@@ -131,12 +148,51 @@ class SessionStore(
 
     fun signOut() {
         tokens.clear()
+        _profile.value = null
+        _deletion.value = AccountDeletion()
         onSignedOut() // 계정 매장 캐시를 기기에 남기지 않는다
         _state.value = SessionState.SignedOut
     }
 
+    /** 별명·이메일 다시 받기 — 웹 mypage 는 세션에서 읽는다. 실패하면 받아 둔 값을 그대로(화면엔 '-'). */
+    fun refreshProfile() {
+        if (_state.value !is SessionState.SignedIn) return
+        val token = tokens.token
+        scope.launch {
+            try {
+                val me = ApiClient.json.decodeFromString(AccountProfile.serializer(), api.send("api/account/me"))
+                if (tokens.token == token) _profile.value = me // 받는 사이 로그아웃·다른 계정이면 버린다
+            } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * 웹 AccountDeleteModal — DELETE /api/account/delete 뒤 로그아웃(오너면 서버가 매장 데이터까지 지운다).
+     * 실패하면 [deletion] 에 문구 — 서버가 준 문구, 없으면 웹 기본 문구. 앱 범위에서 돌려 화면이 사라져도 끝까지 간다.
+     */
+    fun deleteAccount() {
+        if (_deletion.value.loading) return
+        _deletion.value = AccountDeletion(loading = true)
+        val token = tokens.token
+        scope.launch {
+            try {
+                api.send("api/account/delete", "DELETE")
+                if (tokens.token == token) signOut() // 그사이 로그아웃·다른 계정 로그인이면 그 세션을 건드리지 않는다
+            } catch (e: Exception) { // 401 이면 문구 없이 — onUnauthorized 가 로그인 화면으로
+                if (tokens.token == token) _deletion.value = AccountDeletion(error = if (e is ApiError) deleteErrorMessage(e) else DELETE_FAILED)
+            }
+        }
+    }
+
+    /** 탈퇴 확인창을 닫거나 다시 입력하면 지난 오류를 지운다. */
+    fun clearDeletionError() {
+        if (!_deletion.value.loading) _deletion.value = AccountDeletion()
+    }
+
     /** 계정 매장을 처음 받지 못했다(네트워크 등) — loadSession 실패와 같이 이유를 띄우고 로그인 화면, 토큰은 남긴다. */
     fun loadFailed(message: String) {
+        _profile.value = null
+        _deletion.value = AccountDeletion()
         onSignedOut() // 계정 캐시·이관 창을 다음 로그인(다른 계정일 수 있다)에 남기지 않는다
         _lastError.value = message
         _state.value = SessionState.SignedOut
@@ -163,6 +219,15 @@ class SessionStore(
 
     companion object {
         private const val KEY_GUEST = "guest"
+        internal const val DELETE_FAILED = "탈퇴 처리에 실패했습니다."
+
+        /** 웹 AccountDeleteModal 오류 문구 — 서버 `{error}`, 없으면 기본 문구, 연결 실패는 네트워크 문구. 401 은 null(로그인 화면으로 간다). */
+        internal fun deleteErrorMessage(e: ApiError): String? = when (e) {
+            is ApiError.Unauthorized -> null
+            is ApiError.Transport -> e.message
+            is ApiError.Server -> e.serverMessage ?: DELETE_FAILED
+            else -> DELETE_FAILED
+        }
 
         @Volatile private var instance: SessionStore? = null
 

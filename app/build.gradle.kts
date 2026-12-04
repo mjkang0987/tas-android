@@ -18,7 +18,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1 // CI(play.yml)가 실행 번호로 넣는다
-        versionName = "0.11.0"
+        versionName = "0.12.0"
         // 서버 주소 — 로컬 서버로 볼 때 ./gradlew -PtasApiBaseUrl=http://10.0.2.2:3000 (에뮬레이터에서 본 내 컴퓨터)
         buildConfigField("String", "TAS_API_BASE_URL", "\"${findProperty("tasApiBaseUrl") ?: "https://takeaseat.co.kr"}\"")
     }
@@ -33,10 +33,10 @@ android {
     }
 
     buildTypes {
-        // 로그인 화면 — ②서버 데이터·③이관·④계정 삭제가 다 들어가기 전까지 출시 빌드에서는 숨긴다(plan.md 21단계)
+        // 로그인 화면 — ②서버 데이터·③이관·④계정 관리·탈퇴까지 들어가 출시 빌드에도 켠다(plan.md 21단계). 문제가 생기면 release 만 false 로 되돌린다
         debug { buildConfigField("boolean", "LOGIN_ENABLED", "true") }
         release {
-            buildConfigField("boolean", "LOGIN_ENABLED", "false")
+            buildConfigField("boolean", "LOGIN_ENABLED", "true")
             if (keystoreProps != null) signingConfig = signingConfigs.getByName("release")
         }
     }

@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
@@ -138,7 +139,11 @@ private fun LateAlertCard(minutes: Int, onSave: (Int) -> Unit) {
 
 /** 웹 StyledStoreCard — 1px 옅은 회색, 8 둥글게, 그림자 sm, 안 10 8, 사이 10. 머리 = 제목(16 굵게) + 오른쪽 버튼. */
 @Composable
-internal fun StoreCard(title: String, actions: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+internal fun StoreCard(
+    title: String, actions: @Composable () -> Unit = {},
+    padding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 10.dp), spacing: Dp = 10.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val shape = RoundedCornerShape(8.dp)
     Column(
         Modifier
@@ -147,8 +152,8 @@ internal fun StoreCard(title: String, actions: @Composable () -> Unit = {}, cont
             .clip(shape)
             .background(TasColors.Surface)
             .border(1.dp, TasColors.LightGray, shape)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(padding),
+        verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = TasColors.DarkGray, fontSize = TasSizes.LargeFont, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })

@@ -58,6 +58,8 @@ import kr.co.takeaseat.app.ui.nav.AsideToggle
 import kr.co.takeaseat.app.ui.nav.AsidePrefs
 import kr.co.takeaseat.app.ui.nav.AsideMenu
 import kr.co.takeaseat.app.ui.nav.AsideDestination
+import kr.co.takeaseat.app.ui.nav.AsideAccount
+import kr.co.takeaseat.app.data.isStaff
 import kr.co.takeaseat.app.ui.calendar.CalendarCommand
 import kr.co.takeaseat.app.domain.storeLabels
 import kr.co.takeaseat.app.data.GuestMigration
@@ -134,12 +136,13 @@ class MainActivity : ComponentActivity() {
                         val migration = remember { GuestMigration.forApp(this) }
                         LaunchedEffect(s.user) {
                             server.refresh()
+                            session.refreshProfile() // 설정 머리·계정 관리의 별명·이메일
                             migration.start(s.user.role, s.storeName) // 웹 _app: 로그인 직후 게스트 데이터를 계정으로
                         }
                         // 캐시 없이 처음 받기가 실패하면 빈 매장을 띄우지 않고 로그인 화면에 이유를 — 토큰은 남겨 다음 실행에 다시
                         LaunchedEffect(loadError) { loadError?.let(session::loadFailed) }
                         // 처음 로그인한 기기는 캐시가 없다 — 빈 매장을 잠깐 보이지 않게 받을 때까지 로딩
-                        if (ready) TasApp(server, openReservationId, onReservationOpened = { openReservationId = null }, onGuestLoggedOut = {}, onSignOut = session::signOut)
+                        if (ready) TasApp(server, openReservationId, onReservationOpened = { openReservationId = null }, onGuestLoggedOut = {}, session = session)
                         else Loading()
                         val phase by migration.phase.collectAsState()
                         val shopType = server.snapshot.collectAsState().value.shopType
@@ -197,7 +200,7 @@ private fun Loading() {
 }
 
 @Composable
-private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened: () -> Unit, onGuestLoggedOut: () -> Unit, onSignOut: (() -> Unit)? = null, onLinkAccount: (() -> Unit)? = null) {
+private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened: () -> Unit, onGuestLoggedOut: () -> Unit, session: SessionStore? = null, onLinkAccount: (() -> Unit)? = null) {
     var tab by rememberSaveable { mutableStateOf(TasTab.Calendar) }
     // 예약 알림 — 데이터가 바뀔 때마다(추가·변경·취소) 알람을 다시 맞춘다
     val context = LocalContext.current
@@ -246,8 +249,11 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                 ) {
                     if (aside) {
                         val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }
+                        val profile = session?.profile?.collectAsState()?.value
+                        val role = (session?.state?.collectAsState()?.value as? SessionState.SignedIn)?.user?.role?.takeIf { it.isNotEmpty() } ?: profile?.role
                         AsideMenu(
                             storeName = snapshot.storeName,
+                            account = session?.let { AsideAccount(profile?.nickname, profile?.email, staff = isStaff(role)) },
                             tab = tab,
                             calendarView = calendarView,
                             settingsPage = settingsPage,
@@ -269,6 +275,7 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                                             AsideDestination.Message -> SettingsPage.MESSAGE
                                             AsideDestination.Service -> SettingsPage.SERVICE
                                             AsideDestination.Assignee -> SettingsPage.ASSIGNEE
+                                            AsideDestination.Account -> SettingsPage.ACCOUNT
                                             else -> null
                                         }
                                     }
@@ -295,7 +302,7 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                                 )
                                 TasTab.Customers -> CustomersScreen(store, addRequested = customerAdd, onAddHandled = { customerAdd = false })
                                 TasTab.Revenue -> RevenueScreen(store)
-                                TasTab.Settings -> SettingsScreen(store, settingsPage, onPage = { settingsPage = it }, onLoggedOut = { settingsPage = null; tab = TasTab.Calendar; onGuestLoggedOut() }, onSignOut = onSignOut, onLinkAccount = onLinkAccount)
+                                TasTab.Settings -> SettingsScreen(store, settingsPage, onPage = { settingsPage = it }, onLoggedOut = { settingsPage = null; tab = TasTab.Calendar; onGuestLoggedOut() }, session = session, onLinkAccount = onLinkAccount)
                             }
                         }
                     }

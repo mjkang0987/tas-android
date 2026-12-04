@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import kr.co.takeaseat.app.R
 import kr.co.takeaseat.app.domain.CalendarView
@@ -54,16 +55,20 @@ class AsideToggle(val open: Boolean, val toggle: () -> Unit)
 val LocalAsideToggle = compositionLocalOf<AsideToggle?> { null }
 
 /** 왼쪽 메뉴에서 고를 수 있는 곳 — 웹 `SETTINGS_SUBMENU`(매출·매장·적립금·서비스·담당자·고객 명단) + 앱 전용 예약 알림(설정 메뉴 화면). */
-enum class AsideDestination { Revenue, Store, Point, Message, Service, Assignee, Customers, AppSettings }
+enum class AsideDestination { Revenue, Store, Point, Message, Service, Assignee, Customers, Account, AppSettings }
+
+/** 로그인한 계정 — 웹 Aside 의 별명·이메일(누르면 계정 관리). [staff] 면 웹처럼 고객 명단·계정 관리만. */
+data class AsideAccount(val name: String?, val email: String?, val staff: Boolean)
 
 /**
  * 웹 `layout/Aside.tsx` — 넓은 화면(웹 641px 이상, 접은 폰을 편 폴드 등)에서 아래 탭바 대신 쓰는 왼쪽 메뉴(200dp, 어두운 바탕).
  * 차례: 로고 · 매장명 · 게스트 / 예약관리(일·3일·주·월·년) / 예약추가 · 고객추가 / 설정(매출 … 고객 명단).
- * 웹에 있는 계정 관리·멤버·네이버·SNS 는 앱에 아직 화면이 없어 뺀다. 고객센터·사용 안내·로그아웃은 설정 탭 메뉴에만 있다(왼쪽 메뉴는 아직).
+ * 웹에 있는 멤버·네이버·SNS 는 앱에 아직 화면이 없어 뺀다. 계정 관리는 로그인했을 때만(iOS 와 같이). 고객센터·사용 안내·로그아웃은 설정 탭 메뉴에만 있다(왼쪽 메뉴는 아직).
  */
 @Composable
 fun AsideMenu(
     storeName: String?,
+    account: AsideAccount?, // null = 게스트
     tab: TasTab,
     calendarView: CalendarView,
     settingsPage: String?,
@@ -87,8 +92,20 @@ fun AsideMenu(
             Text(storeName, color = TasColors.AsideText, fontSize = TasSizes.XSmallFont, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 6.dp))
         }
-        Text("게스트", color = TasColors.AsideText, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
+        if (account == null) {
+            Text("게스트", color = TasColors.AsideText, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
+        } else {
+            // 웹 StyledUserInfoLink — 별명(12 600) · 이메일(11, 70%), 누르면 계정 관리
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "계정 관리 열기") { onOpen(AsideDestination.Account) }
+                    .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp),
+            ) {
+                Text(account.name ?: "-", color = TasColors.AsideText, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp)
+                if (!account.email.isNullOrEmpty()) Text(account.email, color = TasColors.AsideText.copy(alpha = 0.7f), fontSize = TasSizes.XSmallFont,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
 
         // 웹 StyledNav — padding 8 10 0 0, 줄 사이 2
         Column(
@@ -107,15 +124,21 @@ fun AsideMenu(
             Divider()
             AccordionToggle(TabIconKind.Settings, "설정", settingsOpen) { settingsOpen = !settingsOpen }
             if (settingsOpen) {
-                SubItem(TabIconKind.Revenue, "매출", active = tab == TasTab.Revenue) { onOpen(AsideDestination.Revenue) }
-                SubItem(TabIconKind.Store, "매장 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.STORE) { onOpen(AsideDestination.Store) }
-                if (usePointSystem) {
-                    SubItem(TabIconKind.Point, "적립금 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.POINT) { onOpen(AsideDestination.Point) }
+                // 웹 isSettingsMenuVisible — 멤버(staff)는 고객 명단·계정 관리만
+                if (account?.staff != true) {
+                    SubItem(TabIconKind.Revenue, "매출", active = tab == TasTab.Revenue) { onOpen(AsideDestination.Revenue) }
+                    SubItem(TabIconKind.Store, "매장 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.STORE) { onOpen(AsideDestination.Store) }
+                    if (usePointSystem) {
+                        SubItem(TabIconKind.Point, "적립금 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.POINT) { onOpen(AsideDestination.Point) }
+                    }
+                    SubItem(TabIconKind.Message, "안내 메시지", active = tab == TasTab.Settings && settingsPage == SettingsPage.MESSAGE) { onOpen(AsideDestination.Message) }
+                    SubItem(TabIconKind.Service, "$serviceLabel 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.SERVICE) { onOpen(AsideDestination.Service) }
+                    SubItem(TabIconKind.Assignee, "$assigneeLabel 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.ASSIGNEE) { onOpen(AsideDestination.Assignee) }
                 }
-                SubItem(TabIconKind.Message, "안내 메시지", active = tab == TasTab.Settings && settingsPage == SettingsPage.MESSAGE) { onOpen(AsideDestination.Message) }
-                SubItem(TabIconKind.Service, "$serviceLabel 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.SERVICE) { onOpen(AsideDestination.Service) }
-                SubItem(TabIconKind.Assignee, "$assigneeLabel 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.ASSIGNEE) { onOpen(AsideDestination.Assignee) }
                 SubItem(TabIconKind.Customers, "고객 명단", active = tab == TasTab.Customers) { onOpen(AsideDestination.Customers) }
+                if (account != null) {
+                    SubItem(TabIconKind.Account, "계정 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.ACCOUNT) { onOpen(AsideDestination.Account) }
+                }
                 // 앱 전용(예약 알림)·약관 링크는 설정 메뉴 화면에 있다 — 웹엔 없는 줄
                 SubItem(TabIconKind.Bell, "알림·약관", active = tab == TasTab.Settings && settingsPage == null) { onOpen(AsideDestination.AppSettings) }
             }
