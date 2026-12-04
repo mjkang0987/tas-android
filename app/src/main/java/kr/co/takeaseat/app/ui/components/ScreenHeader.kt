@@ -31,8 +31,10 @@ import kr.co.takeaseat.app.ui.theme.TasColors
 import kr.co.takeaseat.app.ui.theme.drawBehindThemed
 import kr.co.takeaseat.app.ui.theme.TasSizes
 
-/** 헤더 아래 본문 — 넓은 화면은 가운데 최대 880(웹 고객 명단·설정 `max-width: 880px; margin: 0 auto`). 그보다 좁으면 꽉 채움. */
-/** 스크롤 Column 은 `verticalScroll` 뒤에 붙인다 — 가장자리 빈 곳에서도 스크롤되게. */
+/**
+ * 헤더 아래 본문 — 넓은 화면은 가운데 최대 880(웹 고객 명단·설정 `max-width: 880px; margin: 0 auto`). 그보다 좁으면 꽉 채움.
+ * 스크롤 Column 은 `verticalScroll` 뒤에 붙인다 — 가장자리 빈 곳에서도 스크롤되게.
+ */
 fun Modifier.readableWidth(): Modifier = fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ReadableMax).fillMaxWidth()
 
 /** LazyColumn 은 전체 폭으로 두고 이 값을 contentPadding 에 — [width] 는 목록 폭(BoxWithConstraints maxWidth). 양옆 빈 곳도 스크롤된다. */
