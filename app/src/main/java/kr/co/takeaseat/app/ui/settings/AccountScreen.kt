@@ -1,5 +1,6 @@
 package kr.co.takeaseat.app.ui.settings
 
+import kr.co.takeaseat.app.ui.components.readableWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +57,7 @@ fun AccountScreen(session: SessionStore, role: String?, profile: AccountProfile?
     LaunchedEffect(Unit) { session.refreshProfile() } // 웹 세션처럼 열 때마다 최신 별명·이메일
     Column(modifier.fillMaxSize()) {
         ScreenHeader("계정 관리")
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).readableWidth()) {
             PageHero("MY PAGE", "로그인 회원", PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp))
             // 웹 StyledContainer 8 · StyledCard 위 8
             Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -52,6 +52,8 @@ import kr.co.takeaseat.app.ui.settings.SettingsScreen
 import kr.co.takeaseat.app.ui.nav.MobileTabBar
 import kr.co.takeaseat.app.ui.nav.TasTab
 import kr.co.takeaseat.app.ui.settings.SettingsPage
+import kr.co.takeaseat.app.ui.settings.GuideSheet
+import kr.co.takeaseat.app.ui.settings.GuestLogoutConfirm
 import kr.co.takeaseat.app.ui.nav.WIDE_MIN
 import kr.co.takeaseat.app.ui.nav.LocalAsideToggle
 import kr.co.takeaseat.app.ui.nav.AsideToggle
@@ -223,6 +225,10 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
     var customerAdd by remember { mutableStateOf(false) }
     // 웹 aside-visible(localStorage) — 다시 켜도 열려 있던 그대로
     var asideOpen by rememberSaveable { mutableStateOf(AsidePrefs.open(context)) }
+    // 왼쪽 메뉴 아래 사용 안내·게스트 로그아웃 확인(설정 메뉴와 같은 창)
+    var asideGuide by rememberSaveable { mutableStateOf(false) }
+    var asideLogout by rememberSaveable { mutableStateOf(false) }
+    val loggedOut = { settingsPage = null; tab = TasTab.Calendar; onGuestLoggedOut() }
     CompositionLocalProvider(LocalToast provides toast, LocalMessageSheet provides messageSheet) {
         // 웹 641px 이상(펼친 폴드·태블릿) = 아래 탭바 대신 왼쪽 메뉴(웹 Aside). 640 이하 = 지금 그대로.
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -281,6 +287,9 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                                     }
                                 }
                             },
+                            onGuide = { asideGuide = true },
+                            // 설정 메뉴와 같다: 계정은 확인 없이, 게스트는 데이터가 지워지니 확인
+                            onLogout = session?.let { it::signOut } ?: { asideLogout = true },
                         )
                     }
                     // 웹: 메뉴를 펴면 본문이 둥근 카드로 떠 보인다(위·오른쪽·아래 6)
@@ -302,7 +311,7 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                                 )
                                 TasTab.Customers -> CustomersScreen(store, addRequested = customerAdd, onAddHandled = { customerAdd = false })
                                 TasTab.Revenue -> RevenueScreen(store)
-                                TasTab.Settings -> SettingsScreen(store, settingsPage, onPage = { settingsPage = it }, onLoggedOut = { settingsPage = null; tab = TasTab.Calendar; onGuestLoggedOut() }, session = session, onLinkAccount = onLinkAccount)
+                                TasTab.Settings -> SettingsScreen(store, settingsPage, onPage = { settingsPage = it }, onLoggedOut = loggedOut, session = session, onLinkAccount = onLinkAccount)
                             }
                         }
                     }
@@ -313,6 +322,8 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                 })
             }
         }
+        if (asideGuide) GuideSheet(onDismiss = { asideGuide = false })
+        if (asideLogout) GuestLogoutConfirm(store, onLinkAccount, onDismiss = { asideLogout = false }, onLoggedOut = loggedOut)
         ReservationMessageLayer(store, onEditTemplates = {
             tab = TasTab.Settings
             settingsPage = SettingsPage.MESSAGE

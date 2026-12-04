@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,12 +23,24 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kr.co.takeaseat.app.ui.theme.TasColors
 import kr.co.takeaseat.app.ui.theme.drawBehindThemed
 import kr.co.takeaseat.app.ui.theme.TasSizes
+
+/**
+ * 헤더 아래 본문 — 넓은 화면은 가운데 최대 880(웹 고객 명단·설정 `max-width: 880px; margin: 0 auto`). 그보다 좁으면 꽉 채움.
+ * 스크롤 Column 은 `verticalScroll` 뒤에 붙인다 — 가장자리 빈 곳에서도 스크롤되게.
+ */
+fun Modifier.readableWidth(): Modifier = fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ReadableMax).fillMaxWidth()
+
+/** LazyColumn 은 전체 폭으로 두고 이 값을 contentPadding 에 — [width] 는 목록 폭(BoxWithConstraints maxWidth). 양옆 빈 곳도 스크롤된다. */
+fun readablePadding(width: Dp): PaddingValues = PaddingValues(horizontal = ((width - ReadableMax) / 2).coerceAtLeast(0.dp))
+
+private val ReadableMax = 880.dp
 
 /** 웹 Header(모바일) — 높이 48, 제목 18 굵게 #525252, 아래 1px. 오른쪽 [actions]('+ 고객' 등). */
 @Composable

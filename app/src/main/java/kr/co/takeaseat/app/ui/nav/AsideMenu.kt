@@ -1,6 +1,8 @@
 package kr.co.takeaseat.app.ui.nav
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -30,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -45,6 +49,7 @@ import kr.co.takeaseat.app.R
 import kr.co.takeaseat.app.domain.CalendarView
 import kr.co.takeaseat.app.ui.components.ChevronDownIcon
 import kr.co.takeaseat.app.ui.settings.SettingsPage
+import kr.co.takeaseat.app.ui.settings.WEB_ORIGIN
 import kr.co.takeaseat.app.ui.theme.TasColors
 import kr.co.takeaseat.app.ui.theme.TasShapes
 import kr.co.takeaseat.app.ui.theme.TasSizes
@@ -63,7 +68,8 @@ data class AsideAccount(val name: String?, val email: String?, val staff: Boolea
 /**
  * 웹 `layout/Aside.tsx` — 넓은 화면(웹 641px 이상, 접은 폰을 편 폴드 등)에서 아래 탭바 대신 쓰는 왼쪽 메뉴(200dp, 어두운 바탕).
  * 차례: 로고 · 매장명 · 게스트 / 예약관리(일·3일·주·월·년) / 예약추가 · 고객추가 / 설정(매출 … 고객 명단).
- * 웹에 있는 멤버·네이버·SNS 는 앱에 아직 화면이 없어 뺀다. 계정 관리는 로그인했을 때만(iOS 와 같이). 고객센터·사용 안내·로그아웃은 설정 탭 메뉴에만 있다(왼쪽 메뉴는 아직).
+ * 웹에 있는 멤버·네이버·SNS 는 앱에 아직 화면이 없어 뺀다. 계정 관리는 로그인했을 때만(iOS 와 같이). 맨 아래 고객센터·사용 안내·로그아웃·약관.
+ * 가로 맞춤은 iOS `WebAside` 와 같다: 메뉴 안쪽 좌우 [Inset] + 줄 안 [ItemPad] = 글자 시작선 하나, 하위만 20 들임 — 보라 칸이 양옆에서 뜬다.
  */
 @Composable
 fun AsideMenu(
@@ -79,37 +85,44 @@ fun AsideMenu(
     onCreateReservation: () -> Unit,
     onCreateCustomer: () -> Unit,
     onOpen: (AsideDestination) -> Unit,
+    onGuide: () -> Unit,
+    onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    fun openWeb(path: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$WEB_ORIGIN$path"))) }
     var reservationOpen by rememberSaveable { mutableStateOf(true) }
     var settingsOpen by rememberSaveable { mutableStateOf(true) }
     Column(modifier.width(AsideWidth).fillMaxHeight().background(TasColors.AsideBg)) {
-        // 웹 StyledBrandLink(높이 48, 로고 30) · 매장명(11) · 게스트(12 굵게)
-        Box(Modifier.height(48.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+        // 웹 StyledBrandLink(높이 48, 로고 30) — 로고 그림 안 왼쪽 빈자리(약 4)만큼 당겨 글자 시작선에 맞춘다
+        Box(Modifier.height(48.dp).padding(start = TextStart - 4.dp), contentAlignment = Alignment.CenterStart) {
             Image(painterResource(R.drawable.ic_logo), contentDescription = "TAS", modifier = Modifier.size(30.dp))
         }
+        // 웹 StyledStoreNameLink(11, 60%) · StyledGuestInfo / StyledUserInfoLink — 별명(12 600) · 이메일(11, 70%)
         if (!storeName.isNullOrBlank()) {
-            Text(storeName, color = TasColors.AsideText, fontSize = TasSizes.XSmallFont, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 6.dp))
+            Text(storeName, color = TasColors.AsideText.copy(alpha = 0.6f), fontSize = TasSizes.XSmallFont, fontWeight = FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = TextStart, end = Inset, bottom = 6.dp))
         }
         if (account == null) {
-            Text("게스트", color = TasColors.AsideText, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
+            Text("게스트", color = TasColors.AsideText, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = TextStart, end = Inset, bottom = 10.dp))
         } else {
-            // 웹 StyledUserInfoLink — 별명(12 600) · 이메일(11, 70%), 누르면 계정 관리
+            // 누르면 계정 관리. 아래 구분선(좌우 Inset 안)
             Column(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "계정 관리 열기") { onOpen(AsideDestination.Account) }
-                    .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp),
+                    .padding(start = TextStart, end = Inset, top = 4.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(account.name ?: "-", color = TasColors.AsideText, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp)
                 if (!account.email.isNullOrEmpty()) Text(account.email, color = TasColors.AsideText.copy(alpha = 0.7f), fontSize = TasSizes.XSmallFont,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            Box(Modifier.padding(horizontal = Inset).fillMaxWidth().height(1.dp).background(TasColors.AsideDivider))
         }
 
-        // 웹 StyledNav — padding 8 10 0 0, 줄 사이 2
+        // 웹 StyledNav — 위 8, 줄 사이 2. 웹은 왼쪽 0 이지만 보라 칸이 양옆에서 뜨게 좌우 같은 Inset(iOS 와 같음)
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 8.dp, end = 10.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 8.dp, start = Inset, end = Inset),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             AccordionToggle(TabIconKind.CalendarManage, "예약관리", reservationOpen) { reservationOpen = !reservationOpen }
@@ -142,17 +155,30 @@ fun AsideMenu(
                 // 앱 전용(예약 알림)·약관 링크는 설정 메뉴 화면에 있다 — 웹엔 없는 줄
                 SubItem(TabIconKind.Bell, "알림·약관", active = tab == TasTab.Settings && settingsPage == null) { onOpen(AsideDestination.AppSettings) }
             }
-            Spacer(Modifier.height(16.dp))
+            // 웹 StyledInquiryLink · StyledHelpButton · StyledLogoutButton — 흐리게(70%)
+            Divider()
+            Item(TabIconKind.Inquiry, "고객센터", dimmed = true, onClickLabel = "웹 페이지 열기") { openWeb("/inquiry") }
+            Item(TabIconKind.Guide, "사용 안내", dimmed = true, onClick = onGuide)
+            Item(TabIconKind.Logout, "로그아웃", dimmed = true, onClick = onLogout)
+            // 웹 StyledLegalLinks — 10, 55%, 위 6. 처리위탁은 로그인했을 때만
+            Column(Modifier.padding(top = 6.dp)) {
+                listOfNotNull("이용약관" to "/terms", "개인정보처리방침" to "/privacy", ("개인정보 처리위탁" to "/dpa").takeIf { account != null }).forEach { (label, path) ->
+                    Text(label, color = TasColors.AsideText.copy(alpha = 0.55f), fontSize = TasSizes.TinyFont, maxLines = 1,
+                        modifier = Modifier.heightIn(min = 32.dp).wrapContentHeight(Alignment.CenterVertically).clip(TasShapes.RadiusMd)
+                            .clickable(role = Role.Button, onClickLabel = "웹 페이지 열기") { openWeb(path) }.padding(horizontal = ItemPad))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
 
-/** 웹 Header StyledAsideToggle — 32 사각 버튼, 펼침/접힘 화살촉. 누르는 자리는 44. */
+/** 웹 Header StyledAsideToggle — 32 사각 버튼, 펼침/접힘 화살촉. 누르는 자리는 48(안드로이드 최소 터치). */
 @Composable
 fun AsideToggleButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .size(44.dp)
+            .size(48.dp)
             .clickable(role = Role.Button, onClickLabel = if (open) "사이드바 접기" else "사이드바 펼치기", onClick = onClick)
             .semantics { stateDescription = if (open) "펼침" else "접힘" },
         contentAlignment = Alignment.Center,
@@ -167,6 +193,9 @@ fun AsideToggleButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = M
 }
 
 private val AsideWidth = 200.dp // --aside-width
+private val Inset = 10.dp // 메뉴 안쪽 좌우 — 보라 칸·구분선이 양옆에서 뜬다
+private val ItemPad = 8.dp // 줄 안 좌우
+private val TextStart = Inset + ItemPad // 로고·매장명·이름·메뉴 글자 시작선
 
 /** 이 폭을 넘으면 아래 탭바 대신 왼쪽 메뉴 — 웹 `@media (max-width: 640px)` 의 반대편(641px 이상). */
 val WIDE_MIN = 640.dp
@@ -196,21 +225,22 @@ private val CalendarView.asideIcon: TabIconKind
         CalendarView.Year -> TabIconKind.Year
     }
 
-/** 웹 StyledCreateButton — 높이 36, 좌우 8, 아이콘 16 + 8 + 12 글자. */
+/** 웹 StyledCreateButton(예약추가·고객추가) · 아래 묶음([dimmed] 70%) — 높이 36, 좌우 8, 아이콘 16 + 8 + 12 글자. */
 @Composable
-private fun Item(icon: TabIconKind, label: String, onClick: () -> Unit) {
+private fun Item(icon: TabIconKind, label: String, dimmed: Boolean = false, onClickLabel: String? = null, onClick: () -> Unit) {
+    val fg = if (dimmed) TasColors.AsideText.copy(alpha = 0.7f) else TasColors.AsideText
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 36.dp)
             .clip(TasShapes.RadiusMd)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
+            .padding(horizontal = ItemPad),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(icon.toImageVector(1.8f), contentDescription = null, tint = TasColors.AsideText, modifier = Modifier.size(16.dp))
-        Text(label, color = TasColors.AsideText, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold)
+        Icon(icon.toImageVector(1.8f), contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+        Text(label, color = fg, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -224,20 +254,20 @@ private fun AccordionToggle(icon: TabIconKind, label: String, open: Boolean, onC
             .clip(TasShapes.RadiusMd)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { heading(); stateDescription = if (open) "펼침" else "접힘" }
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = ItemPad),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(icon.toImageVector(1.8f), contentDescription = null, tint = TasColors.AsideText, modifier = Modifier.size(16.dp))
-        Text(label, color = TasColors.AsideText, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(label, color = TasColors.AsideText, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         Icon(ChevronDownIcon, contentDescription = null, tint = TasColors.AsideText, modifier = Modifier.size(14.dp).rotate(if (open) 180f else 0f))
     }
 }
 
-/** 웹 StyledSubNavLink — 높이 32, 왼쪽 20 들여쓰기, 고른 곳은 보라 채움 + 흰 글자. */
+/** 웹 StyledSubNavLink — 높이 32, 왼쪽 20 들여쓰기, 고른 곳은 보라 채움 + 흰 글자, 아니면 흐리게(80%). */
 @Composable
 private fun SubItem(icon: TabIconKind, label: String, active: Boolean, onClick: () -> Unit) {
-    val fg = if (active) TasColors.White else TasColors.AsideText
+    val fg = if (active) TasColors.White else TasColors.AsideText.copy(alpha = 0.8f)
     Row(
         Modifier
             .fillMaxWidth()
@@ -246,12 +276,12 @@ private fun SubItem(icon: TabIconKind, label: String, active: Boolean, onClick: 
             .background(if (active) TasColors.BrandFill else TasColors.AsideBg)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { selected = active }
-            .padding(start = 20.dp, end = 8.dp),
+            .padding(start = 20.dp, end = ItemPad),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(icon.toImageVector(1.8f), contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
-        Text(label, color = fg, fontSize = TasSizes.SmallFont, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+        Text(label, color = fg, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
