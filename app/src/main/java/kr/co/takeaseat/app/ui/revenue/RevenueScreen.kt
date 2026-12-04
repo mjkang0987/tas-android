@@ -1,6 +1,7 @@
 package kr.co.takeaseat.app.ui.revenue
 
-import kr.co.takeaseat.app.ui.components.readableWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
+import kr.co.takeaseat.app.ui.components.readablePadding
 import android.app.DatePickerDialog
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -181,60 +182,62 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize()) {
         ScreenHeader("매출")
-        LazyColumn(Modifier.weight(1f).readableWidth()) {
-            item {
-                // 웹: 헤더 아래 8, 소개 아래 18
-                PageHero("REVENUE", "기간별 매출 현황과 ${labels.assignee}별 실적을 확인합니다.", PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 18.dp))
-            }
-            stickyHeader {
-                RevenueFilters(
-                    range = range,
-                    quick = quickRangeOf(range, today),
-                    onQuick = { setRange(quickRevenueRange(it, today)) },
-                    onMove = { forward -> setRange(moveRevenueRange(range, forward, today)) },
-                    onStart = { setRange(range.copy(start = it)) },
-                    onEnd = { setRange(range.copy(end = it)) },
-                    assignees = assignees.map { it.id to it.name },
-                    assigneeId = assigneeId,
-                    onAssignee = { assigneeId = it },
-                    view = shownView,
-                    onView = { view = it },
-                    showChartTab = wide,
-                    mode = mode,
-                    onMode = { mode = it },
-                    showHint = showHint,
-                    onToggleHint = { showHint = !showHint },
-                )
-            }
-            if (shownView != RevenueView.List) {
-                item { KpiGrid(summary) { metric = it } }
-            }
-            if (shownView != RevenueView.List && charts != null) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = readablePadding(maxWidth)) {
                 item {
-                    RevenueChartGrid(
-                        charts = charts,
+                    // 웹: 헤더 아래 8, 소개 아래 18
+                    PageHero("REVENUE", "기간별 매출 현황과 ${labels.assignee}별 실적을 확인합니다.", PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 18.dp))
+                }
+                stickyHeader {
+                    RevenueFilters(
                         range = range,
-                        assigneeSelected = assigneeId != null,
-                        assigneeLabel = labels.assignee,
-                        assigneeNames = assigneeNames,
-                        rawAssigneeColors = rawAssigneeColors,
-                        customers = customersById,
-                        onDetail = { chartDetailText = it.encode() },
-                        onCustomerClick = { details.openCustomer(it) },
+                        quick = quickRangeOf(range, today),
+                        onQuick = { setRange(quickRevenueRange(it, today)) },
+                        onMove = { forward -> setRange(moveRevenueRange(range, forward, today)) },
+                        onStart = { setRange(range.copy(start = it)) },
+                        onEnd = { setRange(range.copy(end = it)) },
+                        assignees = assignees.map { it.id to it.name },
+                        assigneeId = assigneeId,
+                        onAssignee = { assigneeId = it },
+                        view = shownView,
+                        onView = { view = it },
+                        showChartTab = wide,
+                        mode = mode,
+                        onMode = { mode = it },
+                        showHint = showHint,
+                        onToggleHint = { showHint = !showHint },
                     )
                 }
-            }
-            if (shownView != RevenueView.Chart) item {
-                DailyCard(
-                    summary = summary,
-                    openDates = openDates,
-                    onToggle = { key -> openDates = if (key in openDates) openDates - key else openDates + key },
-                ) { day ->
-                    day.reservations.forEach { reservationCard(it, false) }
-                    day.sales.forEach { sale -> SaleItem(sale, customerNames[sale.customerId]) { details.openCustomer(sale.customerId) } }
+                if (shownView != RevenueView.List) {
+                    item { KpiGrid(summary) { metric = it } }
                 }
+                if (shownView != RevenueView.List && charts != null) {
+                    item {
+                        RevenueChartGrid(
+                            charts = charts,
+                            range = range,
+                            assigneeSelected = assigneeId != null,
+                            assigneeLabel = labels.assignee,
+                            assigneeNames = assigneeNames,
+                            rawAssigneeColors = rawAssigneeColors,
+                            customers = customersById,
+                            onDetail = { chartDetailText = it.encode() },
+                            onCustomerClick = { details.openCustomer(it) },
+                        )
+                    }
+                }
+                if (shownView != RevenueView.Chart) item {
+                    DailyCard(
+                        summary = summary,
+                        openDates = openDates,
+                        onToggle = { key -> openDates = if (key in openDates) openDates - key else openDates + key },
+                    ) { day ->
+                        day.reservations.forEach { reservationCard(it, false) }
+                        day.sales.forEach { sale -> SaleItem(sale, customerNames[sale.customerId]) { details.openCustomer(sale.customerId) } }
+                    }
+                }
+                item { Box(Modifier.height(16.dp)) }
             }
-            item { Box(Modifier.height(16.dp)) }
         }
     }
 

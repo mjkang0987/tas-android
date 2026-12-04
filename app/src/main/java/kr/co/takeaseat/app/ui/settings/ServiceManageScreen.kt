@@ -1,6 +1,7 @@
 package kr.co.takeaseat.app.ui.settings
 
-import kr.co.takeaseat.app.ui.components.readableWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
+import kr.co.takeaseat.app.ui.components.readablePadding
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -110,57 +111,59 @@ fun ServiceManageScreen(store: TasStore, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize()) {
         ScreenHeader("${labels.service} 관리")
-        LazyColumn(Modifier.weight(1f).readableWidth()) {
-            item { PageHero("SERVICE", "${labels.service} 카테고리와 항목을 등록하고 가격을 설정합니다.", PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 18.dp)) }
-            if (grouped.isEmpty()) {
-                item {
-                    Text("등록된 데이터가 없습니다", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont, textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(40.dp))
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = readablePadding(maxWidth)) {
+                item { PageHero("SERVICE", "${labels.service} 카테고리와 항목을 등록하고 가격을 설정합니다.", PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 18.dp)) }
+                if (grouped.isEmpty()) {
+                    item {
+                        Text("등록된 데이터가 없습니다", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(40.dp))
+                    }
                 }
-            }
-            grouped.forEach { (category, services) ->
-                item(key = "c:$category") {
-                    val open = category !in closed
-                    CategoryHeader(
-                        category = category,
-                        open = open,
-                        editing = editingCategory == category,
-                        onToggle = { closed = if (open) closed + category else closed - category },
-                        onEdit = { editingCategory = category; categoryName = category; manageError = null },
-                    )
-                    if (editingCategory == category) {
-                        CategoryEditRow(
-                            name = categoryName,
-                            onName = { categoryName = it },
-                            color = categoryBaseColor(category, snapshot.categoryBaseColors),
-                            // 웹: 색은 고르는 즉시 바뀐다(저장 버튼과 따로)
-                            onColor = { c -> store.update { setCategoryColor(it, category, c) } },
-                            onSave = {
-                                val error = validateCategoryName(grouped.keys, category, categoryName)
-                                if (error != null) manageError = error
-                                else {
-                                    store.update { renameCategory(it, category, categoryName) }
-                                    editingCategory = null; categoryName = ""; manageError = null
-                                }
-                            },
-                            onCancel = { editingCategory = null; categoryName = ""; manageError = null },
-                            // 오류는 고치는 줄 바로 아래 — 목록 맨 아래에 두면 서비스가 많을 때 화면 밖이라 안 보이고 안 읽혔다
-                            error = manageError,
+                grouped.forEach { (category, services) ->
+                    item(key = "c:$category") {
+                        val open = category !in closed
+                        CategoryHeader(
+                            category = category,
+                            open = open,
+                            editing = editingCategory == category,
+                            onToggle = { closed = if (open) closed + category else closed - category },
+                            onEdit = { editingCategory = category; categoryName = category; manageError = null },
                         )
+                        if (editingCategory == category) {
+                            CategoryEditRow(
+                                name = categoryName,
+                                onName = { categoryName = it },
+                                color = categoryBaseColor(category, snapshot.categoryBaseColors),
+                                // 웹: 색은 고르는 즉시 바뀐다(저장 버튼과 따로)
+                                onColor = { c -> store.update { setCategoryColor(it, category, c) } },
+                                onSave = {
+                                    val error = validateCategoryName(grouped.keys, category, categoryName)
+                                    if (error != null) manageError = error
+                                    else {
+                                        store.update { renameCategory(it, category, categoryName) }
+                                        editingCategory = null; categoryName = ""; manageError = null
+                                    }
+                                },
+                                onCancel = { editingCategory = null; categoryName = ""; manageError = null },
+                                // 오류는 고치는 줄 바로 아래 — 목록 맨 아래에 두면 서비스가 많을 때 화면 밖이라 안 보이고 안 읽혔다
+                                error = manageError,
+                            )
+                        }
+                    }
+                    if (category !in closed) {
+                        items(services, key = { "s:${it.name}" }) { item ->
+                            ServiceRow(item, serviceColorMap) { editingName = item.name }
+                        }
                     }
                 }
-                if (category !in closed) {
-                    items(services, key = { "s:${it.name}" }) { item ->
-                        ServiceRow(item, serviceColorMap) { editingName = item.name }
+                item {
+                    Column(Modifier.padding(horizontal = 10.dp)) {
+                        AddServiceButton("+ ${labels.service} 추가") { adding = true }
                     }
                 }
+                item { Box(Modifier.height(16.dp)) }
             }
-            item {
-                Column(Modifier.padding(horizontal = 10.dp)) {
-                    AddServiceButton("+ ${labels.service} 추가") { adding = true }
-                }
-            }
-            item { Box(Modifier.height(16.dp)) }
         }
     }
 

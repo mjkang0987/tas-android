@@ -1,6 +1,6 @@
 package kr.co.takeaseat.app.ui.settings
 
-import kr.co.takeaseat.app.ui.components.readableWidth
+import kr.co.takeaseat.app.ui.components.readablePadding
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -119,92 +119,94 @@ fun PointManageScreen(store: TasStore, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize()) {
         ScreenHeader("적립금 관리")
-        LazyColumn(Modifier.weight(1f).readableWidth()) {
-            item { PageHero("POINT", "고객 적립금·선불금(충전) 내역 조회, 수동 적립/차감, 적립·충전 정책을 설정합니다.", PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 18.dp)) }
-            stickyHeader {
-                // 웹 StyledStickyHeader — 위에 붙고 아래 1px. 탭 · 전체 잔액
-                Column(Modifier.fillMaxWidth().background(TasColors.Surface)) {
-                    // 웹: 넓으면 한 줄(탭 · 잔액 오른쪽 끝), 640 이하면 잔액이 다음 줄 오른쪽 끝으로
-                    BoxWithConstraints(Modifier.fillMaxWidth().padding(10.dp)) {
-                        val tabs: @Composable () -> Unit = {
-                            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PointTab.entries.forEach { t -> TabChip(t.label, tab == t) { tab = t } }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = readablePadding(maxWidth)) {
+                item { PageHero("POINT", "고객 적립금·선불금(충전) 내역 조회, 수동 적립/차감, 적립·충전 정책을 설정합니다.", PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 18.dp)) }
+                stickyHeader {
+                    // 웹 StyledStickyHeader — 위에 붙고 아래 1px. 탭 · 전체 잔액
+                    Column(Modifier.fillMaxWidth().background(TasColors.Surface)) {
+                        // 웹: 넓으면 한 줄(탭 · 잔액 오른쪽 끝), 640 이하면 잔액이 다음 줄 오른쪽 끝으로
+                        BoxWithConstraints(Modifier.fillMaxWidth().padding(10.dp)) {
+                            val tabs: @Composable () -> Unit = {
+                                Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PointTab.entries.forEach { t -> TabChip(t.label, tab == t) { tab = t } }
+                                }
+                            }
+                            val totalBadge: @Composable () -> Unit = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("전체 잔액", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
+                                    Text(formatPrice(total), color = TasColors.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                            }
+                            if (maxWidth > 640.dp) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) { tabs(); totalBadge() }
+                            } else {
+                                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Box(Modifier.fillMaxWidth()) { tabs() }
+                                    totalBadge()
+                                }
                             }
                         }
-                        val totalBadge: @Composable () -> Unit = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("전체 잔액", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
-                                Text(formatPrice(total), color = TasColors.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(TasColors.LightGray))
+                    }
+                }
+                when (tab) {
+                    PointTab.History -> item {
+                        HistoryTab(withPoints, onCustomer = { details.openCustomer(it) }) { entry ->
+                            entry.relatedReservationId?.takeIf { id -> snapshot.reservations.any { it.id == id } }?.let { details.openReservation(it) }
+                        }
+                    }
+                    PointTab.Adjust -> {
+                        item {
+                            Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("고객 적립금 조정", color = TasColors.DarkGray, fontSize = TasSizes.LargeFont, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                                TasTextField(label = "고객 검색", value = search, onValueChange = { search = it }, placeholder = "고객명 또는 연락처 검색",
+                                    showLabel = false, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search))
                             }
                         }
-                        if (maxWidth > 640.dp) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) { tabs(); totalBadge() }
-                        } else {
-                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Box(Modifier.fillMaxWidth()) { tabs() }
-                                totalBadge()
+                        if (filtered.isEmpty()) item { EmptyText(40) }
+                        items(filtered, key = { it.id }) { c ->
+                            AdjustCard(
+                                customer = c,
+                                amount = amounts[c.id].orEmpty(),
+                                onAmount = { v -> amounts = amounts + (c.id to v.filter { it.isDigit() }.take(9)) },
+                                onCustomer = { details.openCustomer(c.id) },
+                            ) { add ->
+                                val amount = amounts[c.id]?.toIntOrNull() ?: 0
+                                store.update { adjustPoints(it, c.id, amount, add) }
+                                amounts = amounts + (c.id to "")
                             }
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(TasColors.LightGray))
-                }
-            }
-            when (tab) {
-                PointTab.History -> item {
-                    HistoryTab(withPoints, onCustomer = { details.openCustomer(it) }) { entry ->
-                        entry.relatedReservationId?.takeIf { id -> snapshot.reservations.any { it.id == id } }?.let { details.openReservation(it) }
-                    }
-                }
-                PointTab.Adjust -> {
-                    item {
-                        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("고객 적립금 조정", color = TasColors.DarkGray, fontSize = TasSizes.LargeFont, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-                            TasTextField(label = "고객 검색", value = search, onValueChange = { search = it }, placeholder = "고객명 또는 연락처 검색",
-                                showLabel = false, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search))
-                        }
-                    }
-                    if (filtered.isEmpty()) item { EmptyText(40) }
-                    items(filtered, key = { it.id }) { c ->
-                        AdjustCard(
-                            customer = c,
-                            amount = amounts[c.id].orEmpty(),
-                            onAmount = { v -> amounts = amounts + (c.id to v.filter { it.isDigit() }.take(9)) },
-                            onCustomer = { details.openCustomer(c.id) },
-                        ) { add ->
-                            val amount = amounts[c.id]?.toIntOrNull() ?: 0
-                            store.update { adjustPoints(it, c.id, amount, add) }
-                            amounts = amounts + (c.id to "")
-                        }
-                    }
-                }
-                PointTab.Settings -> item {
-                    Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        PolicyCard(
-                            policy = policy,
-                            editing = editingPolicy,
-                            dirty = draft != saved,
-                            onEdit = { draft = saved; editingPolicy = true },
-                            onCancel = { draft = saved; editingPolicy = false },
-                            onSave = { store.update { it.copy(storeSettings = it.storeSettings.copy(pointSettings = draft)) }; editingPolicy = false },
-                            onChange = { draft = it },
-                        )
-                        if (policy.enableRecharge) {
-                            RechargeCard(
+                    PointTab.Settings -> item {
+                        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            PolicyCard(
                                 policy = policy,
                                 editing = editingPolicy,
-                                // 웹: 이 카드엔 [수정]이 없어 '기준 추가'를 누르면 바로 수정 모드로
-                                onAdd = {
-                                    val base = if (editingPolicy) draft else saved
-                                    draft = base.copy(rechargeRules = base.rechargeRules + PointRechargeRule(0, 0))
-                                    editingPolicy = true
-                                },
+                                dirty = draft != saved,
+                                onEdit = { draft = saved; editingPolicy = true },
+                                onCancel = { draft = saved; editingPolicy = false },
+                                onSave = { store.update { it.copy(storeSettings = it.storeSettings.copy(pointSettings = draft)) }; editingPolicy = false },
                                 onChange = { draft = it },
                             )
+                            if (policy.enableRecharge) {
+                                RechargeCard(
+                                    policy = policy,
+                                    editing = editingPolicy,
+                                    // 웹: 이 카드엔 [수정]이 없어 '기준 추가'를 누르면 바로 수정 모드로
+                                    onAdd = {
+                                        val base = if (editingPolicy) draft else saved
+                                        draft = base.copy(rechargeRules = base.rechargeRules + PointRechargeRule(0, 0))
+                                        editingPolicy = true
+                                    },
+                                    onChange = { draft = it },
+                                )
+                            }
                         }
                     }
                 }
+                item { Box(Modifier.height(24.dp)) }
             }
-            item { Box(Modifier.height(24.dp)) }
         }
     }
     DetailSheets(store, details)

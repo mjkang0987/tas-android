@@ -86,7 +86,7 @@ fun StoreManageScreen(store: TasStore, modifier: Modifier = Modifier) {
     val saved = snapshot.storeSettings
     Column(modifier.fillMaxSize()) {
         ScreenHeader("매장 관리")
-        Column(Modifier.weight(1f).readableWidth().verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).readableWidth()) {
             PageHero("STORE", "영업시간과 휴업일을 설정합니다.", PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 18.dp))
             Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 StoreInfoCard(snapshot.storeName, snapshot.shopType.orEmpty()) { name, type ->

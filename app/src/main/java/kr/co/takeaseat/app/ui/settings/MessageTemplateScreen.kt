@@ -57,7 +57,7 @@ fun MessageTemplateScreen(store: TasStore, modifier: Modifier = Modifier) {
     val snapshot by store.snapshot.collectAsState()
     Column(modifier.fillMaxSize()) {
         ScreenHeader("안내 메시지")
-        Column(Modifier.weight(1f).readableWidth().verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).readableWidth()) {
             PageHero(
                 "MESSAGE",
                 "손님에게 보낼 안내문의 틀이에요. 예약 상세의 '안내 보내기'에서 값이 채워진 글을 복사하거나 문자·카카오톡으로 보낼 수 있어요.",

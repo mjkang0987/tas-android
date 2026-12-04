@@ -1,6 +1,7 @@
 package kr.co.takeaseat.app.ui.customers
 
-import kr.co.takeaseat.app.ui.components.readableWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
+import kr.co.takeaseat.app.ui.components.readablePadding
 import kr.co.takeaseat.app.ui.nav.LocalAsideToggle
 import kr.co.takeaseat.app.ui.DetailSheets
 import kr.co.takeaseat.app.ui.rememberDetailStack
@@ -148,84 +149,86 @@ fun CustomersScreen(store: TasStore, modifier: Modifier = Modifier, addRequested
             // 넓은 화면은 왼쪽 메뉴의 '고객추가'를 쓴다(웹 Header: 데스크톱은 aside 의 고객추가)
             if (LocalAsideToggle.current == null) AddPill("고객", description = "고객 추가", onClick = { adding = true })
         }
-        LazyColumn(Modifier.weight(1f).readableWidth()) {
-            item {
-                PageHero("CUSTOMER", "고객 정보, 예약 이력, 메모 태그를 관리합니다.", PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp))
-            }
-            stickyHeader {
-                // 웹 검색(위로 붙어 있다) — 32 높이 칸
-                Box(Modifier.fillMaxWidth().background(TasColors.Surface).padding(horizontal = 20.dp, vertical = 4.dp)) {
-                    TasTextField(
-                        label = "고객 검색",
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = "고객명, 연락처, 메모 검색",
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        showLabel = false,
-                        compact = true,
-                    )
-                }
-            }
-            if (matches.isEmpty()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = readablePadding(maxWidth)) {
                 item {
-                    Text("등록된 데이터가 없습니다", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont,
-                        modifier = Modifier.fillMaxWidth().padding(40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    PageHero("CUSTOMER", "고객 정보, 예약 이력, 메모 태그를 관리합니다.", PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp))
                 }
-            }
-            items(matches, key = { it.customer.id }) { match ->
-                val customer = match.customer
-                val reservations = byCustomer[customer.id].orEmpty()
-                val open = customer.id in openIds
-                CustomerRow(
-                    customer = customer,
-                    stats = statsById[customer.id] ?: customerStats(emptyList(), today),
-                    matchedTags = match.matchedTags,
-                    nameMatch = findMatchRange(customer.name, query.trim(), caseInsensitive = true),
-                    open = open,
-                    onNameClick = { details.openCustomer(customer.id) },
-                    onToggle = {
-                        openIds = if (open) openIds - customer.id else openIds + customer.id
-                        // 편집 중에 접으면 편집도 끝 — 다시 펼쳤을 때 편집 칸·키보드가 갑자기 뜨지 않게
-                        if (open && tagEditingId == customer.id) { tagEditingId = null; tagInput = "" }
-                    },
-                    serviceColorMap = serviceColorMap,
-                ) {
-                    CustomerExpanded(
-                        reservations, today, serviceColorMap, assigneeColors, assigneeNames, snapshot.services,
-                        memoSection = {
-                            MemoTagSection(
-                                tags = customer.memoTags.orEmpty(),
-                                editing = tagEditingId == customer.id,
-                                input = tagInput,
-                                color = tagColor,
-                                onInput = { tagInput = it },
-                                onColor = { tagColor = it },
-                                onAdd = {
-                                    // 못 더하면(빈 글자·같은 태그) 입력도 그대로 — 웹과 같다. 판단은 저장소의 최신 값으로.
-                                    var added = false
-                                    store.update { s -> addMemoTag(s, customer.id, tagInput, tagColor).also { added = it !== s } }
-                                    if (added) tagInput = ""
-                                },
-                                onRemove = { text -> store.update { removeMemoTag(it, customer.id, text) } },
-                                onStart = { tagEditingId = customer.id; tagInput = "" },
-                                onFinish = { tagEditingId = null; tagInput = "" },
-                            )
-                        },
-                        pointSection = {
-                            CustomerPointSection(
-                                customer = customer,
-                                settings = snapshot.storeSettings.pointSettings,
-                                reservations = reservations,
-                                onCharge = { amount, paid, method, custom ->
-                                    store.update { rechargePoints(it, customer.id, amount, paid, method, custom) }
-                                },
-                                onReservationClick = { details.openReservation(it.id) },
-                            )
-                        },
-                    ) { details.openReservation(it.id) }
+                stickyHeader {
+                    // 웹 검색(위로 붙어 있다) — 32 높이 칸
+                    Box(Modifier.fillMaxWidth().background(TasColors.Surface).padding(horizontal = 20.dp, vertical = 4.dp)) {
+                        TasTextField(
+                            label = "고객 검색",
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = "고객명, 연락처, 메모 검색",
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            showLabel = false,
+                            compact = true,
+                        )
+                    }
                 }
+                if (matches.isEmpty()) {
+                    item {
+                        Text("등록된 데이터가 없습니다", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont,
+                            modifier = Modifier.fillMaxWidth().padding(40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+                items(matches, key = { it.customer.id }) { match ->
+                    val customer = match.customer
+                    val reservations = byCustomer[customer.id].orEmpty()
+                    val open = customer.id in openIds
+                    CustomerRow(
+                        customer = customer,
+                        stats = statsById[customer.id] ?: customerStats(emptyList(), today),
+                        matchedTags = match.matchedTags,
+                        nameMatch = findMatchRange(customer.name, query.trim(), caseInsensitive = true),
+                        open = open,
+                        onNameClick = { details.openCustomer(customer.id) },
+                        onToggle = {
+                            openIds = if (open) openIds - customer.id else openIds + customer.id
+                            // 편집 중에 접으면 편집도 끝 — 다시 펼쳤을 때 편집 칸·키보드가 갑자기 뜨지 않게
+                            if (open && tagEditingId == customer.id) { tagEditingId = null; tagInput = "" }
+                        },
+                        serviceColorMap = serviceColorMap,
+                    ) {
+                        CustomerExpanded(
+                            reservations, today, serviceColorMap, assigneeColors, assigneeNames, snapshot.services,
+                            memoSection = {
+                                MemoTagSection(
+                                    tags = customer.memoTags.orEmpty(),
+                                    editing = tagEditingId == customer.id,
+                                    input = tagInput,
+                                    color = tagColor,
+                                    onInput = { tagInput = it },
+                                    onColor = { tagColor = it },
+                                    onAdd = {
+                                        // 못 더하면(빈 글자·같은 태그) 입력도 그대로 — 웹과 같다. 판단은 저장소의 최신 값으로.
+                                        var added = false
+                                        store.update { s -> addMemoTag(s, customer.id, tagInput, tagColor).also { added = it !== s } }
+                                        if (added) tagInput = ""
+                                    },
+                                    onRemove = { text -> store.update { removeMemoTag(it, customer.id, text) } },
+                                    onStart = { tagEditingId = customer.id; tagInput = "" },
+                                    onFinish = { tagEditingId = null; tagInput = "" },
+                                )
+                            },
+                            pointSection = {
+                                CustomerPointSection(
+                                    customer = customer,
+                                    settings = snapshot.storeSettings.pointSettings,
+                                    reservations = reservations,
+                                    onCharge = { amount, paid, method, custom ->
+                                        store.update { rechargePoints(it, customer.id, amount, paid, method, custom) }
+                                    },
+                                    onReservationClick = { details.openReservation(it.id) },
+                                )
+                            },
+                        ) { details.openReservation(it.id) }
+                    }
+                }
+                item { Box(Modifier.height(16.dp)) }
             }
-            item { Box(Modifier.height(16.dp)) }
         }
     }
 
