@@ -165,12 +165,12 @@ fun AsideMenu(
     }
 }
 
-/** 웹 Header StyledAsideToggle — 32 사각 버튼, 펼침/접힘 화살촉. 누르는 자리는 44. */
+/** 웹 Header StyledAsideToggle — 32 사각 버튼, 펼침/접힘 화살촉. 누르는 자리는 48(안드로이드 최소 터치). */
 @Composable
 fun AsideToggleButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .size(44.dp)
+            .size(48.dp)
             .clickable(role = Role.Button, onClickLabel = if (open) "사이드바 접기" else "사이드바 펼치기", onClick = onClick)
             .semantics { stateDescription = if (open) "펼침" else "접힘" },
         contentAlignment = Alignment.Center,
