@@ -7,7 +7,7 @@
 
 ---
 
-## 🟡 진행 · 태블릿 웹 PC 맞춤 (`claude/tablet-web-align-742e75`, v0.13.0)
+## ✅ 완료(PR) · 태블릿 웹 PC 맞춤 (`claude/tablet-web-align-742e75`, v0.13.0)
 
 ### 요구 (2026-12-04, PM — iPad #83~#85 와 같은 기준)
 - 넓은 화면(640dp 초과, 웹 641px)만. 폰(아래 탭바)은 그대로.
@@ -27,7 +27,16 @@
 - 새 컴포넌트 없음(기존 확인 창 묶음을 꺼내 함께 쓰는 것뿐).
 
 ### 영향 파일
-`ui/nav/AsideMenu.kt`, `MainActivity.kt`, `ui/components/ScreenHeader.kt`, `ui/settings/SettingsScreen.kt`, 목록 화면 8개, `app/build.gradle.kts`(버전).
+`ui/nav/AsideMenu.kt`·`TabIcon.kt`, `MainActivity.kt`, `ui/components/ScreenHeader.kt`, `ui/settings/SettingsScreen.kt`, 목록 화면 8개, `app/build.gradle.kts`(버전).
+
+### 리뷰·검증 (2026-12-04, 3회)
+- 1회(직접): 웹 `Aside.styles.ts` 와 대조 — 줄 글자 굵기 모두 500(Medium), 하위 80%·아래 묶음 70%·매장명 60%.
+- 2회(별도 리뷰): 목록 양옆 빈 곳이 스크롤 안 됨 → Column 은 `verticalScroll` 뒤에 `readableWidth()`, LazyColumn 은 `BoxWithConstraints` + 양옆 `contentPadding`(`readablePadding`). 로그아웃 확인 창을 꺼낸 뒤 남은 안 쓰는 값 지움. 웹·iPad 처럼 맨 아래 약관 링크 더함.
+- 3회(직접): 주석 정리, `readablePadding` 단위 테스트(`ReadableWidthTest`).
+- 새 AVD `TAS_Tablet_Align`(Pixel Tablet 1280×800dp, 5600 포트, 다 쓰고 끔) 가로·세로 전/후, 폰은 같은 기기 `wm size 1080x2400`·420dpi. 캡처 `~/Desktop/TAS캡처/안드로이드-태블릿/`.
+  - 세로: 로그아웃·약관까지 스크롤 없이 들어옴. 가로(높이 약 750dp)는 아래 묶음이 스크롤로 — 웹도 같은 높이면 스크롤.
+  - 고객 명단 가운데 880, 설정 메뉴 가운데 880, 보라 칸이 양옆 10 여백으로 뜸, 사용 안내 시트·게스트 로그아웃 확인 창 열림(취소). 폰은 아래 탭 그대로, '+ 고객' 흰 글자.
+- 못 본 것: 매출·매장·서비스·담당자·적립금·안내 메시지·계정 관리 화면의 880 은 화면으로 안 봄(같은 한 줄 변경). 로그인 계정·멤버(staff) 계정의 왼쪽 메뉴(코드 변경 없음, 화면 확인 안 함). 어두운 화면. TalkBack 읽기 순서. 고객센터·약관 링크 실제 열림. 600~640dp 기기(웹 기준 641 그대로라 아래 탭).
 
 ---
 
