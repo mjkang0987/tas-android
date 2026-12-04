@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -67,7 +68,7 @@ data class AsideAccount(val name: String?, val email: String?, val staff: Boolea
 /**
  * 웹 `layout/Aside.tsx` — 넓은 화면(웹 641px 이상, 접은 폰을 편 폴드 등)에서 아래 탭바 대신 쓰는 왼쪽 메뉴(200dp, 어두운 바탕).
  * 차례: 로고 · 매장명 · 게스트 / 예약관리(일·3일·주·월·년) / 예약추가 · 고객추가 / 설정(매출 … 고객 명단).
- * 웹에 있는 멤버·네이버·SNS 는 앱에 아직 화면이 없어 뺀다. 계정 관리는 로그인했을 때만(iOS 와 같이). 맨 아래 고객센터·사용 안내·로그아웃.
+ * 웹에 있는 멤버·네이버·SNS 는 앱에 아직 화면이 없어 뺀다. 계정 관리는 로그인했을 때만(iOS 와 같이). 맨 아래 고객센터·사용 안내·로그아웃·약관.
  * 가로 맞춤은 iOS `WebAside` 와 같다: 메뉴 안쪽 좌우 [Inset] + 줄 안 [ItemPad] = 글자 시작선 하나, 하위만 20 들임 — 보라 칸이 양옆에서 뜬다.
  */
 @Composable
@@ -89,6 +90,7 @@ fun AsideMenu(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    fun openWeb(path: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$WEB_ORIGIN$path"))) }
     var reservationOpen by rememberSaveable { mutableStateOf(true) }
     var settingsOpen by rememberSaveable { mutableStateOf(true) }
     Column(modifier.width(AsideWidth).fillMaxHeight().background(TasColors.AsideBg)) {
@@ -155,11 +157,17 @@ fun AsideMenu(
             }
             // 웹 StyledInquiryLink · StyledHelpButton · StyledLogoutButton — 흐리게(70%)
             Divider()
-            Item(TabIconKind.Inquiry, "고객센터", dimmed = true, onClickLabel = "웹 페이지 열기") {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$WEB_ORIGIN/inquiry"))) }
-            }
+            Item(TabIconKind.Inquiry, "고객센터", dimmed = true, onClickLabel = "웹 페이지 열기") { openWeb("/inquiry") }
             Item(TabIconKind.Guide, "사용 안내", dimmed = true, onClick = onGuide)
             Item(TabIconKind.Logout, "로그아웃", dimmed = true, onClick = onLogout)
+            // 웹 StyledLegalLinks — 10, 55%, 위 6. 처리위탁은 로그인했을 때만
+            Column(Modifier.padding(top = 6.dp)) {
+                listOfNotNull("이용약관" to "/terms", "개인정보처리방침" to "/privacy", ("개인정보 처리위탁" to "/dpa").takeIf { account != null }).forEach { (label, path) ->
+                    Text(label, color = TasColors.AsideText.copy(alpha = 0.55f), fontSize = TasSizes.TinyFont, maxLines = 1,
+                        modifier = Modifier.heightIn(min = 32.dp).wrapContentHeight(Alignment.CenterVertically).clip(TasShapes.RadiusMd)
+                            .clickable(role = Role.Button, onClickLabel = "웹 페이지 열기") { openWeb(path) }.padding(horizontal = ItemPad))
+                }
+            }
             Spacer(Modifier.height(12.dp))
         }
     }
