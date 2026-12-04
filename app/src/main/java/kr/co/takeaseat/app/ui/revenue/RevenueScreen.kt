@@ -1,5 +1,6 @@
 package kr.co.takeaseat.app.ui.revenue
 
+import kr.co.takeaseat.app.ui.components.readableWidth
 import android.app.DatePickerDialog
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -180,7 +181,7 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize()) {
         ScreenHeader("매출")
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.weight(1f).readableWidth()) {
             item {
                 // 웹: 헤더 아래 8, 소개 아래 18
                 PageHero("REVENUE", "기간별 매출 현황과 ${labels.assignee}별 실적을 확인합니다.", PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 18.dp))

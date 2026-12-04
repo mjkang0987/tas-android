@@ -1,5 +1,6 @@
 package kr.co.takeaseat.app.ui.customers
 
+import kr.co.takeaseat.app.ui.components.readableWidth
 import kr.co.takeaseat.app.ui.nav.LocalAsideToggle
 import kr.co.takeaseat.app.ui.DetailSheets
 import kr.co.takeaseat.app.ui.rememberDetailStack
@@ -147,7 +148,7 @@ fun CustomersScreen(store: TasStore, modifier: Modifier = Modifier, addRequested
             // 넓은 화면은 왼쪽 메뉴의 '고객추가'를 쓴다(웹 Header: 데스크톱은 aside 의 고객추가)
             if (LocalAsideToggle.current == null) AddPill("고객", description = "고객 추가", onClick = { adding = true })
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.weight(1f).readableWidth()) {
             item {
                 PageHero("CUSTOMER", "고객 정보, 예약 이력, 메모 태그를 관리합니다.", PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp))
             }

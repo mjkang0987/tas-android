@@ -1,5 +1,6 @@
 package kr.co.takeaseat.app.ui.settings
 
+import kr.co.takeaseat.app.ui.components.readableWidth
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -118,7 +119,7 @@ fun PointManageScreen(store: TasStore, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize()) {
         ScreenHeader("적립금 관리")
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.weight(1f).readableWidth()) {
             item { PageHero("POINT", "고객 적립금·선불금(충전) 내역 조회, 수동 적립/차감, 적립·충전 정책을 설정합니다.", PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 18.dp)) }
             stickyHeader {
                 // 웹 StyledStickyHeader — 위에 붙고 아래 1px. 탭 · 전체 잔액

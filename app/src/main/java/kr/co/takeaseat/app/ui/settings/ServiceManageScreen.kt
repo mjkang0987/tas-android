@@ -1,5 +1,6 @@
 package kr.co.takeaseat.app.ui.settings
 
+import kr.co.takeaseat.app.ui.components.readableWidth
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -109,7 +110,7 @@ fun ServiceManageScreen(store: TasStore, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize()) {
         ScreenHeader("${labels.service} 관리")
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.weight(1f).readableWidth()) {
             item { PageHero("SERVICE", "${labels.service} 카테고리와 항목을 등록하고 가격을 설정합니다.", PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 18.dp)) }
             if (grouped.isEmpty()) {
                 item {

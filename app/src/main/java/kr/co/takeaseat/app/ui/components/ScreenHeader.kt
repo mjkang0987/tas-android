@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -27,6 +29,9 @@ import androidx.compose.ui.unit.sp
 import kr.co.takeaseat.app.ui.theme.TasColors
 import kr.co.takeaseat.app.ui.theme.drawBehindThemed
 import kr.co.takeaseat.app.ui.theme.TasSizes
+
+/** 헤더 아래 본문 — 넓은 화면은 가운데 최대 880(웹 고객 명단·설정 `max-width: 880px; margin: 0 auto`). 그보다 좁으면 꽉 채움. */
+fun Modifier.readableWidth(): Modifier = fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 880.dp).fillMaxWidth()
 
 /** 웹 Header(모바일) — 높이 48, 제목 18 굵게 #525252, 아래 1px. 오른쪽 [actions]('+ 고객' 등). */
 @Composable

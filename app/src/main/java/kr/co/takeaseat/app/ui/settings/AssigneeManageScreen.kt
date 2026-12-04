@@ -1,5 +1,6 @@
 package kr.co.takeaseat.app.ui.settings
 
+import kr.co.takeaseat.app.ui.components.readableWidth
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.background
@@ -101,7 +102,7 @@ fun AssigneeManageScreen(store: TasStore, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxSize()) {
         ScreenHeader("${labels.assignee} 관리")
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).readableWidth().verticalScroll(rememberScrollState())) {
             PageHero("ASSIGNEE", "${labels.assignee} 정보, 근무 일정, 재직 상태를 관리합니다.", PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 18.dp))
             Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 listOf("재직자" to active, "휴직자" to onLeave, "퇴직자" to resigned).forEach { (title, list) ->
