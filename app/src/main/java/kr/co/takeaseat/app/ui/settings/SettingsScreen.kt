@@ -168,7 +168,7 @@ private fun SettingsMenu(
     fun openWeb(path: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$WEB_ORIGIN$path"))) }
     // 웹 StyledPage — 12 12 24, 사이 14
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).readableWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // 웹 StyledHeaderCard — 매장명(11 굵게 회색) · 게스트/별명(18 굵게) · 이메일(12 회색)
