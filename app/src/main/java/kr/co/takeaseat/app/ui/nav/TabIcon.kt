@@ -68,6 +68,10 @@ enum class TabIconKind(
     ),
     // 웹 NaverSyncNotification 의 종(bell)
     Bell(strokes = listOf("M18 8A6 6 0 0 0 6 8C6 15 3 17 3 17H21C21 17 18 15 18 8", "M13.73 21A2 2 0 0 1 10.27 21")),
+    // 웹 AsideMenuIcon inquiry·guide, AuthActionIcon logout — 설정 메뉴와 넓은 화면 왼쪽 메뉴 아래 묶음
+    Inquiry(strokes = listOf("M6 5H18A3 3 0 0 1 21 8V16A3 3 0 0 1 18 19H6A3 3 0 0 1 3 16V8A3 3 0 0 1 6 5Z", "M3 7L12 13L21 7")),
+    Guide(strokes = listOf("M12 3C8.7 3 6 5.6 6 8.9C6 11 7.1 12.6 8.7 13.6V15.5H15.3V13.6C16.9 12.6 18 11 18 8.9C18 5.6 15.3 3 12 3Z", "M9.3 18H14.7M10.3 20.6H13.7")),
+    Logout(strokes = listOf("M14 7L9 12L14 17", "M19.5 12H9.5", "M5 4.5V19.5")),
     // 웹 Header StyledAsideToggle — 사각 + 세로줄 + 화살촉(펼치기 →, 접기 ←)
     SidebarOpen(strokes = listOf("M5 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3Z", "M9 3V21", "M13 10L15 12L13 14")),
     SidebarClose(strokes = listOf("M5 3H19A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3Z", "M9 3V21", "M15 10L13 12L15 14")),
