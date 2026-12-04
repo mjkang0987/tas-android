@@ -94,8 +94,6 @@ fun SettingsScreen(
 ) {
     val snapshot by store.snapshot.collectAsState()
     val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }
-    val context = LocalContext.current
-    val toast = LocalToast.current
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     var showGuide by rememberSaveable { mutableStateOf(false) }
     val profile = session?.profile?.collectAsState()?.value
