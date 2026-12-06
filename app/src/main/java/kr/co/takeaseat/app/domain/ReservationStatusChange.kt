@@ -28,6 +28,10 @@ fun detailActions(reservation: Reservation, customerDeleted: Boolean = false, ca
 /** 웹 ReservationDetail canDelete — 서버도 매니저 이상만 받는다(`requireRole(session, 'manager')`). 게스트·직원은 없다. */
 fun canDeleteReservation(role: String?): Boolean = role == "owner" || role == "manager"
 
+/** 같은 번호의 같은 예약인지 — 손님·날짜·시작 시각. 번호는 서버가 바꾸거나 다른 기기가 먼저 쓸 수 있다. */
+fun Reservation.sameBooking(other: Reservation): Boolean =
+    customerId == other.customerId && date == other.date && startTime == other.startTime
+
 /**
  * 웹 deleteReservation — 예약을 영구 삭제하고 결제에 쓴 적립금을 돌려준다(취소와 같은 계산).
  * 계정은 서버 DELETE 가 환급을 다시 계산해 돌려주고, [kr.co.takeaseat.app.data.ServerStore] 가 이 줄을 서버 줄로 바꾼다.
@@ -37,6 +41,7 @@ fun deleteReservation(snapshot: LocalDbSnapshot, reservationId: Int, now: Instan
     val refund = pointRefundOnCancel(before)
     return snapshot.copy(
         reservations = snapshot.reservations.filterNot { it.id == reservationId },
+        history = snapshot.history.filterNot { it.reservationId == reservationId }, // 서버도 함께 지운다(cascade)
         customers = if (refund == 0) snapshot.customers else snapshot.customers.map { c ->
             if (c.id != before.customerId || c.deleted == true) c else refundPoints(c, refund, reservationId, now)
         },

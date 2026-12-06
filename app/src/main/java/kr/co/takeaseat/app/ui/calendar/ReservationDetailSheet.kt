@@ -3,6 +3,7 @@ package kr.co.takeaseat.app.ui.calendar
 import kr.co.takeaseat.app.domain.MessageKind
 import kr.co.takeaseat.app.domain.canDeleteReservation
 import kr.co.takeaseat.app.domain.deleteReservation
+import kr.co.takeaseat.app.domain.sameBooking
 import kr.co.takeaseat.app.data.currentRole
 import kr.co.takeaseat.app.domain.messageKindForStatusChange
 import kr.co.takeaseat.app.ui.components.LocalToast
@@ -191,7 +192,9 @@ internal fun ReservationDetailSheet(
                     DetailMode.Deleting -> {
                         ActionButton("취소", onClick = { mode = DetailMode.View })
                         ActionButton("삭제", tone = ActionTone.Danger, onClick = {
-                            store.update { deleteReservation(it, reservation.id) }
+                            // 번호만 믿지 않는다 — 다시 받은 뒤 같은 번호가 다른 예약이면 지우지 않는다(되돌릴 수 없으니)
+                            store.update { s -> if (s.reservations.firstOrNull { it.id == reservation.id }?.sameBooking(reservation) == true) deleteReservation(s, reservation.id) else s }
+                            toast.show("예약을 삭제했습니다.")
                             onDismiss()
                         })
                     }
