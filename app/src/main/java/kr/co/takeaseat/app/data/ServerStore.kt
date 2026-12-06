@@ -123,7 +123,7 @@ class ServerStore(
     private suspend fun drain() {
         while (ops.isNotEmpty()) {
             val confirmed = base ?: return // 아직 서버에서 못 받았다 — 받으면 refresh 가 이어서 부른다
-            val sending = ops.toList()
+            val sending = upToDeletion(confirmed, ops.toList())
             val target = sending.fold(confirmed) { s, op -> op(s) }
             val result = runCatching { push(confirmed, target) }
             if (result.exceptionOrNull() is Abandoned) return
@@ -134,6 +134,20 @@ class ServerStore(
             }
             set(ops.fold(base ?: confirmed) { s, op -> op(s) })
         }
+    }
+
+    /**
+     * 예약을 지운 변경까지만 한 번에 보낸다. 새 예약 번호는 화면의 가장 큰 번호 + 1 이라, 지운 번호를 같은 묶음의 새 예약이 다시 받으면
+     * 비교로는 '바뀐 예약'으로 보여 지운 예약을 새 내용으로 덮어쓴다(DELETE·환급 없이). 끊어 보내면 새 예약은 POST 로 간다.
+     */
+    private fun upToDeletion(start: LocalDbSnapshot, all: List<(LocalDbSnapshot) -> LocalDbSnapshot>): List<(LocalDbSnapshot) -> LocalDbSnapshot> {
+        var s = start
+        all.forEachIndexed { i, op ->
+            val next = op(s)
+            if (s.reservations.any { r -> next.reservations.none { it.id == r.id } }) return all.take(i + 1)
+            s = next
+        }
+        return all
     }
 
     // ---- 읽기 ----

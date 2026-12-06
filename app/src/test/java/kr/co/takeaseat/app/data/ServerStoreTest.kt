@@ -94,6 +94,22 @@ class ServerStoreTest {
         assertTrue(result.reservations.isEmpty())
     }
 
+    @Test fun `지운 번호를 같은 묶음의 새 예약이 받아도 DELETE 뒤 POST 로 보낸다`() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val s = ServerStore({ path, method, body ->
+            calls += Triple(path, method, body)
+            gate.await()
+            if (method == "POST") """{"reservation":{"id":7,"date":"2026-12-04","startTime":"12:00","endTime":"13:00","service":"커트","customerId":1}}""" else "{}"
+        }, tempFile(), Dispatchers.Unconfined, confirmed = base)
+        s.update { saveMessageTemplate(it, MessageKind.CONFIRM, "확정됐어요") } // 보내는 중 — 아래 둘이 한 묶음으로 쌓인다
+        s.update { deleteReservation(it, 1) }
+        val fresh = paid.copy(date = "2026-12-04", startTime = "12:00", endTime = "13:00", paymentEntries = null, paymentCompleted = null)
+        s.update { it.copy(reservations = it.reservations + fresh) } // 화면의 가장 큰 번호 + 1 = 지운 1번
+        gate.complete(Unit)
+        assertEquals(listOf("PATCH api/store", "DELETE api/reservations", "PUT api/customers", "POST api/reservations", "PUT api/customers"), sent()) // 끝은 새 예약의 첫 방문일
+        assertEquals(listOf(7), s.snapshot.value.reservations.map { it.id })
+    }
+
     @Test fun `되돌리기도 PATCH`() {
         val cancelled = changeReservationStatus(base, 1, ReservationStatus.NOSHOW)
         push(cancelled, restoreReservation(cancelled, 1))
