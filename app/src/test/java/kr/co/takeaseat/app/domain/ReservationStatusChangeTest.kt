@@ -27,6 +27,23 @@ class ReservationStatusChangeTest {
         assertEquals(listOf(DetailAction.Pay, DetailAction.Cancel, DetailAction.Noshow, DetailAction.Edit), detailActions(unpaid.copy(status = null))) // 옛 데이터 = 진행
     }
 
+    @Test fun `삭제 버튼 - 사장·매니저만, 맨 뒤(취소·노쇼 예약도)`() {
+        assertEquals(listOf(DetailAction.Pay, DetailAction.Complete, DetailAction.Edit, DetailAction.Delete), detailActions(paid, canDelete = true))
+        assertEquals(listOf(DetailAction.Restore, DetailAction.Delete), detailActions(paid.copy(status = ReservationStatus.CANCELLED), canDelete = true))
+        assertEquals(emptyList<DetailAction>(), detailActions(paid.copy(status = ReservationStatus.REQUESTED), canDelete = true))
+        assertEquals(listOf(true, true, false, false, false), listOf("owner", "manager", "staff", "", null).map(::canDeleteReservation))
+    }
+
+    @Test fun `삭제 - 예약을 빼고 결제에 쓴 적립금은 취소처럼 돌려준다, 이미 취소면 그대로`() {
+        val next = deleteReservation(snap, 5, now)
+        assertEquals(emptyList<Reservation>(), next.reservations)
+        assertEquals(3500, next.customers.single().points)
+        assertEquals(5, next.customers.single().pointHistories!!.single().relatedReservationId)
+        val cancelled = snap.copy(reservations = listOf(paid.copy(status = ReservationStatus.CANCELLED)))
+        assertEquals(1000, deleteReservation(cancelled, 5, now).customers.single().points)
+        assertSame(snap, deleteReservation(snap, 99, now))
+    }
+
     @Test fun `취소 - 결제 비우고, 쓴 적립금 돌려주고 준 적립은 회수, 이력 남김`() {
         val next = changeReservationStatus(snap, 5, ReservationStatus.CANCELLED, now)
         val r = next.reservations.single()
