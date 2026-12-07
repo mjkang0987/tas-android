@@ -5,7 +5,7 @@ import java.time.format.DateTimeParseException
 
 // 웹 `features/store-settings/labels.ts`(업종 목록) + `settings/StoreManageSection.tsx`(검사·휴업일 추가) 이식.
 
-data class ShopIndustry(val value: String, val label: String, val emoji: String, val category: String)
+data class ShopIndustry(val value: String, val label: String, val emoji: String, val category: String, val desc: String)
 
 /** 웹 CATEGORY_NAMES — 업종 고르기 묶음 이름(순서대로). */
 val CATEGORY_NAMES: Map<String, String> = linkedMapOf(
@@ -15,31 +15,31 @@ val CATEGORY_NAMES: Map<String, String> = linkedMapOf(
 
 /** 웹 SHOP_INDUSTRIES — 온보딩·매장 관리·표시어(Labels.kt)의 단일 출처. 사람 진료(병원·치과·한의원)는 웹도 뺐다. */
 val SHOP_INDUSTRIES: List<ShopIndustry> = listOf(
-    ShopIndustry("hair", "헤어샵", "✂️", "beauty"),
-    ShopIndustry("nail", "네일샵", "💅", "beauty"),
-    ShopIndustry("waxing", "왁싱샵", "🪷", "beauty"),
-    ShopIndustry("lash", "속눈썹샵", "👁️", "beauty"),
-    ShopIndustry("skin", "피부관리실", "🧴", "beauty"),
-    ShopIndustry("makeup", "메이크업", "💄", "beauty"),
-    ShopIndustry("tattoo", "반영구·타투", "🖋️", "beauty"),
-    ShopIndustry("restaurant", "음식점", "🍽️", "food"),
-    ShopIndustry("cafe", "카페", "☕", "food"),
-    ShopIndustry("bar", "주점·바", "🍺", "food"),
-    ShopIndustry("vet", "동물병원", "🐾", "medical"),
-    ShopIndustry("gym", "헬스·PT", "💪", "fitness"),
-    ShopIndustry("yoga", "요가·필라테스", "🧘", "fitness"),
-    ShopIndustry("golf", "골프", "⛳", "fitness"),
-    ShopIndustry("dance", "댄스", "🕺", "fitness"),
-    ShopIndustry("academy", "학원", "📚", "class"),
-    ShopIndustry("craft", "공방·클래스", "🎨", "class"),
-    ShopIndustry("tutoring", "과외", "✏️", "class"),
-    ShopIndustry("petgroom", "애견미용", "🐩", "pet"),
-    ShopIndustry("carwash", "세차", "🚗", "repair"),
-    ShopIndustry("repair", "정비·수리", "🔧", "repair"),
-    ShopIndustry("rentalspace", "공간대여", "🏢", "space"),
-    ShopIndustry("practice", "연습실", "🎵", "space"),
-    ShopIndustry("counseling", "상담", "💬", "counsel"),
-    ShopIndustry("etc", "기타", "🏪", "etc"),
+    ShopIndustry("hair", "헤어샵", "✂️", "beauty", "커트·펌·염색·클리닉"),
+    ShopIndustry("nail", "네일샵", "💅", "beauty", "젤네일·케어·아트"),
+    ShopIndustry("waxing", "왁싱샵", "🪷", "beauty", "바디·페이스 왁싱"),
+    ShopIndustry("lash", "속눈썹샵", "👁️", "beauty", "연장·펌·리무브"),
+    ShopIndustry("skin", "피부관리실", "🧴", "beauty", "기본·스페셜·클렌징"),
+    ShopIndustry("makeup", "메이크업", "💄", "beauty", "메이크업·헤어메이크업"),
+    ShopIndustry("tattoo", "반영구·타투", "🖋️", "beauty", "눈썹·아이라인·타투"),
+    ShopIndustry("restaurant", "음식점", "🍽️", "food", "식당·레스토랑"),
+    ShopIndustry("cafe", "카페", "☕", "food", "카페·디저트"),
+    ShopIndustry("bar", "주점·바", "🍺", "food", "바·펍·주점"),
+    ShopIndustry("vet", "동물병원", "🐾", "medical", "반려동물 진료"),
+    ShopIndustry("gym", "헬스·PT", "💪", "fitness", "헬스·퍼스널 트레이닝"),
+    ShopIndustry("yoga", "요가·필라테스", "🧘", "fitness", "요가·필라테스"),
+    ShopIndustry("golf", "골프", "⛳", "fitness", "골프 레슨·연습"),
+    ShopIndustry("dance", "댄스", "🕺", "fitness", "댄스 레슨"),
+    ShopIndustry("academy", "학원", "📚", "class", "학원·교습"),
+    ShopIndustry("craft", "공방·클래스", "🎨", "class", "원데이·정기 클래스"),
+    ShopIndustry("tutoring", "과외", "✏️", "class", "개인·그룹 과외"),
+    ShopIndustry("petgroom", "애견미용", "🐩", "pet", "미용·목욕"),
+    ShopIndustry("carwash", "세차", "🚗", "repair", "세차·디테일링"),
+    ShopIndustry("repair", "정비·수리", "🔧", "repair", "정비·A/S"),
+    ShopIndustry("rentalspace", "공간대여", "🏢", "space", "회의실·파티룸 등"),
+    ShopIndustry("practice", "연습실", "🎵", "space", "합주·연습실"),
+    ShopIndustry("counseling", "상담", "💬", "counsel", "심리·코칭 상담"),
+    ShopIndustry("etc", "기타", "🏪", "etc", "기타 업종"),
 )
 
 /** 웹 getPrimaryIndustry — shopType 은 콤마로 이은 여러 업종일 수 있다. 첫 번째로 아는 업종. */
