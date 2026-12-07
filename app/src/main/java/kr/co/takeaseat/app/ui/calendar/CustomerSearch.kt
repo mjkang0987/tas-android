@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +48,7 @@ import kr.co.takeaseat.app.ui.theme.TasSizes
 fun CustomerSearchButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
+            .minimumInteractiveComponentSize() // 보이는 칸은 32, 누르는 자리는 48(접근성)
             .size(32.dp)
             .clip(TasShapes.RadiusMd)
             .clickable(role = Role.Button, onClick = onClick)
