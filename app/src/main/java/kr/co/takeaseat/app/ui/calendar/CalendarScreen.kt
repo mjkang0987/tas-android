@@ -74,6 +74,7 @@ fun CalendarScreen(
     }
     val upcoming = remember(snapshot.reservations, now) { upcomingReservations(snapshot.reservations, now) }
     var notifying by rememberSaveable { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
 
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) {
         buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors)
@@ -154,7 +155,7 @@ fun CalendarScreen(
         CalendarHeader(view = view, date = date, onDateChange = {
             dateKey = it.toDateKey()
             listDateKey = listDateWithin(LocalDate.parse(listDateKey), it).toDateKey()
-        }, onCreate = { creating = "" }, bell = bellIndicator(todo = 0, soon = upcoming.soon.size), onBell = { notifying = true },
+        }, onCreate = { creating = "" }, bell = bellIndicator(todo = 0, soon = upcoming.soon.size), onBell = { notifying = true }, onSearch = { searching = true },
             assignees = snapshot.assignees, assigneeFilter = filterId, assigneeFilterName = filterName, onAssigneeFilter = { assigneeFilter = it }, assigneeLabel = labels.assignee)
         // 넓은 화면은 왼쪽 메뉴가 보기를 고른다(웹 MobileViewTabs 는 640px 이하만)
         if (LocalAsideToggle.current == null) CalendarViewTabs(selected = view, onSelect = ::selectView)
@@ -228,6 +229,10 @@ fun CalendarScreen(
             onOpenReservation = { details.openReservation(it) },
             onDismiss = { notifying = false },
         )
+    }
+
+    if (searching) {
+        CustomerSearchSheet(snapshot.customers, onSelect = { searching = false; details.openCustomer(it) }, onDismiss = { searching = false })
     }
 
     creating?.let { day ->
