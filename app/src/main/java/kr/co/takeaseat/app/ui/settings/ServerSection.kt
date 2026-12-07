@@ -45,6 +45,7 @@ class ServerSection<T>(
         }
     }
 
+    // shortcut: 화면 범위에서 돌아 보내는 중 화면을 떠나면 요청은 끝나도 성공 토스트가 안 뜬다, 문제 되면 앱 범위 토스트로 옮긴다
     /** 보내고 성공하면 [onOk](응답 본문) 뒤 다시 받기. 실패 문구(서버 `{error}` 가 있으면 그것)는 [onError], 없으면 [fallback] 토스트. */
     fun send(path: String, method: String, body: String, fallback: String = "처리에 실패했습니다.", onError: ((String) -> Unit)? = null, onOk: (String) -> Unit) {
         if (busy) return
@@ -56,7 +57,8 @@ class ServerSection<T>(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 val msg = (e as? ApiError.Server)?.serverMessage ?: fallback
-                if (onError != null) onError(msg) else toast.show(msg, ToastType.Error)
+                // 웹: 서버가 거절한 것만 칸 아래에, 네트워크 실패는 토스트
+                if (onError != null && e !is ApiError.Transport) onError(msg) else toast.show(msg, ToastType.Error)
             } finally {
                 busy = false
             }
