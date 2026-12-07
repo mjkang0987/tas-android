@@ -34,7 +34,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kr.co.takeaseat.app.data.GuestStore
+import kr.co.takeaseat.app.data.ServerStore
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.CustomerEditForm
 import kr.co.takeaseat.app.domain.MEMO_TAG_COLORS
@@ -52,7 +55,9 @@ import kr.co.takeaseat.app.domain.applyCustomerEdit
 import kr.co.takeaseat.app.domain.customerReservationsNewestFirst
 import kr.co.takeaseat.app.domain.buildAssigneeColorMap
 import kr.co.takeaseat.app.domain.buildServiceColorMap
+import kr.co.takeaseat.app.domain.findSimilarCustomers
 import kr.co.takeaseat.app.domain.findTelDuplicate
+import kr.co.takeaseat.app.domain.summarizeCustomerReservations
 import kr.co.takeaseat.app.domain.formatPrice
 import kr.co.takeaseat.app.domain.formatTel
 import kr.co.takeaseat.app.domain.normalizeTel
@@ -81,7 +86,7 @@ private const val PAGE_SIZE = 5
 
 /**
  * 웹 `overlays/CustomerDetail` — 고객 정보 시트. 보기(연락처·적립금·노쇼 / 고객 메모 / 적립금 이력 / 예약 내역)와 수정(이름·연락처·메모 태그).
- * 게스트라 삭제(사장 전용)·병합·분리는 없다(10-4 결정). 삭제(익명)된 고객은 보기만. 규칙은 `domain/CustomerDetail.kt`.
+ * 계정 매장은 수정 중 '비슷한 고객'을 눌러 병합(웹과 같음, 게스트는 없음). 삭제·분리는 없다. 삭제(익명)된 고객은 보기만. 규칙은 `domain/CustomerDetail.kt`.
  */
 @Composable
 fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (Reservation) -> Unit, onDismiss: () -> Unit) {
@@ -103,6 +108,14 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
     var errorSeq by rememberSaveable(customerId) { mutableIntStateOf(0) }
     var dupWith by rememberSaveable(customerId) { mutableStateOf<Int?>(null) } // 같은 번호를 쓰는 다른 고객 번호
     var visibleCount by rememberSaveable(customerId) { mutableIntStateOf(PAGE_SIZE) }
+    // 병합은 서버 API — 계정 매장만(웹 canMergeSimilar)
+    val server = store as? ServerStore
+    var mergeWith by rememberSaveable(customerId) { mutableStateOf<Int?>(null) }
+    val merging = server?.merging?.collectAsState()?.value == true
+    val similar = remember(editing, server, snapshot.customers, form.name, form.tel) {
+        if (editing && server != null) findSimilarCustomers(snapshot.customers, customerId, form.name, form.tel) else emptyList()
+    }
+    val similarSummary = remember(similar, snapshot.reservations) { summarizeCustomerReservations(similar.map { it.customer.id }, snapshot.reservations) }
 
     fun startEdit() { form = CustomerEditForm.of(customer); newTag = ""; error = null; editing = true }
     fun commit() { store.update { applyCustomerEdit(it, customerId, form) }; dupWith = null; error = null; editing = false }
@@ -136,6 +149,9 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
                     TasTextField(label = "연락처", value = form.tel, onValueChange = { form = form.copy(tel = it); error = null },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
                         error = error?.takeIf { errorField == "tel" }, errorKey = errorSeq)
+                    // 웹 '비슷한 고객' — 입력 중 같은 사람일 수 있는 고객. 누르면 '같은 고객인가요?' 창.
+                    // 웹은 이름·연락처 칸에 초점이 있을 때만 띄운다(위에 겹쳐 아래를 가려서). 여기는 아래로 밀어 그려 가리지 않으니 수정 중엔 늘 보인다.
+                    if (similar.isNotEmpty()) SimilarCustomers(similar.map { it.customer }, similarSummary, enabled = !merging) { mergeWith = it }
                     // 웹: 번호가 비어 있으면 네이버 예약 페이지로 가는 길(네이버 유입 고객은 번호가 네이버에만 있다)
                     if (normalizeTel(form.tel).isEmpty()) {
                         // 최신 순이라 첫 건이 가장 최근 예약
@@ -244,6 +260,18 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
         }
     }
 
+    mergeWith?.let { targetId ->
+        val target = snapshot.customers.firstOrNull { it.id == targetId && it.deleted != true }
+        if (target == null || server == null) { LaunchedEffect(targetId) { mergeWith = null }; return@let }
+        CustomerMergeSheet(
+            store = store, source = customer, target = target, merging = merging, skipLabel = "취소",
+            onSkip = { mergeWith = null }, onDismiss = { mergeWith = null },
+            onReservationClick = { mergeWith = null; onReservationClick(it) },
+            // 결과 알림은 앱이 띄운다(매장 notices·errors). 성공하면 이 고객이 사라져 위의 '고객 없음'이 시트를 닫는다
+            onMerge = { server.mergeCustomers(listOf(customerId), targetId) },
+        )
+    }
+
     dupWith?.let { dupId ->
         val match = snapshot.customers.firstOrNull { it.id == dupId }
         DetailSheet(
@@ -257,6 +285,33 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
         ) {
             Text("${match?.name ?: "다른"} 고객과 같은 번호입니다. 다른 분(가족 공유번호 등)이면 다른 고객으로 저장하세요.",
                 color = TasColors.DarkGray, fontSize = TasSizes.MediumFont, lineHeight = 20.sp)
+        }
+    }
+}
+
+/** 웹 StyledSimilarSection — '비슷한 고객' 제목 + 행(이름·번호 / 예약 수·최근·적립금). 행을 누르면 병합 확인. */
+@Composable
+private fun SimilarCustomers(list: List<kr.co.takeaseat.app.domain.Customer>, summary: Map<Int, kr.co.takeaseat.app.domain.CustomerReservationSummary>, enabled: Boolean, onPick: (Int) -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    // 웹 aria-live="polite" — 입력 중 목록이 나타나면 낭독기가 알린다
+    Column(Modifier.fillMaxWidth().border(1.dp, TasColors.LightGray, shape).clip(shape).semantics { liveRegion = LiveRegionMode.Polite }) {
+        Text("비슷한 고객", color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 4.dp).semantics { heading() })
+        list.forEach { c ->
+            val s = summary[c.id]
+            val lastDate = s?.last?.date?.replace('-', '.') ?: "없음"
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = "같은 고객인지 확인") { onPick(c.id) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.name, color = TasColors.Black, fontSize = TasSizes.MediumFont, fontWeight = FontWeight.SemiBold)
+                    Text(if (c.tel.isNotBlank()) formatTel(c.tel) else "연락처 없음", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
+                }
+                Text("예약 ${s?.count ?: 0}건 · 최근 $lastDate · 적립금 ${formatPrice(c.points ?: 0)}", color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont)
+            }
         }
     }
 }

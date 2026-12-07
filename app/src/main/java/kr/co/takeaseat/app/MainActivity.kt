@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kr.co.takeaseat.app.data.GuestStore
 import kr.co.takeaseat.app.data.ServerStore
+import kr.co.takeaseat.app.ui.customers.MergeSuggestionHost
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.data.seedDebugData
 import kr.co.takeaseat.app.ui.calendar.CalendarScreen
@@ -245,6 +246,7 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
     val toast = remember { ToastState() }
     // 계정 매장 저장 실패(서버 데이터로 다시 맞춘 뒤) — 웹 토스트
     LaunchedEffect(store) { store.errors.collect { toast.show(it, ToastType.Error) } }
+    LaunchedEffect(store) { (store as? ServerStore)?.notices?.collect { toast.show(it) } }
     // 예약 안내 보내기 시트 — 앱에 하나(웹 _app 의 ReservationMessageLayer)
     // 화면을 다시 만들면(회전 등) 닫힌다 — 되살리면 되살아난 상세 창 뒤에 깔려 가려졌다(창 순서는 만든 순서). 상세는 남아 다시 누르면 된다
     val messageSheet = remember { MessageSheetState() }
@@ -259,6 +261,8 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
     var asideLogout by rememberSaveable { mutableStateOf(false) }
     val loggedOut = { settingsPage = null; tab = TasTab.Calendar; onGuestLoggedOut() }
     CompositionLocalProvider(LocalToast provides toast, LocalMessageSheet provides messageSheet) {
+        // 웹 Header 의 자동 병합 추천 — 계정 매장만
+        (store as? ServerStore)?.let { MergeSuggestionHost(it) }
         // 웹 641px 이상(펼친 폴드·태블릿) = 아래 탭바 대신 왼쪽 메뉴(웹 Aside). 640 이하 = 지금 그대로.
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > WIDE_MIN

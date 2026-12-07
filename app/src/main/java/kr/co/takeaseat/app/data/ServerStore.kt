@@ -132,6 +132,86 @@ class ServerStore(
         _requests.value = emptyList()
         loadedAt = 0
         while (_errors.tryReceive().isSuccess) Unit // 지난 계정의 실패 문구를 다음 로그인에 띄우지 않게
+        while (_notices.tryReceive().isSuccess) Unit
+    }
+
+    // ---- 고객 병합(웹 자동 추천·고객 수정의 '같은 고객인가요?') ----
+
+    /** 병합 중 — 버튼을 막는다. 매장 쪽에 둬 화면을 다시 만들어도(회전) 두 번 보내지 않는다. */
+    private val _merging = MutableStateFlow(false)
+    val merging: StateFlow<Boolean> = _merging.asStateFlow()
+
+    /** 성공 알림 — 화면이 토스트로 띄운다(실패는 [errors]). 화면이 다시 만들어져도 남는다. */
+    private val _notices = Channel<String>(Channel.BUFFERED)
+    val notices: Flow<String> = _notices.receiveAsFlow()
+
+    /**
+     * 웹 `/api/customers/merge` — [sourceIds] 고객을 [targetId] 로 합친다(예약·적립금이 옮겨지고 source 는 지워진다).
+     * 매장 범위에서 끝까지 가고 결과는 [notices]('병합 완료')·[errors](웹과 같은 실패 문구)로. 이미 병합 중이면 무시한다.
+     * 아직 못 보낸 변경을 먼저 보낸다 — 사라질 고객 앞으로 쌓인 변경이 병합 뒤 거부돼 버려지지 않게.
+     */
+    fun mergeCustomers(sourceIds: List<Int>, targetId: Int) {
+        if (_merging.value) return
+        _merging.value = true
+        val at = epoch
+        scope.launch {
+            try {
+                lock.withLock {
+                    if (ops.isNotEmpty()) drain()
+                    if (at != epoch) return@launch
+                    try {
+                        call("api/customers/merge", "POST", json.encodeToString(MergeBody.serializer(), MergeBody(sourceIds, targetId)))
+                    } catch (e: Abandoned) {
+                        return@launch
+                    } catch (e: Exception) {
+                        _errors.trySend(mergeFailure(e))
+                        return@launch
+                    }
+                    // 다시 받기가 실패해도 지워진 고객이 화면·보낼 기준에 남지 않게 — 그 고객 예약은 남는 고객으로
+                    runCatching { load(); loadedAt = System.currentTimeMillis() }.onFailure {
+                        if (it is Abandoned || at != epoch) return@launch // 로그아웃 — 지운 캐시를 다시 쓰지 않는다
+                        loadedAt = 0
+                        base = base?.let { b -> mergeLocally(b, sourceIds, targetId) }
+                        set(mergeLocally(_snapshot.value, sourceIds, targetId))
+                    }
+                    if (ops.isNotEmpty()) drain()
+                    _notices.trySend("병합 완료")
+                }
+            } finally {
+                _merging.value = false
+            }
+        }
+    }
+
+    private fun mergeFailure(e: Exception) = when (e) {
+        is ApiError.Transport -> "병합 중 네트워크 오류가 발생했습니다."
+        is ApiError.Server -> e.serverMessage?.let { "병합 실패: $it" } ?: "병합 실패 (오류 ${e.status})"
+        is ApiError.Forbidden -> "병합 실패 (오류 403)"
+        is ApiError.NotFound -> "병합 실패 (오류 404)" // shortcut: 404 본문(서버 문구)은 ApiClient 가 버린다 — 필요하면 NotFound 에 본문을 싣는다
+        else -> "병합 실패"
+    }
+
+    private fun mergeLocally(s: LocalDbSnapshot, sourceIds: List<Int>, targetId: Int) = s.copy(
+        customers = s.customers.filterNot { it.id in sourceIds },
+        reservations = s.reservations.map { if (it.customerId in sourceIds) it.copy(customerId = targetId) else it },
+    )
+
+    /** 웹 `/api/customer-merge-skip` GET — 건너뛴 쌍 "마스킹-후보". 못 받으면 null(웹: 그때는 추천을 띄우지 않는다). */
+    suspend fun mergeSkips(): Set<String>? = try {
+        get("api/customer-merge-skip", SkipsBody.serializer()).skips.map { "${it.maskedId}-${it.candidateId}" }.toSet()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+    /** 건너뛰기 = 매장이 "다른 사람"이라고 판단한 것 — 서버에 남긴다. 성공 여부를 돌려준다. */
+    suspend fun skipMerge(maskedId: Int, candidateId: Int): Boolean = try {
+        call("api/customer-merge-skip", "POST", json.encodeToString(Skip.serializer(), Skip(maskedId, candidateId))); true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
     }
 
     // ---- 보내기 ----
@@ -472,6 +552,9 @@ class ServerStore(
     @Serializable private data class Updates(val updates: List<Update>)
     @Serializable private data class StatusBody(val id: Int, val status: String)
     @Serializable private data class PointRefund(val customerId: Int, val balance: Int, val history: PointHistoryEntry)
+    @Serializable private data class MergeBody(val sourceIds: List<Int>, val targetId: Int)
+    @Serializable private data class Skip(val maskedId: Int, val candidateId: Int)
+    @Serializable private data class SkipsBody(val skips: List<Skip> = emptyList())
     @Serializable private data class PatchResult(val pointRefund: PointRefund? = null)
 
     companion object {
