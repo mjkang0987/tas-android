@@ -266,6 +266,7 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                             usePointSystem = snapshot.usePointSystem == true,
                             useMembershipSystem = store is ServerStore && snapshot.useMembershipSystem == true,
                             useCouponSystem = store is ServerStore && snapshot.useCouponSystem == true,
+                            useOnlineBooking = store is ServerStore && snapshot.useOnlineBooking == true,
                             serviceLabel = labels.service,
                             assigneeLabel = labels.assignee,
                             onSelectView = { tab = TasTab.Calendar; calendarCommand = CalendarCommand.SelectView(it) },
@@ -282,6 +283,8 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                                             AsideDestination.Point -> SettingsPage.POINT
                                             AsideDestination.Membership -> SettingsPage.MEMBERSHIP
                                             AsideDestination.Coupon -> SettingsPage.COUPON
+                                            AsideDestination.Booking -> SettingsPage.BOOKING
+                                            AsideDestination.Notice -> SettingsPage.NOTICE
                                             AsideDestination.Message -> SettingsPage.MESSAGE
                                             AsideDestination.Service -> SettingsPage.SERVICE
                                             AsideDestination.Assignee -> SettingsPage.ASSIGNEE
