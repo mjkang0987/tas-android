@@ -238,7 +238,7 @@ fun CustomersScreen(store: TasStore, modifier: Modifier = Modifier, addRequested
 
 /** 웹 HighlightMatch — 검색어가 걸린 구간만 연노랑 바탕(--warning-bg-soft), 글자색은 그대로. 웹의 모서리 2px 는 글자 배경에 줄 수 없다. */
 @Composable
-private fun highlightMatch(text: String, range: IntRange?): AnnotatedString = buildAnnotatedString {
+internal fun highlightMatch(text: String, range: IntRange?): AnnotatedString = buildAnnotatedString {
     append(text)
     if (range != null) addStyle(SpanStyle(background = TasColors.WarningBgSoft), range.first, range.last + 1)
 }
