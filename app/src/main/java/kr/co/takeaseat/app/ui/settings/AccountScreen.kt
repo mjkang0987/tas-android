@@ -68,8 +68,8 @@ fun AccountScreen(session: SessionStore, role: String?, profile: AccountProfile?
                     InfoRow("권한", roleLabel(role))
                 }
                 AccountCard("로그인 계정") {
-                    // 웹 StyledButtonRow — 사이 10
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // 웹 StyledButtonRow — 사이 10. 줄 사이는 0 — 버튼 누르는 자리(48)가 위아래 9씩 커서 보이는 간격은 18
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ActionButton("로그아웃", onClick = session::signOut, tone = ActionTone.Inverse, icon = LogoutIcon)
                         ActionButton("회원탈퇴", onClick = { deleting = true }, tone = ActionTone.DangerSoft)
                     }

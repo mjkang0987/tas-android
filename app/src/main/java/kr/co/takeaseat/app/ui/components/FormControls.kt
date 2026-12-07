@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import android.app.Dialog
 import android.content.Context
@@ -395,12 +396,13 @@ internal val ButtonLine = 14.sp
 /** [Blue] = 웹 --blue-color 채운 버튼(적립금 '충전'). [DangerSoft] = 웹 설정 StyledDeleteBtn(옅은 빨강 바탕 · 빨강 테두리·글자). */
 enum class ActionTone { Default, Primary, Danger, DangerOutline, DangerSoft, Blue, Inverse }
 
-/** 웹 StyledActionButton(모바일) — 30 높이, 7 둥글게, 좌우 10, 12. 채운 것(주·위험)은 흰 글자 600, 나머지 500. */
+/** 웹 StyledActionButton(모바일) — 30 높이, 7 둥글게, 좌우 10, 12. 채운 것(주·위험)은 흰 글자 600, 나머지 500. 누르는 자리는 48(접근성), 보이는 크기는 그대로. */
 @Composable
 fun ActionButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone: ActionTone = ActionTone.Default, enabled: Boolean = true, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(7.dp)
     Box(
         modifier
+            .minimumInteractiveComponentSize()
             .heightIn(min = 30.dp)
             .alpha(if (enabled) 1f else 0.45f) // 웹 &:disabled { opacity: 0.45 } — 누를 수 없는 버튼이 눌릴 것처럼 보이지 않게
             .dropShadow(shape, Shadow(radius = TasSizes.ShadowSmBlur, color = TasColors.ShadowSm, offset = DpOffset(0.dp, TasSizes.ShadowSmOffsetY)))

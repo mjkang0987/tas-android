@@ -97,7 +97,8 @@ private fun MessageTemplateCard(kind: MessageKind, saved: String, onSave: (Strin
     StoreCard(label) {
         TasTextArea(label = "$label 문구", value = draft, onValueChange = { draft = it }, minLines = 7, maxLength = MESSAGE_TEMPLATE_MAX_LENGTH, showLabel = false, modifier = Modifier.focusRequester(field))
         Text("넣을 수 있는 값 (누르면 커서 자리에 들어가요)", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // 줄 사이는 0 — 버튼 누르는 자리(48)가 위아래 9씩 커서 보이는 간격은 18
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             MESSAGE_VARIABLES.forEach { variable ->
                 SmallButton("{$variable}") {
                     // 커서 자리에 넣는다(고른 글이 있으면 바꾼다). 넘치면 끝을 몰래 자르지 않고 알린다.
