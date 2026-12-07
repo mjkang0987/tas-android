@@ -81,6 +81,27 @@ class ServerStoreTest {
         assertTrue(!calls[1].third!!.contains("firstVisitDate")) // 남은 예약이 없으니 비운다
     }
 
+    @Test fun `요청 확정은 book-requests POST 뒤 다시 받는다, 실패는 웹 문구`() {
+        replies["GET api/store"] = """{"useOnlineBooking":true}"""
+        replies["GET api/book-requests"] = """{"requests":[{"id":"r1","legacyId":1,"kind":"new","customerName":"김손님","current":{"date":"2026-12-07","startTime":"10:00","endTime":"11:00","serviceSummary":"커트"}}]}"""
+        val error = runBlocking { store.decideBooking(null, 1, "approve", "  ") }
+        assertEquals(null, error)
+        assertEquals("POST api/book-requests", sent().first())
+        assertEquals("""{"legacyId":1,"decision":"approve"}""", calls[0].third) // 빈 사유는 키 없이
+        assertTrue("GET api/reservations" in sent())
+        assertEquals(listOf("r1"), store.requests.value.map { it.id })
+
+        val failing = ServerStore({ _, _, _ -> throw ApiError.Server(500, null) }, tempFile(), Dispatchers.Unconfined, confirmed = base)
+        assertEquals("처리에 실패했습니다. 잠시 후 다시 시도해 주세요.", runBlocking { failing.decideBooking("r1", null, "reject", null) })
+    }
+
+    @Test fun `온라인 예약을 끈 매장은 요청을 받지 않는다`() {
+        runBlocking { store.decideBooking("r1", null, "reject", "사유") }
+        assertTrue("GET api/book-requests" !in sent())
+        assertTrue(calls[0].third!!.contains("\"reason\":\"사유\""))
+        assertEquals(emptyList<Any>(), store.requests.value)
+    }
+
     @Test fun `되돌리기도 PATCH`() {
         val cancelled = changeReservationStatus(base, 1, ReservationStatus.NOSHOW)
         push(cancelled, restoreReservation(cancelled, 1))
