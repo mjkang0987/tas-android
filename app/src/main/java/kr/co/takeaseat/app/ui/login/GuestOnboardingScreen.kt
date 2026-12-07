@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -113,9 +116,11 @@ fun GuestOnboardingScreen(
     fun go(step: Int) { draft = draft.copy(step = step) }
     val prev = when (draft.step) { 5 -> 3; 3 -> if (skipServiceStep) 1 else 2; 2 -> 1; else -> 0 }
     BackHandler(enabled = draft.step > 0) { go(prev) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(draft.step) { scroll.scrollTo(0) } // 단계가 바뀌면 단계 이름부터 보이게
 
     Box(
-        Modifier.fillMaxSize().background(TasColors.Surface).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize().background(TasColors.Surface).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(scroll),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -336,8 +341,10 @@ private fun AssigneesStep(assignees: List<Assignee>, onChange: (List<Assignee>) 
         ) {
             Box(Modifier.size(12.dp).background(hexColor(color), CircleShape))
             if (editingId == a.id) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focus.requestFocus() } // 웹 autoFocus
                 TasTextField(label = "담당자명", value = editName, onValueChange = { editName = it; error = null },
-                    placeholder = "담당자명", showLabel = false, modifier = Modifier.weight(1f))
+                    placeholder = "담당자명", showLabel = false, modifier = Modifier.weight(1f).focusRequester(focus))
                 if (assignees.size > 1) ActionButton("삭제", tone = ActionTone.DangerSoft, modifier = Modifier.heightIn(min = 48.dp), onClick = { removing = a.id })
                 ActionButton("완료", tone = ActionTone.Primary, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     // 이름을 비우거나 다른 담당자와 겹치면 닫지 않는다(웹은 그대로 두어 빈 이름 담당자가 저장된다)
@@ -350,7 +357,7 @@ private fun AssigneesStep(assignees: List<Assignee>, onChange: (List<Assignee>) 
                     if (error == null) { onChange(assignees.map { if (it.id == a.id) it.copy(name = n) else it }); editingId = null }
                 })
             } else {
-                Text(a.name, color = TasColors.Black, fontSize = TasSizes.Font, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).heightIn(min = 36.dp).padding(top = 8.dp))
+                Text(a.name, color = TasColors.Black, fontSize = TasSizes.Font, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 ActionButton("수정", modifier = Modifier.heightIn(min = 48.dp), onClick = { editingId = a.id; editName = a.name; adding = false; error = null })
             }
         }
@@ -358,7 +365,10 @@ private fun AssigneesStep(assignees: List<Assignee>, onChange: (List<Assignee>) 
     if (!adding) error?.let { FieldError(it) }
     if (adding) {
         Column(Modifier.fillMaxWidth().background(TasColors.Black10, RoundedCornerShape(10.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TasTextField(label = "담당자명", value = newName, onValueChange = { newName = it; error = null }, placeholder = "담당자명 *", showLabel = false)
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() } // 웹 autoFocus
+            TasTextField(label = "담당자명", value = newName, onValueChange = { newName = it; error = null }, placeholder = "담당자명 *", showLabel = false,
+                modifier = Modifier.focusRequester(focus))
             error?.let { FieldError(it) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
                 ActionButton("취소", onClick = { adding = false; newName = ""; error = null }, modifier = Modifier.heightIn(min = 48.dp))
