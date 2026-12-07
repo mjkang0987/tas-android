@@ -69,7 +69,7 @@ internal fun ReservationInfoCard(
     assigneeName: String,
     assigneeColor: Color,
     displayPrice: Int,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?, // null 이면 누를 수 없는 카드(병합 창 자동 추천처럼 열 상세가 없는 곳)
     customerName: String? = null,
     isNewCustomer: Boolean = false,
     showDate: Boolean = true,
@@ -93,13 +93,13 @@ internal fun ReservationInfoCard(
                 drawRoundRect(border, topLeft = Offset(thin / 2, thin / 2), size = Size(size.width - thin, size.height - thin), cornerRadius = CornerRadius(8.dp.toPx()), style = Stroke(thin))
                 drawRect(bar, size = Size(4.dp.toPx(), size.height)) // 왼쪽 4 막대(웹 border-left 4px)
             }
-            .clickable(role = Role.Button, onClick = onClick)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             // 카드 한 장을 한 번에 읽는다
             .clearAndSetSemantics {
                 val who = customerName?.let { (if (isNewCustomer) "신규 " else "") + it + " " }.orEmpty()
                 val day = if (showDate) "${reservation.date} " else ""
                 contentDescription = "$day${reservation.startTime}~${reservation.endTime} $who${reservation.service} $assigneeName $stateLabel ${formatPrice(displayPrice)}"
-                onClick { onClick(); true }
+                if (onClick != null) onClick { onClick(); true }
                 // 카드를 한 덩어리로 읽어 이름 링크엔 못 닿는다 — 낭독기 동작으로 고객 정보를 연다
                 if (onCustomerClick != null) customActions = listOf(CustomAccessibilityAction("고객 정보 보기") { onCustomerClick(); true })
             }
