@@ -91,6 +91,9 @@ fun BookingSettingsScreen(store: ServerStore, modifier: Modifier = Modifier) {
     val allServices = snapshot.services.map { it.name }
 
     var loading by remember { mutableStateOf(true) }
+    // 서버 값을 받았는지 — 못 받은 채 저장하면 안내문구·노출 서비스·웹에서 넣은 번역이 기본값으로 덮인다
+    var fetched by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf(0) }
     var saving by remember { mutableStateOf(false) }
     var original by remember { mutableStateOf(JsonObject(emptyMap())) }
     var slug by rememberSaveable { mutableStateOf("") }
@@ -107,7 +110,8 @@ fun BookingSettingsScreen(store: ServerStore, modifier: Modifier = Modifier) {
     var bookable by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var loaded by rememberSaveable { mutableStateOf(false) } // 회전 뒤 고치던 값을 서버 값으로 덮지 않게
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(attempt) {
+        loading = true
         try {
             val data = GuestStore.json.parseToJsonElement(store.request("api/store", "GET")).jsonObject
             val bs = (data["bookingSettings"] as? JsonObject) ?: JsonObject(emptyMap())
@@ -128,9 +132,10 @@ fun BookingSettingsScreen(store: ServerStore, modifier: Modifier = Modifier) {
                 bookable = (bs["bookableServiceNames"] as? JsonArray)?.map { it.jsonPrimitive.content }
                 loaded = true
             }
+            fetched = true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            // 웹도 받기 실패는 조용히 기본값 — 대신 저장을 막지 않는다
+            // 웹은 조용히 기본값으로 저장까지 열어 두지만, 여기선 덮어쓰지 않게 저장을 막고 다시 받기를 둔다
         } finally {
             loading = false
         }
@@ -213,7 +218,7 @@ fun BookingSettingsScreen(store: ServerStore, modifier: Modifier = Modifier) {
                         TasTextField(label = "영문 매장명 (필수)", value = slug, onValueChange = { slug = it; check = SlugCheck.Idle }, placeholder = "예) mystore",
                             enabled = !loading, modifier = Modifier.weight(1f))
                         ActionButton(if (check == SlugCheck.Checking) "확인 중…" else "중복 확인", enabled = !loading && slugValid && check != SlugCheck.Checking,
-                            onClick = ::checkSlug, modifier = Modifier.heightIn(min = 40.dp))
+                            onClick = ::checkSlug, modifier = Modifier.heightIn(min = 48.dp))
                     }
                     when {
                         slugFormatInvalid -> FieldError("영문 소문자·숫자·하이픈 3~32자, 하이픈으로 시작·끝 불가.")
@@ -259,7 +264,7 @@ fun BookingSettingsScreen(store: ServerStore, modifier: Modifier = Modifier) {
                         allServices.forEach { name ->
                             val checked = bookable == null || name in bookable!!
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                     .toggleable(checked, enabled = !loading, role = Role.Checkbox) { bookable = toggleBookableService(bookable, allServices, name) },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -270,8 +275,10 @@ fun BookingSettingsScreen(store: ServerStore, modifier: Modifier = Modifier) {
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    ActionButton(if (saving) "저장 중..." else "저장", tone = ActionTone.Primary, enabled = !saving && !loading, onClick = ::save)
+                if (!loading && !fetched) FieldError("설정을 불러오지 못했어요. 다시 불러온 뒤 저장해 주세요.")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    if (!loading && !fetched) ActionButton("다시 불러오기", onClick = { attempt++ })
+                    ActionButton(if (saving) "저장 중..." else "저장", tone = ActionTone.Primary, enabled = !saving && !loading && fetched, onClick = ::save)
                 }
             }
         }
@@ -293,7 +300,7 @@ private fun Ok(text: String) {
 @Composable
 internal fun CheckRow(checked: Boolean, label: String, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 40.dp).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
