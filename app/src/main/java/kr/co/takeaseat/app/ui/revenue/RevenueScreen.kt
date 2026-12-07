@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -409,6 +410,7 @@ private fun ExportButton(onClick: () -> Unit) {
     Box(
         Modifier
             .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp) // 누르는 자리 48(보이는 단추는 28)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "매출 내려받기" },
         contentAlignment = Alignment.Center,
