@@ -214,7 +214,7 @@ fun PointManageScreen(store: TasStore, modifier: Modifier = Modifier) {
 
 /** 웹 StyledTabButton — 30 높이, 최소 72, 고른 것 옅은 파랑 + 파랑 테두리 · 굵게. */
 @Composable
-private fun TabChip(text: String, selected: Boolean, onClick: () -> Unit) {
+internal fun TabChip(text: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     Box(
         Modifier
@@ -232,14 +232,14 @@ private fun TabChip(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EmptyText(padding: Int) {
+internal fun EmptyText(padding: Int) {
     Text("등록된 데이터가 없습니다", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().padding(padding.dp))
 }
 
 /** 웹 cardSurfaceStyle — 1px 옅은 회색, 8 둥글게, 흰 바탕, 그림자 sm. */
 @Composable
-private fun SurfaceCard(padding: PaddingValues, modifier: Modifier = Modifier, gap: Int = 10, content: @Composable ColumnScope.() -> Unit) {
+internal fun SurfaceCard(padding: PaddingValues, modifier: Modifier = Modifier, gap: Int = 10, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Column(
         modifier

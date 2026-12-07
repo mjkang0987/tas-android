@@ -2,10 +2,12 @@ package kr.co.takeaseat.app.data
 
 import android.content.Context
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -103,6 +105,15 @@ class ServerStore(
             }
         }
     }
+
+    /**
+     * 스냅샷에 없는 계정 전용 화면(회원권·쿠폰·공지 등)이 서버를 바로 부른다. 화면이 닫혀도 보낸 요청은 끝까지 간다(매장 범위).
+     * 기다리는 사이 로그아웃하면 CancellationException — 지난 계정 결과를 화면에 쓰지 않게. 실패는 [ApiError].
+     */
+    suspend fun request(path: String, method: String, body: String? = null): String =
+        scope.async {
+            try { call(path, method, body) } catch (_: Abandoned) { throw CancellationException("로그아웃") }
+        }.await()
 
     /** 로그아웃 — 계정 데이터를 기기에 남기지 않는다. 보내는 중이던 것도 결과를 버린다. */
     fun clear() {

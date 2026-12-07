@@ -60,7 +60,7 @@ class AsideToggle(val open: Boolean, val toggle: () -> Unit)
 val LocalAsideToggle = compositionLocalOf<AsideToggle?> { null }
 
 /** 왼쪽 메뉴에서 고를 수 있는 곳 — 웹 `SETTINGS_SUBMENU`(매출·매장·적립금·서비스·담당자·고객 명단) + 앱 전용 예약 알림(설정 메뉴 화면). */
-enum class AsideDestination { Revenue, Store, Point, Message, Service, Assignee, Customers, Account, AppSettings }
+enum class AsideDestination { Revenue, Store, Point, Membership, Message, Service, Assignee, Customers, Account, AppSettings }
 
 /** 로그인한 계정 — 웹 Aside 의 별명·이메일(누르면 계정 관리). [staff] 면 웹처럼 고객 명단·계정 관리만. */
 data class AsideAccount(val name: String?, val email: String?, val staff: Boolean)
@@ -79,6 +79,7 @@ fun AsideMenu(
     calendarView: CalendarView,
     settingsPage: String?,
     usePointSystem: Boolean,
+    useMembershipSystem: Boolean = false, // 계정 매장에서 켰을 때만(게스트는 감춘다)
     serviceLabel: String,
     assigneeLabel: String,
     onSelectView: (CalendarView) -> Unit,
@@ -143,6 +144,9 @@ fun AsideMenu(
                     SubItem(TabIconKind.Store, "매장 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.STORE) { onOpen(AsideDestination.Store) }
                     if (usePointSystem) {
                         SubItem(TabIconKind.Point, "적립금 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.POINT) { onOpen(AsideDestination.Point) }
+                    }
+                    if (useMembershipSystem) {
+                        SubItem(TabIconKind.Membership, "회원권 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.MEMBERSHIP) { onOpen(AsideDestination.Membership) }
                     }
                     SubItem(TabIconKind.Message, "안내 메시지", active = tab == TasTab.Settings && settingsPage == SettingsPage.MESSAGE) { onOpen(AsideDestination.Message) }
                     SubItem(TabIconKind.Service, "$serviceLabel 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.SERVICE) { onOpen(AsideDestination.Service) }
