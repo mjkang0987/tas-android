@@ -70,8 +70,6 @@ import kr.co.takeaseat.app.ui.components.ActionButton
 import kr.co.takeaseat.app.ui.components.ActionTone
 import kr.co.takeaseat.app.ui.components.DetailSheet
 import kr.co.takeaseat.app.ui.components.FieldError
-import kr.co.takeaseat.app.ui.components.LocalToast
-import kr.co.takeaseat.app.ui.components.ToastType
 import kr.co.takeaseat.app.ui.components.TasTextField
 import kr.co.takeaseat.app.ui.components.hexColor
 import kr.co.takeaseat.app.ui.theme.TasColors
@@ -113,8 +111,7 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
     // 병합은 서버 API — 계정 매장만(웹 canMergeSimilar)
     val server = store as? ServerStore
     var mergeWith by rememberSaveable(customerId) { mutableStateOf<Int?>(null) }
-    var merging by remember { mutableStateOf(false) }
-    val toast = LocalToast.current
+    val merging = server?.merging?.collectAsState()?.value == true
     val similar = remember(editing, server, snapshot.customers, form.name, form.tel) {
         if (editing && server != null) findSimilarCustomers(snapshot.customers, customerId, form.name, form.tel) else emptyList()
     }
@@ -270,15 +267,8 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
             store = store, source = customer, target = target, merging = merging, skipLabel = "취소",
             onSkip = { mergeWith = null }, onDismiss = { mergeWith = null },
             onReservationClick = { mergeWith = null; onReservationClick(it) },
-            onMerge = {
-                merging = true
-                // 결과는 매장 쪽에서 끝까지 — 이 고객이 사라져 시트가 먼저 닫혀도 알림은 뜬다
-                server.mergeCustomers(listOf(customerId), targetId) { failed ->
-                    merging = false
-                    if (failed != null) toast.show(failed, ToastType.Error)
-                    else { toast.show("병합 완료"); mergeWith = null; onDismiss() }
-                }
-            },
+            // 결과 알림은 앱이 띄운다(매장 notices·errors). 성공하면 이 고객이 사라져 위의 '고객 없음'이 시트를 닫는다
+            onMerge = { server.mergeCustomers(listOf(customerId), targetId) },
         )
     }
 

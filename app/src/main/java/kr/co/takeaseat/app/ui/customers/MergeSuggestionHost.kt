@@ -34,7 +34,7 @@ fun MergeSuggestionHost(server: ServerStore) {
     var skipped by remember { mutableStateOf<Set<String>?>(null) }
     // 남은 추천 — 보여 준 건은 값으로 뺀다(번호로 넘기면 목록이 새로 바뀔 때 건너뛰는 건이 생긴다)
     var queue by remember { mutableStateOf<List<CustomerMergePair>>(emptyList()) }
-    var merging by remember { mutableStateOf(false) }
+    val merging by server.merging.collectAsState()
     val signature = remember(snapshot.customers) { snapshot.customers.joinToString("|") { "${it.id}:${it.name}:${it.tel}:${it.deleted}" } }
 
     LaunchedEffect(signature) {
@@ -66,12 +66,7 @@ fun MergeSuggestionHost(server: ServerStore) {
                 }
             }
         },
-        onMerge = {
-            merging = true
-            server.mergeCustomers(listOf(pair.maskedId), pair.candidateId) { failed ->
-                merging = false
-                if (failed != null) toast.show(failed, ToastType.Error) else { toast.show("병합 완료"); done() }
-            }
-        },
+        // 결과 알림은 앱이(매장 notices·errors). 성공하면 마스킹 고객이 사라져 위 '무효'가 다음 건으로 넘긴다
+        onMerge = { server.mergeCustomers(listOf(pair.maskedId), pair.candidateId) },
     )
 }

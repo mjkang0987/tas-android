@@ -61,6 +61,35 @@ class ServerStoreTest {
     }
 
     private fun push(prev: LocalDbSnapshot, next: LocalDbSnapshot) = runBlocking { store.push(prev, next) }
+
+    @Test fun `병합은 못 보낸 변경을 먼저 보내고, 다시 받기가 실패하면 지운 고객 예약을 남는 고객으로 옮겨 둔다`() {
+        val two = base.copy(customers = base.customers + Customer(2, "김*손", ""), reservations = listOf(paid.copy(customerId = 2)))
+        var failLoads = false
+        val s = ServerStore(
+            transport = { path, method, body ->
+                calls += Triple(path, method, body)
+                if (method == "GET" && failLoads) throw ApiError.Transport(java.io.IOException("offline"))
+                "{}"
+            },
+            cacheFile = tempFile(), dispatcher = Dispatchers.Unconfined, confirmed = two,
+        )
+        failLoads = true
+        s.mergeCustomers(listOf(2), 1)
+        assertEquals(listOf("POST api/customers/merge", "GET api/services"), sent())
+        assertEquals(listOf(1), s.snapshot.value.customers.map { it.id })
+        assertEquals(1, s.snapshot.value.reservations.single().customerId)
+        assertEquals("병합 완료", runBlocking { s.notices.first() })
+        assertEquals(false, s.merging.value)
+    }
+
+    @Test fun `병합 실패는 웹 문구로 errors 에`() {
+        val s = ServerStore(
+            transport = { _, _, _ -> throw ApiError.Server(400, "Deleted customer cannot be merged") },
+            cacheFile = tempFile(), dispatcher = Dispatchers.Unconfined, confirmed = base,
+        )
+        s.mergeCustomers(listOf(1), 2)
+        assertEquals("병합 실패: Deleted customer cannot be merged", runBlocking { s.errors.first() })
+    }
     private fun sent() = calls.map { "${it.second} ${it.first}" }
 
     @Test fun `취소는 PATCH — 서버가 돌려준 환급 줄로 바꾸고 앱이 만든 환급 줄은 올리지 않는다`() {
