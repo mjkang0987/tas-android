@@ -91,6 +91,10 @@ import kr.co.takeaseat.app.data.SessionState
 import kr.co.takeaseat.app.data.SessionStore
 import kr.co.takeaseat.app.ui.components.ActionButton
 import kr.co.takeaseat.app.ui.login.LoginScreen
+import kr.co.takeaseat.app.ui.login.GuestConsentScreen
+import kr.co.takeaseat.app.ui.login.GuestOnboardingScreen
+import kr.co.takeaseat.app.domain.completeGuestOnboarding
+import kr.co.takeaseat.app.domain.guestNeedsOnboarding
 
 class MainActivity : ComponentActivity() {
     // 예약 알림을 눌러 열었을 때 띄울 예약 — 상세를 연 뒤 비운다
@@ -126,10 +130,34 @@ class MainActivity : ComponentActivity() {
                         LoginScreen(authenticating, error, onLogin = { provider, invite -> openLogin(session.beginSignIn(provider, invite)) }, onGuest = session::enterGuest)
                     }
                     SessionState.Guest -> {
-                        // 디버그 예시 데이터는 게스트로 들어온 뒤에만 — 먼저 넣으면 '게스트로 쓰던 기기'로 보여 로그인 화면이 안 뜬다
-                        LaunchedEffect(Unit) { seedDebugData(store) }
-                        TasApp(store, openReservationId, onReservationOpened = { openReservationId = null }, onGuestLoggedOut = session::leaveGuest,
-                            onLinkAccount = session::linkAccount.takeIf { BuildConfig.LOGIN_ENABLED })
+                        // 웹 게스트 진입 순서: 약관 동의 → 온보딩 → 메인
+                        val consented by session.guestConsented.collectAsState()
+                        val snapshot by store.snapshot.collectAsState()
+                        // 예전 앱은 온보딩 없이 빈 매장으로 시작했다 — 쓰던 데이터가 있으면 온보딩을 마친 것으로(로그인 때 이관도 onboarded 를 본다)
+                        LaunchedEffect(snapshot.onboarded) {
+                            if (!snapshot.onboarded && !guestNeedsOnboarding(snapshot)) store.update { it.copy(onboarded = true) }
+                        }
+                        when {
+                            !consented -> GuestConsentScreen(
+                                onAgree = { session.agreeGuestTerms(permanent = !guestNeedsOnboarding(snapshot)) },
+                                onDecline = session::leaveGuest,
+                                onView = { slug -> runCatching { CustomTabsIntent.Builder().build().launchUrl(this, Uri.parse("${AppConfig.apiBaseUrl}/$slug")) } },
+                            )
+                            guestNeedsOnboarding(snapshot) -> GuestOnboardingScreen(
+                                onComplete = { name, types, services, assignees ->
+                                    store.update { completeGuestOnboarding(it, name, types, services, assignees) }
+                                    session.recordGuestTerms() // 웹: 서비스 개시 때 동의를 영구 기록
+                                },
+                                onSkip = {
+                                    // 디버그 빌드는 '건너뛰기'로 예시 데이터가 든 매장을 연다(릴리스는 아무것도 안 함)
+                                    seedDebugData(store)
+                                    store.update { it.copy(onboarded = true) }
+                                    session.recordGuestTerms()
+                                },
+                            )
+                            else -> TasApp(store, openReservationId, onReservationOpened = { openReservationId = null }, onGuestLoggedOut = session::leaveGuest,
+                                onLinkAccount = session::linkAccount.takeIf { BuildConfig.LOGIN_ENABLED })
+                        }
                     }
                     is SessionState.SignedIn -> {
                         val server = remember { ServerStore.forApp(this) }
