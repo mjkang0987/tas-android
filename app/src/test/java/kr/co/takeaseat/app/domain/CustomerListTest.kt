@@ -86,4 +86,18 @@ class CustomerListTest {
         // 태그가 없던 고객도 추가된다
         assertEquals(1, addMemoTag(snap.copy(customers = listOf(Customer(id = 1, name = "김", tel = "010"))), 1, "a", "#4285F4").customers.single().memoTags!!.size)
     }
+
+    @Test fun `헤더 고객 검색 - 웹 HeaderSearchLayer 와 같은 조건`() {
+        val list = listOf(
+            Customer(1, "김민지", "01012345678"), Customer(2, "Bob", "01099990000"),
+            Customer(3, "가람", "01055556666"), Customer(4, "김민지", "", deleted = true),
+        )
+        fun ids(q: String) = headerSearchCustomers(list, q).map { it.id }
+        assertEquals(listOf(2, 3, 1), ids("")) // 삭제 고객 빼고 이름순
+        assertEquals(listOf(1), ids(" 민지 ")) // 앞뒤 공백 무시
+        assertEquals(listOf(1), ids("ㄱㅁㅈ"))
+        assertEquals(listOf(2), ids("9999"))
+        assertEquals(emptyList<Int>(), ids("bob")) // 웹처럼 대소문자 구분
+        assertEquals(emptyList<Int>(), ids("010-1234")) // 웹처럼 하이픈 그대로
+    }
 }

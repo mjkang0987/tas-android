@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +73,7 @@ fun NotificationBell(count: Int, dot: Boolean, onClick: () -> Unit, modifier: Mo
     }
     Box(
         modifier
+            .minimumInteractiveComponentSize() // 보이는 칸은 32, 누르는 자리는 48(접근성)
             .size(32.dp)
             .clip(TasShapes.RadiusMd)
             .clickable(role = Role.Button, onClick = onClick)
