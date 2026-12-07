@@ -1,6 +1,9 @@
 package kr.co.takeaseat.app.data
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
 import java.net.URI
 import java.net.URLDecoder
 import java.util.Base64
@@ -28,6 +31,18 @@ data class AccountDeletion(val loading: Boolean = false, val error: String? = nu
 
 /** 웹 isLoggedInStaff — 오너가 아닌 로그인 계정. 계정이 없으면(게스트) false. */
 fun isStaff(role: String?): Boolean = !role.isNullOrEmpty() && role != "owner" // 권한을 못 읽은 토큰으로 오너 화면을 막지 않는다
+
+/** 지금 계정의 권한 — 토큰의 권한, 못 읽었으면 서버(account/me)가 준 권한. 게스트는 null. */
+@Composable
+fun currentRole(session: SessionStore?): String? {
+    val signedIn = session?.state?.collectAsState()?.value as? SessionState.SignedIn
+    val profile = session?.profile?.collectAsState()?.value
+    return signedIn?.user?.role?.takeIf { it.isNotEmpty() } ?: profile?.role
+}
+
+/** 화면이 매장만 들고 있을 때 — 계정 매장이면 앱 세션의 권한. */
+@Composable
+fun currentRole(store: TasStore): String? = currentRole(if (store is ServerStore) SessionStore.forApp(LocalContext.current) else null)
 
 sealed interface SessionState {
     data object Loading : SessionState

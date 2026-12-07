@@ -61,6 +61,7 @@ import kr.co.takeaseat.app.data.ServerStore
 import kr.co.takeaseat.app.data.SessionState
 import kr.co.takeaseat.app.data.SessionStore
 import kr.co.takeaseat.app.data.isStaff
+import kr.co.takeaseat.app.data.currentRole
 import androidx.compose.ui.text.style.TextOverflow
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.storeLabels
@@ -102,8 +103,7 @@ fun SettingsScreen(
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     var showGuide by rememberSaveable { mutableStateOf(false) }
     val profile = session?.profile?.collectAsState()?.value
-    // 토큰의 권한, 못 읽었으면 서버(account/me)가 준 권한
-    val role = (session?.state?.collectAsState()?.value as? SessionState.SignedIn)?.user?.role?.takeIf { it.isNotEmpty() } ?: profile?.role
+    val role = currentRole(session)
     val staff = isStaff(role)
     // 웹 isSettingsMenuVisible — 멤버는 계정 관리 말고 하위 화면에 들어가지 않는다(안내 메시지 시트의 '문구 수정' 등 다른 길로 와도 메뉴)
     val shown = if (staff && page != SettingsPage.ACCOUNT) null else page
