@@ -4,11 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -74,7 +75,6 @@ import kr.co.takeaseat.app.ui.components.TasTextField
 import kr.co.takeaseat.app.ui.components.hexColor
 import kr.co.takeaseat.app.ui.settings.AddServiceButton
 import kr.co.takeaseat.app.ui.settings.ConfirmSheet
-import kr.co.takeaseat.app.ui.settings.SmallButton
 import kr.co.takeaseat.app.ui.theme.TasColors
 import kr.co.takeaseat.app.ui.theme.TasSizes
 
@@ -133,7 +133,7 @@ fun GuestOnboardingScreen(
                     onSkip = { draft = draft.copy(services = emptyList(), step = 3) },
                     onNext = {
                         // 웹 handleStep1Next — 업종을 고를 때마다 추천 서비스로 다시 채운다
-                        draft = if (skipServiceStep) draft.copy(step = 3) else draft.copy(services = onboardingServices(real), step = 2)
+                        draft = if (skipServiceStep) draft.copy(services = emptyList(), step = 3) else draft.copy(services = onboardingServices(real), step = 2)
                     })
                 2 -> ServicesStep(draft.services, onboardingCategoryColors(real), onChange = { draft = draft.copy(services = it) },
                     onBack = { go(prev) }, onSkip = { draft = draft.copy(services = emptyList(), step = 3) }, onNext = { go(3) })
@@ -163,13 +163,20 @@ private fun StepDots(steps: List<Int>, current: Int) {
     }
 }
 
-/** 웹 StyledNavRow — 이전 · 건너뛰기 · 다음(주 버튼). 넓지 않으면 다음 줄로. */
+/** 웹 StyledNavRow — 이전(왼쪽 끝, 테두리) · 건너뛰기(글자만) · 다음(채운 주 버튼). [centered] 는 완료 단계. */
 @Composable
-private fun NavRow(onBack: (() -> Unit)?, onSkip: (() -> Unit)?, next: String, onNext: () -> Unit, nextEnabled: Boolean = true) {
-    FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        onBack?.let { ActionButton("← 이전", onClick = it, modifier = Modifier.heightIn(min = 44.dp)) }
-        onSkip?.let { ActionButton("건너뛰기", onClick = it, modifier = Modifier.heightIn(min = 44.dp)) }
-        ActionButton(next, onClick = onNext, tone = ActionTone.Primary, enabled = nextEnabled, modifier = Modifier.heightIn(min = 44.dp))
+private fun NavRow(onBack: (() -> Unit)?, onSkip: (() -> Unit)?, next: String, onNext: () -> Unit, nextEnabled: Boolean = true, centered: Boolean = false) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, if (centered) Alignment.CenterHorizontally else Alignment.End),
+    ) {
+        onBack?.let { ActionButton("← 이전", onClick = it, modifier = Modifier.heightIn(min = 48.dp)) }
+        if (onBack != null && !centered) Spacer(Modifier.weight(1f))
+        onSkip?.let {
+            Text("건너뛰기", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont,
+                modifier = Modifier.heightIn(min = 48.dp).wrapContentHeight().clickable(role = Role.Button, onClick = it).padding(horizontal = 12.dp))
+        }
+        ActionButton(next, onClick = onNext, tone = ActionTone.Primary, enabled = nextEnabled, modifier = Modifier.heightIn(min = 48.dp))
     }
 }
 
@@ -250,6 +257,7 @@ private fun ServicesStep(services: List<ServiceItem>, categoryColors: Map<String
     var duration by rememberSaveable { mutableStateOf("") }
     var price by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
     val grouped = services.groupBy { it.category }
     val colorMap = remember(services, categoryColors) { buildServiceColorMap(services, categoryColors) }
     SectionNote("서비스 변경, 추가는 초기 매장 설정 완료 이후 언제든 가능합니다.", "업종별 기본 서비스 목록입니다.")
@@ -266,7 +274,7 @@ private fun ServicesStep(services: List<ServiceItem>, categoryColors: Map<String
                         if (meta.isNotEmpty()) Text(meta, color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
                     }
                     Box(
-                        Modifier.size(48.dp).toggleable(false, role = Role.Button) { onChange(services.filter { it.name != item.name }) }
+                        Modifier.size(48.dp).clickable(role = Role.Button) { removing = item.name }
                             .semantics { contentDescription = "${item.name} 삭제" },
                         contentAlignment = Alignment.Center,
                     ) { Text("×", color = TasColors.DarkGray2, fontSize = 18.sp) }
@@ -290,19 +298,24 @@ private fun ServicesStep(services: List<ServiceItem>, categoryColors: Map<String
             }
             error?.let { FieldError(it) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
-                ActionButton("취소", onClick = { adding = false; error = null })
-                ActionButton("추가", tone = ActionTone.Primary, onClick = {
+                ActionButton("취소", onClick = { adding = false; error = null }, modifier = Modifier.heightIn(min = 48.dp))
+                ActionButton("추가", tone = ActionTone.Primary, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     val (next, e) = addOnboardingService(services, if (isNew) newCategory else category, isNew, name, duration, price)
                     if (e != null) error = e else { onChange(next); adding = false }
                 })
             }
         }
     } else {
-        AddServiceButton("+ 서비스 추가") {
+        AddServiceButton("+ 서비스 추가", Modifier.heightIn(min = 48.dp)) {
             adding = true; category = grouped.keys.firstOrNull().orEmpty(); newCategory = ""; name = ""; duration = ""; price = ""; error = null
         }
     }
     NavRow(onBack = onBack, onSkip = onSkip, next = "적용", onNext = onNext)
+    removing?.let { target ->
+        ConfirmSheet(title = "서비스를 뺄까요?", message = "\"$target\" 서비스를 목록에서 뺍니다.", confirm = "빼기", onDismiss = { removing = null }) {
+            onChange(services.filter { it.name != target }); removing = null
+        }
+    }
 }
 
 @Composable
@@ -310,6 +323,8 @@ private fun AssigneesStep(assignees: List<Assignee>, onChange: (List<Assignee>) 
     var adding by rememberSaveable { mutableStateOf(false) }
     var newName by rememberSaveable { mutableStateOf("") }
     var editingId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var editName by rememberSaveable { mutableStateOf("") } // '완료'를 눌러 검사를 통과해야 목록에 들어간다 — 단계를 떠나면 버린다
+    var removing by rememberSaveable { mutableStateOf<Int?>(null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     SectionNote("담당자 변경, 추가는 초기 매장 설정 완료 이후 언제든 가능합니다.", "담당자를 등록하세요.")
     assignees.forEach { a ->
@@ -321,21 +336,22 @@ private fun AssigneesStep(assignees: List<Assignee>, onChange: (List<Assignee>) 
         ) {
             Box(Modifier.size(12.dp).background(hexColor(color), CircleShape))
             if (editingId == a.id) {
-                TasTextField(label = "담당자명", value = a.name, onValueChange = { v -> onChange(assignees.map { if (it.id == a.id) it.copy(name = v) else it }); error = null },
+                TasTextField(label = "담당자명", value = editName, onValueChange = { editName = it; error = null },
                     placeholder = "담당자명", showLabel = false, modifier = Modifier.weight(1f))
-                if (assignees.size > 1) ActionButton("삭제", tone = ActionTone.DangerSoft, onClick = { onChange(assignees.filter { it.id != a.id }); editingId = null; error = null })
-                ActionButton("완료", tone = ActionTone.Primary, onClick = {
-                    // 이름을 비우거나 다른 담당자와 겹치면 닫지 않는다(웹은 그대로 두지만 빈 이름 담당자가 저장된다)
+                if (assignees.size > 1) ActionButton("삭제", tone = ActionTone.DangerSoft, modifier = Modifier.heightIn(min = 48.dp), onClick = { removing = a.id })
+                ActionButton("완료", tone = ActionTone.Primary, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                    // 이름을 비우거나 다른 담당자와 겹치면 닫지 않는다(웹은 그대로 두어 빈 이름 담당자가 저장된다)
+                    val n = editName.trim()
                     error = when {
-                        a.name.isBlank() -> "담당자 이름을 입력해 주세요."
-                        assignees.any { it.id != a.id && it.name == a.name.trim() } -> "\"${a.name.trim()}\" 담당자는 이미 있습니다."
+                        n.isEmpty() -> "담당자 이름을 입력해 주세요."
+                        assignees.any { it.id != a.id && it.name == n } -> "\"$n\" 담당자는 이미 있습니다."
                         else -> null
                     }
-                    if (error == null) { onChange(assignees.map { if (it.id == a.id) it.copy(name = it.name.trim()) else it }); editingId = null }
+                    if (error == null) { onChange(assignees.map { if (it.id == a.id) it.copy(name = n) else it }); editingId = null }
                 })
             } else {
                 Text(a.name, color = TasColors.Black, fontSize = TasSizes.Font, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).heightIn(min = 36.dp).padding(top = 8.dp))
-                SmallButton("수정") { editingId = a.id; adding = false; error = null }
+                ActionButton("수정", modifier = Modifier.heightIn(min = 48.dp), onClick = { editingId = a.id; editName = a.name; adding = false; error = null })
             }
         }
     }
@@ -345,17 +361,23 @@ private fun AssigneesStep(assignees: List<Assignee>, onChange: (List<Assignee>) 
             TasTextField(label = "담당자명", value = newName, onValueChange = { newName = it; error = null }, placeholder = "담당자명 *", showLabel = false)
             error?.let { FieldError(it) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
-                ActionButton("취소", onClick = { adding = false; newName = ""; error = null })
-                ActionButton("추가", tone = ActionTone.Primary, onClick = {
+                ActionButton("취소", onClick = { adding = false; newName = ""; error = null }, modifier = Modifier.heightIn(min = 48.dp))
+                ActionButton("추가", tone = ActionTone.Primary, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     val (next, e) = addOnboardingAssignee(assignees, newName)
                     if (e != null) error = e else { onChange(next); adding = false; newName = "" }
                 })
             }
         }
     } else if (editingId == null) {
-        AddServiceButton("+ 담당자 추가") { adding = true; error = null }
+        AddServiceButton("+ 담당자 추가", Modifier.heightIn(min = 48.dp)) { adding = true; error = null }
     }
     NavRow(onBack = onBack, onSkip = onNext, next = "다음", onNext = onNext, nextEnabled = editingId == null)
+    removing?.let { id ->
+        ConfirmSheet(title = "담당자를 뺄까요?", message = "\"${assignees.firstOrNull { it.id == id }?.name.orEmpty()}\" 담당자를 목록에서 뺍니다.", confirm = "빼기",
+            onDismiss = { removing = null }) {
+            onChange(assignees.filter { it.id != id }); removing = null; editingId = null; error = null
+        }
+    }
 }
 
 @Composable
@@ -380,5 +402,5 @@ private fun CompleteStep(draft: OnboardingDraft, real: List<String>, onBack: () 
             }
         }
     }
-    NavRow(onBack = onBack, onSkip = null, next = "시작하기", onNext = onStart)
+    NavRow(onBack = onBack, onSkip = null, next = "시작하기", onNext = onStart, centered = true)
 }

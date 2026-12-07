@@ -115,7 +115,8 @@ internal fun ConsentCheckRow(
         }
         if (onView != null) Text(
             "보기", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont, textDecoration = TextDecoration.Underline,
-            modifier = Modifier.heightIn(min = 48.dp).wrapContentHeight().clickable(role = Role.Button, onClickLabel = viewLabel, onClick = onView),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).wrapContentHeight().clickable(role = Role.Button, onClickLabel = viewLabel, onClick = onView),
         )
     }
 }

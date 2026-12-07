@@ -113,8 +113,9 @@ class SessionStore(
 
     /** 게스트 로그아웃(데이터를 지운 뒤) — 웹처럼 로그인 화면으로. 로그인을 숨긴 빌드에서는 빈 게스트 그대로. */
     fun leaveGuest() {
-        prefs.edit().remove(KEY_GUEST).apply()
-        _guestConsented.value = prefs.getString(KEY_GUEST_TERMS, null) == CURRENT_TERMS_VERSION // 이번 실행 동의(ack)는 버린다
+        // 웹 게스트 로그아웃·동의 안 함 — clearGuestTermsAgreed·clearGuestConsentAck: 다시 게스트로 오면 동의부터
+        prefs.edit().remove(KEY_GUEST).remove(KEY_GUEST_TERMS).apply()
+        _guestConsented.value = false
         if (BuildConfig.LOGIN_ENABLED) _state.value = SessionState.SignedOut
     }
 

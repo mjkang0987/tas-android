@@ -275,9 +275,9 @@ internal fun SmallButton(text: String, onClick: () -> Unit) {
 
 /** 웹 StyledAddButton — 꽉 찬 폭, 30 높이, 1px 점선, 6 둥글게, 13. */
 @Composable
-internal fun AddServiceButton(text: String, onClick: () -> Unit) {
+internal fun AddServiceButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .heightIn(min = 30.dp)
             .clip(RoundedCornerShape(6.dp))
