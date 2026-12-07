@@ -119,6 +119,50 @@ class ServerStore(
         while (_errors.tryReceive().isSuccess) Unit // 지난 계정의 실패 문구를 다음 로그인에 띄우지 않게
     }
 
+    // ---- 고객 병합(웹 자동 추천·고객 수정의 '같은 고객인가요?') ----
+
+    /**
+     * 웹 `/api/customers/merge` — [sourceIds] 고객을 [targetId] 로 합친다(예약·적립금이 옮겨지고 source 는 지워진다).
+     * 성공하면 다시 받아 화면을 맞추고 null, 실패하면 웹과 같은 문구. 보내던 변경과 겹치지 않게 잠그고, 창을 닫아도 끝까지 간다.
+     */
+    suspend fun mergeCustomers(sourceIds: List<Int>, targetId: Int): String? = scope.async {
+        lock.withLock {
+            val at = epoch
+            try {
+                call("api/customers/merge", "POST", json.encodeToString(MergeBody.serializer(), MergeBody(sourceIds, targetId)))
+            } catch (e: Abandoned) {
+                throw CancellationException("로그아웃")
+            } catch (e: Exception) {
+                return@async when (e) {
+                    is ApiError.Transport -> "병합 중 네트워크 오류가 발생했습니다."
+                    is ApiError.Server -> e.serverMessage?.let { "병합 실패: $it" } ?: "병합 실패 (오류 ${e.status})"
+                    is ApiError.Forbidden -> "병합 실패 (오류 403)"
+                    is ApiError.NotFound -> "병합 실패 (오류 404)"
+                    else -> "병합 실패"
+                }
+            }
+            if (at != epoch) throw CancellationException("로그아웃")
+            runCatching { load() }
+            loadedAt = System.currentTimeMillis()
+            if (ops.isNotEmpty()) drain()
+        }
+        null
+    }.await()
+
+    /** 웹 `/api/customer-merge-skip` GET — 건너뛴 쌍 "마스킹-후보". 못 받으면 null(웹: 그때는 추천을 띄우지 않는다). */
+    suspend fun mergeSkips(): Set<String>? = try {
+        get("api/customer-merge-skip", SkipsBody.serializer()).skips.map { "${it.maskedId}-${it.candidateId}" }.toSet()
+    } catch (e: Exception) {
+        null
+    }
+
+    /** 건너뛰기 = 매장이 "다른 사람"이라고 판단한 것 — 서버에 남긴다. 성공 여부를 돌려준다. */
+    suspend fun skipMerge(maskedId: Int, candidateId: Int): Boolean = try {
+        call("api/customer-merge-skip", "POST", json.encodeToString(Skip.serializer(), Skip(maskedId, candidateId))); true
+    } catch (e: Exception) {
+        false
+    }
+
     // ---- 보내기 ----
 
     // 쌓인 변경을 한 번에: 서버 상태(base)와 그 위에 변경을 적용한 것의 차이를 보낸다
@@ -173,48 +217,6 @@ class ServerStore(
         set(ops.fold(server) { s, op -> op(s) }) // 받는 동안 생긴 변경은 새 데이터 위에 다시
         _ready.value = true
         _firstLoadError.value = null
-    }
-
-    /**
-     * 웹 `/api/customers/merge` — [sourceIds] 고객을 [targetId] 로 합친다(예약·적립금이 옮겨지고 source 는 지워진다).
-     * 성공하면 다시 받아 화면을 맞추고 null, 실패하면 웹과 같은 문구. 보내던 변경과 겹치지 않게 잠그고, 창을 닫아도 끝까지 간다.
-     */
-    suspend fun mergeCustomers(sourceIds: List<Int>, targetId: Int): String? = scope.async {
-        lock.withLock {
-            val at = epoch
-            try {
-                call("api/customers/merge", "POST", json.encodeToString(MergeBody.serializer(), MergeBody(sourceIds, targetId)))
-            } catch (e: Abandoned) {
-                throw CancellationException("로그아웃")
-            } catch (e: Exception) {
-                return@async when (e) {
-                    is ApiError.Transport -> "병합 중 네트워크 오류가 발생했습니다."
-                    is ApiError.Server -> e.serverMessage?.let { "병합 실패: $it" } ?: "병합 실패 (오류 ${e.status})"
-                    is ApiError.Forbidden -> "병합 실패 (오류 403)"
-                    is ApiError.NotFound -> "병합 실패 (오류 404)"
-                    else -> "병합 실패"
-                }
-            }
-            if (at != epoch) throw CancellationException("로그아웃")
-            runCatching { load() }
-            loadedAt = System.currentTimeMillis()
-            if (ops.isNotEmpty()) drain()
-        }
-        null
-    }.await()
-
-    /** 웹 `/api/customer-merge-skip` GET — 건너뛴 쌍 "마스킹-후보". 못 받으면 null(웹: 그때는 추천을 띄우지 않는다). */
-    suspend fun mergeSkips(): Set<String>? = try {
-        get("api/customer-merge-skip", SkipsBody.serializer()).skips.map { "${it.maskedId}-${it.candidateId}" }.toSet()
-    } catch (e: Exception) {
-        null
-    }
-
-    /** 건너뛰기 = 매장이 "다른 사람"이라고 판단한 것 — 서버에 남긴다. 성공 여부를 돌려준다. */
-    suspend fun skipMerge(maskedId: Int, candidateId: Int): Boolean = try {
-        call("api/customer-merge-skip", "POST", json.encodeToString(Skip.serializer(), Skip(maskedId, candidateId))); true
-    } catch (e: Exception) {
-        false
     }
 
     // ---- 비교: 서버 상태(prev)와 화면 상태(next) → 웹이 동작마다 부르는 API. 서버 번호로 고친 next 를 돌려준다 ----
