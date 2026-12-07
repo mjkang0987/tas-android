@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +89,7 @@ fun MembershipManageScreen(store: ServerStore, modifier: Modifier = Modifier) {
     // 실패 문구를 서버 것 대신 웹 고정 문구로 보일 때
     fun failToast(msg: String): (String) -> Unit = { toast.show(msg, ToastType.Error) }
 
+    val tabState = rememberSaveableStateHolder()
     val products = data.products.filter { it.status == "active" }
     Column(modifier.fillMaxSize()) {
         ScreenHeader("회원권 관리")
@@ -98,10 +100,11 @@ fun MembershipManageScreen(store: ServerStore, modifier: Modifier = Modifier) {
                     TabChip("상품", !issueTab) { issueTab = false }
                     TabChip("발급", issueTab) { issueTab = true }
                 }
-                if (!issueTab) {
+                if (!issueTab) tabState.SaveableStateProvider("products") {
                     ProductsTab(
                         products = products,
                         loading = loading,
+                        busy = busy,
                         onSave = { editing, name, count, days, price, done ->
                             val body = buildJsonObject {
                                 editing?.let { put("id", it) }
@@ -121,7 +124,7 @@ fun MembershipManageScreen(store: ServerStore, modifier: Modifier = Modifier) {
                             }
                         },
                     )
-                } else {
+                } else tabState.SaveableStateProvider("issue") {
                     val customers = remember(snapshot.customers) { sortCustomersByName(snapshot.customers.filter(::isSelectableCustomer)) }
                     val names = remember(snapshot.customers) { snapshot.customers.associate { it.id to it.name } }
                     IssueCard(
@@ -161,6 +164,7 @@ fun MembershipManageScreen(store: ServerStore, modifier: Modifier = Modifier) {
 private fun ProductsTab(
     products: List<MembershipProduct>,
     loading: Boolean,
+    busy: Boolean,
     onSave: (editingId: String?, name: String, count: String, days: String, price: String, done: () -> Unit) -> Unit,
     onDelete: (MembershipProduct) -> Unit,
 ) {
@@ -192,7 +196,7 @@ private fun ProductsTab(
             error?.let { FieldError(it, scrollKey = errorKey) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
                 ActionButton("취소", onClick = { formOpen = false; editingId = null; error = null })
-                ActionButton("저장", tone = ActionTone.Primary, onClick = {
+                ActionButton("저장", tone = ActionTone.Primary, enabled = !busy, onClick = {
                     error = membershipProductDraftError(name)
                     if (error != null) errorKey++ else onSave(editingId, name, count, days, price) { formOpen = false; editingId = null }
                 })
@@ -206,7 +210,7 @@ private fun ProductsTab(
             ItemRow(title = p.name, meta = "${describeMembershipProduct(p)} · ${formatPrice(p.price)}") {
                 if (!formOpen) {
                     SmallButton("수정") { open(p) }
-                    ActionButton("삭제", tone = ActionTone.DangerSoft, onClick = { onDelete(p) })
+                    ActionButton("삭제", tone = ActionTone.DangerSoft, enabled = !busy, onClick = { onDelete(p) })
                 }
             }
         }
@@ -306,7 +310,7 @@ private fun IssueCard(
 @Composable
 internal fun ModeOption(selected: Boolean, title: String, hint: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 40.dp).selectable(selected, role = Role.RadioButton, onClick = onClick),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = TasColors.BrandFill))

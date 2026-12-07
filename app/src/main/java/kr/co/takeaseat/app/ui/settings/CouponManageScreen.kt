@@ -23,7 +23,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +37,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.Serializable
+import kr.co.takeaseat.app.data.GuestStore
 import kr.co.takeaseat.app.data.ServerStore
 import kr.co.takeaseat.app.domain.Customer
 import kr.co.takeaseat.app.domain.CouponProduct
@@ -76,6 +80,8 @@ fun CouponManageScreen(store: ServerStore, modifier: Modifier = Modifier) {
     val section = rememberServerSection(store, "api/coupons", CouponsResponse.serializer(), "쿠폰 정보를 불러오지 못했습니다.", toast, CouponsResponse())
     fun failToast(msg: String): (String) -> Unit = { toast.show(msg, ToastType.Error) }
     val products = section.data.products.filter { it.status == "active" }
+    // 탭을 바꿔도 다른 탭의 폼·고르던 값이 남게(웹은 화면 단위 상태)
+    val tabState = rememberSaveableStateHolder()
 
     Column(modifier.fillMaxSize()) {
         ScreenHeader("쿠폰 관리")
@@ -87,10 +93,11 @@ fun CouponManageScreen(store: ServerStore, modifier: Modifier = Modifier) {
                     TabChip("상품", !issueTab) { issueTab = false }
                     TabChip("발급", issueTab) { issueTab = true }
                 }
-                if (!issueTab) {
+                if (!issueTab) tabState.SaveableStateProvider("products") {
                     CouponProductsTab(
                         products = products,
                         loading = section.loading,
+                        busy = section.busy,
                         onSave = { editingId, draft, done ->
                             val body = buildJsonObject {
                                 editingId?.let { put("id", it) }
@@ -113,7 +120,7 @@ fun CouponManageScreen(store: ServerStore, modifier: Modifier = Modifier) {
                             }
                         },
                     )
-                } else {
+                } else tabState.SaveableStateProvider("issue") {
                     val customers = remember(snapshot.customers) { sortCustomersByName(snapshot.customers.filter(::isSelectableCustomer)) }
                     val names = remember(snapshot.customers) { snapshot.customers.associate { it.id to it.name } }
                     CouponIssueCard(customers, products, loading = section.loading, busy = section.busy) { customerId, productId, onError, done ->
@@ -145,10 +152,16 @@ fun CouponManageScreen(store: ServerStore, modifier: Modifier = Modifier) {
     }
 }
 
-/** 쿠폰 상품 폼 값 — 글자 그대로(빈 칸 = 무제한·제한없음·무기한). */
+/** 쿠폰 상품 폼 값 — 글자 그대로(빈 칸 = 무제한·제한없음·무기한). 회전해도 남게 글자로 저장한다. */
+@Serializable
 private data class CouponDraft(
     val name: String = "", val type: String = "amount", val value: String = "", val max: String = "", val min: String = "", val days: String = "",
     val once: Boolean = false,
+)
+
+private val couponDraftSaver = Saver<CouponDraft, String>(
+    save = { GuestStore.json.encodeToString(CouponDraft.serializer(), it) },
+    restore = { GuestStore.json.decodeFromString(CouponDraft.serializer(), it) },
 )
 
 private fun CouponProduct.toDraft() = CouponDraft(
@@ -161,17 +174,18 @@ private fun CouponProduct.toDraft() = CouponDraft(
 private fun CouponProductsTab(
     products: List<CouponProduct>,
     loading: Boolean,
+    busy: Boolean,
     onSave: (editingId: String?, CouponDraft, done: () -> Unit) -> Unit,
     onDelete: (CouponProduct) -> Unit,
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
-    var draft by remember { mutableStateOf(CouponDraft()) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var draft by rememberSaveable(stateSaver = couponDraftSaver) { mutableStateOf(CouponDraft()) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
     var errorKey by remember { mutableIntStateOf(0) }
     fun close() { adding = false; editingId = null; error = null }
     val form = @Composable {
-        CouponForm(editingId != null, draft, error, errorKey, onChange = { draft = it; error = null }, onCancel = ::close) {
+        CouponForm(editingId != null, draft, error, errorKey, busy, onChange = { draft = it; error = null }, onCancel = ::close) {
             error = couponDraftError(draft.name, draft.type, draft.value)
             if (error != null) errorKey++ else onSave(editingId, draft) { close() }
         }
@@ -193,7 +207,7 @@ private fun CouponProductsTab(
                     Text(p.name, color = TasColors.Black, fontSize = TasSizes.MediumFont, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     if (editingId == null && !adding) {
                         SmallButton("수정") { editingId = p.id; draft = p.toDraft(); error = null }
-                        ActionButton("삭제", tone = ActionTone.DangerSoft, onClick = { onDelete(p) })
+                        ActionButton("삭제", tone = ActionTone.DangerSoft, enabled = !busy, onClick = { onDelete(p) })
                     }
                 }
                 couponProductSpecs(p).forEach { (label, value) ->
@@ -209,7 +223,7 @@ private fun CouponProductsTab(
 
 /** 웹 couponForm — 머리에 취소·저장, 중복 발권 · 할인 방식 · 이름 · 할인값 · (정률) 최대 할인액 · 최소 결제금액 · 유효기간. */
 @Composable
-private fun CouponForm(editing: Boolean, draft: CouponDraft, error: String?, errorKey: Int, onChange: (CouponDraft) -> Unit, onCancel: () -> Unit, onSave: () -> Unit) {
+private fun CouponForm(editing: Boolean, draft: CouponDraft, error: String?, errorKey: Int, busy: Boolean, onChange: (CouponDraft) -> Unit, onCancel: () -> Unit, onSave: () -> Unit) {
     val number = KeyboardOptions(keyboardType = KeyboardType.Number)
     val digits = { v: String -> v.filter { it.isDigit() }.take(9) }
     SurfaceCard(PaddingValues(14.dp)) {
@@ -217,7 +231,7 @@ private fun CouponForm(editing: Boolean, draft: CouponDraft, error: String?, err
             Text(if (editing) "쿠폰 수정" else "쿠폰 추가", color = TasColors.DarkGray, fontSize = TasSizes.LargeFont, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f).semantics { heading() })
             ActionButton("취소", onClick = onCancel)
-            ActionButton("저장", tone = ActionTone.Primary, onClick = onSave)
+            ActionButton("저장", tone = ActionTone.Primary, enabled = !busy, onClick = onSave)
         }
         Text("중복 발권", color = TasColors.DarkGray, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold)
         Row(
