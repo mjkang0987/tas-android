@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -80,25 +81,8 @@ fun GuestMigrationLayer(
                 },
             ) {
                 Text("계정 연동 시 데이터가 서버에 보관·처리되어 처리위탁 동의가 필요합니다.", color = TasColors.DarkGray, fontSize = TasSizes.MediumFont, lineHeight = 20.sp)
-                Row(Modifier.padding(top = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        Modifier.weight(1f).heightIn(min = 48.dp).toggleable(value = agree, role = Role.Checkbox, onValueChange = { agree = it }),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Checkbox(checked = agree, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = TasColors.Brand), modifier = Modifier.size(18.dp))
-                        Text(
-                            buildAnnotatedString {
-                                withStyle(SpanStyle(color = TasColors.Brand, fontWeight = FontWeight.SemiBold)) { append("(필수)") }
-                                append(" 개인정보 처리위탁 동의")
-                            },
-                            color = TasColors.DarkGray, fontSize = TasSizes.Font, lineHeight = 20.sp,
-                        )
-                    }
-                    Text(
-                        "보기", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont, textDecoration = TextDecoration.Underline,
-                        modifier = Modifier.heightIn(min = 48.dp).wrapContentHeight()
-                            .clickable(role = Role.Button, onClickLabel = "개인정보 처리위탁 약관 보기", onClick = onViewDpa),
-                    )
+                Box(Modifier.padding(top = 12.dp)) {
+                    ConsentCheckRow(agree, "개인정보 처리위탁 동의", viewLabel = "개인정보 처리위탁 약관 보기", onView = onViewDpa) { agree = it }
                 }
                 phase.error?.let {
                     Text(

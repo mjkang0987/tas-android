@@ -173,6 +173,7 @@ fun AssigneeManageScreen(store: TasStore, modifier: Modifier = Modifier) {
 internal fun ConfirmSheet(
     title: String, message: String, confirm: String, onDismiss: () -> Unit,
     extra: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = null, // 웹 ConfirmDialog children(본문 아래)
+    tone: ActionTone = ActionTone.Danger, // 웹 confirmVariant — 지우기 말고는 주 색
     onConfirm: () -> Unit,
 ) {
     DetailSheet(
@@ -181,7 +182,7 @@ internal fun ConfirmSheet(
         centered = true,
         footer = {
             ActionButton("취소", onClick = onDismiss)
-            ActionButton(confirm, onClick = onConfirm, tone = ActionTone.Danger)
+            ActionButton(confirm, onClick = onConfirm, tone = tone)
         },
     ) {
         // 웹 ConfirmDialog word-break: keep-all — 낱말 가운데서 줄을 바꾸지 않는다

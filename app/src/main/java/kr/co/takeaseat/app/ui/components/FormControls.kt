@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.FocusDirection
@@ -401,6 +402,7 @@ fun ActionButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
     Box(
         modifier
             .heightIn(min = 30.dp)
+            .alpha(if (enabled) 1f else 0.45f) // 웹 &:disabled { opacity: 0.45 } — 누를 수 없는 버튼이 눌릴 것처럼 보이지 않게
             .dropShadow(shape, Shadow(radius = TasSizes.ShadowSmBlur, color = TasColors.ShadowSm, offset = DpOffset(0.dp, TasSizes.ShadowSmOffsetY)))
             .clip(shape)
             .background(

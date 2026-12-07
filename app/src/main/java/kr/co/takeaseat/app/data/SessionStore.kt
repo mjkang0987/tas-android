@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kr.co.takeaseat.app.BuildConfig
+import kr.co.takeaseat.app.domain.CURRENT_TERMS_VERSION
 
 /** 토큰 안의 계정 — iOS `SessionUser`. */
 @Serializable
@@ -84,6 +85,31 @@ class SessionStore(
 
     private var exchanging = false
 
+    /**
+     * 게스트 약관 동의 — 웹 `/consent`. 영구 기록(prefs)은 웹처럼 온보딩을 마칠 때 남기고, 동의만 하고 온보딩을 안 마쳤으면
+     * 이번 실행 동안만 유효하다(웹 sessionStorage ack). 다음 실행에 온보딩 전이면 다시 묻는다.
+     */
+    private val _guestConsented = MutableStateFlow(prefs.getString(KEY_GUEST_TERMS, null) == CURRENT_TERMS_VERSION)
+    val guestConsented: StateFlow<Boolean> = _guestConsented.asStateFlow()
+
+    /** 동의하고 시작하기 — [permanent] 면(이미 온보딩을 마친 게스트) 바로 영구 기록. */
+    fun agreeGuestTerms(permanent: Boolean) {
+        if (permanent) recordGuestTerms()
+        _guestConsented.value = true
+    }
+
+    /** 웹 clearGuestTermsAgreed — 게스트 데이터를 계정으로 옮기거나 버린 뒤. */
+    fun clearGuestTerms() {
+        prefs.edit().remove(KEY_GUEST_TERMS).apply()
+        _guestConsented.value = false
+    }
+
+    /** 웹 setGuestTermsAgreed — 온보딩 완료(서비스 개시) 때. */
+    fun recordGuestTerms() {
+        prefs.edit().putString(KEY_GUEST_TERMS, CURRENT_TERMS_VERSION).apply()
+        _guestConsented.value = true
+    }
+
     init {
         // 쓰는 중 토큰이 만료·폐기되면(401) 로그인 화면으로 — iOS 는 다음 실행 때 알아채지만 기다릴 이유가 없다
         api.onUnauthorized = { scope.launch { if (tokens.token != null) signOut() } }
@@ -108,7 +134,9 @@ class SessionStore(
 
     /** 게스트 로그아웃(데이터를 지운 뒤) — 웹처럼 로그인 화면으로. 로그인을 숨긴 빌드에서는 빈 게스트 그대로. */
     fun leaveGuest() {
+        // 웹 게스트 로그아웃·동의 안 함 — clearGuestTermsAgreed·clearGuestConsentAck: 다시 게스트로 오면 동의부터
         prefs.edit().remove(KEY_GUEST).apply()
+        clearGuestTerms()
         if (BuildConfig.LOGIN_ENABLED) _state.value = SessionState.SignedOut
     }
 
@@ -234,6 +262,7 @@ class SessionStore(
 
     companion object {
         private const val KEY_GUEST = "guest"
+        private const val KEY_GUEST_TERMS = "guestTermsVersion"
         internal const val DELETE_FAILED = "탈퇴 처리에 실패했습니다."
 
         /** 웹 AccountDeleteModal 오류 문구 — 서버 `{error}`, 없으면 기본 문구, 연결 실패는 네트워크 문구. 401 은 null(로그인 화면으로 간다). */
