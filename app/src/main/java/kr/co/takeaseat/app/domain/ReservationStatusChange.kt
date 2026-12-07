@@ -9,10 +9,11 @@ import java.time.Instant
  * 결제완료/결제수단 변경 · 예약완료(결제했고 아직 완료 전) · 취소·노쇼(미결제) · 변경.
  * 삭제는 웹도 게스트엔 없다(owner·manager 만). 삭제(익명)된 고객의 예약은 결제·변경을 막는다(웹과 같다).
  */
-enum class DetailAction { Pay, Complete, Cancel, Noshow, Edit, Restore }
+enum class DetailAction { Pay, Complete, Cancel, Noshow, Edit, Restore, Approve, Reject }
 
-fun detailActions(reservation: Reservation, customerDeleted: Boolean = false): List<DetailAction> = when (reservation.status) {
-    ReservationStatus.REQUESTED -> emptyList() // 확정·거절은 온라인 예약(로그인) 전용
+/** [canDecideBooking] — 확정·거절은 온라인 예약(계정 매장)만, 서버 book-requests 로 한다. */
+fun detailActions(reservation: Reservation, customerDeleted: Boolean = false, canDecideBooking: Boolean = false): List<DetailAction> = when (reservation.status) {
+    ReservationStatus.REQUESTED -> if (canDecideBooking) listOf(DetailAction.Approve, DetailAction.Reject) else emptyList()
     ReservationStatus.CANCELLED, ReservationStatus.NOSHOW -> listOf(DetailAction.Restore)
     else -> buildList {
         val paid = hasCompletedPayment(reservation)
