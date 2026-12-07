@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kr.co.takeaseat.app.data.GuestStore
 import kr.co.takeaseat.app.data.ServerStore
+import kr.co.takeaseat.app.ui.customers.MergeSuggestionHost
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.data.seedDebugData
 import kr.co.takeaseat.app.ui.calendar.CalendarScreen
@@ -230,6 +231,8 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
     var asideLogout by rememberSaveable { mutableStateOf(false) }
     val loggedOut = { settingsPage = null; tab = TasTab.Calendar; onGuestLoggedOut() }
     CompositionLocalProvider(LocalToast provides toast, LocalMessageSheet provides messageSheet) {
+        // 웹 Header 의 자동 병합 추천 — 계정 매장만
+        (store as? ServerStore)?.let { MergeSuggestionHost(it) }
         // 웹 641px 이상(펼친 폴드·태블릿) = 아래 탭바 대신 왼쪽 메뉴(웹 Aside). 640 이하 = 지금 그대로.
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > WIDE_MIN
