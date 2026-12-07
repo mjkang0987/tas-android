@@ -20,13 +20,11 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,12 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kr.co.takeaseat.app.data.ApiError
-import kr.co.takeaseat.app.data.GuestStore
 import kr.co.takeaseat.app.data.ServerStore
 import kr.co.takeaseat.app.domain.CustomerMembership
 import kr.co.takeaseat.app.domain.IssueMode
@@ -86,43 +80,13 @@ private const val ISSUED_PAGE_SIZE = 20
 fun MembershipManageScreen(store: ServerStore, modifier: Modifier = Modifier) {
     val snapshot by store.snapshot.collectAsState()
     val toast = LocalToast.current
-    val scope = rememberCoroutineScope()
     var issueTab by rememberSaveable { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(true) }
-    var data by remember { mutableStateOf(MembershipsResponse()) }
-    // 발급·사용·복원·취소 중엔 다른 요청을 막는다(연타로 두 번 처리 방지, 웹 useSingleFlight)
-    var busy by remember { mutableStateOf(false) }
-
-    suspend fun fetch() {
-        try {
-            data = GuestStore.json.decodeFromString(MembershipsResponse.serializer(), store.request("api/memberships", "GET"))
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            toast.show("회원권 정보를 불러오지 못했습니다.", ToastType.Error)
-        } finally {
-            loading = false
-        }
-    }
-    LaunchedEffect(Unit) { fetch() }
-
-    /** 보내고 다시 받기. 실패 문구는 [onError] 가 받는다(없으면 토스트). */
-    fun send(path: String, method: String, body: String, onError: ((String) -> Unit)? = null, onOk: (String) -> Unit) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            try {
-                val out = store.request(path, method, body)
-                onOk(out)
-                fetch()
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                val msg = (e as? ApiError.Server)?.serverMessage
-                if (onError != null) onError(msg ?: "처리에 실패했습니다.") else toast.show(msg ?: "처리에 실패했습니다.", ToastType.Error)
-            } finally {
-                busy = false
-            }
-        }
-    }
+    val section = rememberServerSection(store, "api/memberships", MembershipsResponse.serializer(), "회원권 정보를 불러오지 못했습니다.", toast, MembershipsResponse())
+    val data = section.data
+    val loading = section.loading
+    val busy = section.busy
+    // 실패 문구를 서버 것 대신 웹 고정 문구로 보일 때
+    fun failToast(msg: String): (String) -> Unit = { toast.show(msg, ToastType.Error) }
 
     val products = data.products.filter { it.status == "active" }
     Column(modifier.fillMaxSize()) {
@@ -146,13 +110,13 @@ fun MembershipManageScreen(store: ServerStore, modifier: Modifier = Modifier) {
                                 put("validDays", days.toIntOrNull())
                                 put("price", price.toIntOrNull() ?: 0)
                             }.toString()
-                            send("api/memberships", if (editing != null) "PUT" else "POST", body, onError = { toast.show("저장에 실패했습니다.", ToastType.Error) }) {
+                            section.send("api/memberships", if (editing != null) "PUT" else "POST", body, onError = failToast("저장에 실패했습니다.")) {
                                 toast.show(if (editing != null) "회원권이 수정되었습니다." else "회원권이 추가되었습니다.")
                                 done()
                             }
                         },
                         onDelete = { p ->
-                            send("api/memberships", "DELETE", buildJsonObject { put("id", p.id) }.toString(), onError = { toast.show("삭제에 실패했습니다.", ToastType.Error) }) { out ->
+                            section.send("api/memberships", "DELETE", buildJsonObject { put("id", p.id) }.toString(), onError = failToast("삭제에 실패했습니다.")) { out ->
                                 toast.show(if (out.contains("\"archived\":true")) "발급 이력이 있어 보관 처리했습니다." else "회원권이 삭제되었습니다.", ToastType.Info)
                             }
                         },
@@ -165,7 +129,7 @@ fun MembershipManageScreen(store: ServerStore, modifier: Modifier = Modifier) {
                         products = products,
                         busy = busy,
                         onIssue = { body, sale, onError, done ->
-                            send("api/membership-issue", "POST", body, onError = { onError(it.takeUnless { m -> m == "처리에 실패했습니다." } ?: "발급에 실패했습니다.") }) {
+                            section.send("api/membership-issue", "POST", body, fallback = "발급에 실패했습니다.", onError = onError) {
                                 toast.show(if (sale) "회원권을 판매 발급했습니다." else "기존 회원권을 등록했습니다.")
                                 done()
                             }
@@ -178,10 +142,10 @@ fun MembershipManageScreen(store: ServerStore, modifier: Modifier = Modifier) {
                         customerName = { names[it] ?: "#$it" },
                         onUse = { m, restore ->
                             val body = buildJsonObject { put("membershipId", m.id); put("action", if (restore) "restore" else "use") }.toString()
-                            send("api/membership-use", "POST", body) { toast.show(if (restore) "1회 복원했습니다." else "1회 차감했습니다.") }
+                            section.send("api/membership-use", "POST", body) { toast.show(if (restore) "1회 복원했습니다." else "1회 차감했습니다.") }
                         },
                         onCancel = { m ->
-                            send("api/membership-issue", "DELETE", buildJsonObject { put("id", m.id) }.toString(), onError = { toast.show("취소에 실패했습니다.", ToastType.Error) }) {
+                            section.send("api/membership-issue", "DELETE", buildJsonObject { put("id", m.id) }.toString(), onError = failToast("취소에 실패했습니다.")) {
                                 toast.show("회원권을 취소했습니다.", ToastType.Info)
                             }
                         },
@@ -348,7 +312,7 @@ internal fun ModeOption(selected: Boolean, title: String, hint: String, onClick:
         RadioButton(selected = selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = TasColors.BrandFill))
         FlowRow(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, color = TasColors.Black, fontSize = TasSizes.MediumFont)
-            Text(hint, color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
+            if (hint.isNotEmpty()) Text(hint, color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
         }
     }
 }

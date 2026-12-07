@@ -80,6 +80,7 @@ object SettingsPage {
     const val MESSAGE = "message"
     const val ACCOUNT = "account"
     const val MEMBERSHIP = "membership"
+    const val COUPON = "coupon"
 }
 
 /**
@@ -112,6 +113,7 @@ fun SettingsScreen(
         SettingsPage.ASSIGNEE -> AssigneeManageScreen(store, modifier)
         SettingsPage.POINT -> PointManageScreen(store, modifier)
         SettingsPage.MEMBERSHIP -> if (store is ServerStore) MembershipManageScreen(store, modifier)
+        SettingsPage.COUPON -> if (store is ServerStore) CouponManageScreen(store, modifier)
         SettingsPage.MESSAGE -> MessageTemplateScreen(store, modifier)
         else -> Column(modifier.fillMaxSize()) {
             ScreenHeader("설정")
@@ -119,6 +121,7 @@ fun SettingsScreen(
                 storeName = snapshot.storeName, serviceLabel = labels.service, assigneeLabel = labels.assignee, usePointSystem = snapshot.usePointSystem == true,
                 // 웹 isSettingsMenuVisible — 회원권·쿠폰은 서버가 있어야 해 게스트엔 켜져 있어도 감춘다
                 useMembershipSystem = store is ServerStore && snapshot.useMembershipSystem == true,
+                useCouponSystem = store is ServerStore && snapshot.useCouponSystem == true,
                 guest = session == null, staff = staff, name = profile?.nickname, email = profile?.email,
                 onPage = onPage, onGuide = { showGuide = true }, onLogout = session?.let { it::signOut } ?: { confirmLogout = true },
             )
@@ -164,7 +167,7 @@ internal fun GuestLogoutConfirm(store: TasStore, onLinkAccount: (() -> Unit)?, o
 
 @Composable
 private fun SettingsMenu(
-    storeName: String?, serviceLabel: String, assigneeLabel: String, usePointSystem: Boolean, useMembershipSystem: Boolean, guest: Boolean, staff: Boolean, name: String?, email: String?,
+    storeName: String?, serviceLabel: String, assigneeLabel: String, usePointSystem: Boolean, useMembershipSystem: Boolean, useCouponSystem: Boolean, guest: Boolean, staff: Boolean, name: String?, email: String?,
     onPage: (String) -> Unit, onGuide: () -> Unit, onLogout: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -197,6 +200,10 @@ private fun SettingsMenu(
                 if (useMembershipSystem) {
                     MenuDivider()
                     MenuRow(MembershipIcon, "회원권 관리") { onPage(SettingsPage.MEMBERSHIP) }
+                }
+                if (useCouponSystem) {
+                    MenuDivider()
+                    MenuRow(CouponIcon, "쿠폰 관리") { onPage(SettingsPage.COUPON) }
                 }
                 // 웹 settingsMenu 차례 — 적립금 다음, 서비스 앞
                 MenuDivider()
@@ -321,6 +328,7 @@ private val StoreIcon = TabIconKind.Store.toImageVector(1.8f)
 private val BellIcon = TabIconKind.Bell.toImageVector(1.8f)
 private val PointIcon = TabIconKind.Point.toImageVector(1.8f)
 private val MembershipIcon = TabIconKind.Membership.toImageVector(1.8f)
+private val CouponIcon = TabIconKind.Coupon.toImageVector(1.8f)
 private val AssigneeIcon = TabIconKind.Assignee.toImageVector(1.8f)
 private val ServiceIcon = TabIconKind.Service.toImageVector(1.8f)
 // 웹 AsideMenuIcon inquiry·guide, AuthActionIcon logout(선 1.8)
