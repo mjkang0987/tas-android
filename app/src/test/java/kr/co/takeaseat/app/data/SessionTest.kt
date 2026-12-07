@@ -52,6 +52,9 @@ class SessionTest {
         assertEquals("로그인에 실패했습니다. 다시 시도해주세요.", SessionStore.message("010-0000-0000 으로 전화")) // 다른 앱이 보낸 글은 띄우지 않는다
         assertEquals("Nonce mismatch", ApiClient.errorMessage("""{"error":"Nonce mismatch"}"""))
         assertNull(ApiClient.errorMessage("<html>"))
+        // 403·404 는 한국어 사유만 살린다
+        assertEquals("회원권을 찾을 수 없습니다.", ApiClient.koreanMessage("""{"error":"회원권을 찾을 수 없습니다."}"""))
+        assertNull(ApiClient.koreanMessage("""{"error":"Not found"}"""))
     }
 
     @Test fun `초대코드는 영문·숫자 대문자 6자만`() {

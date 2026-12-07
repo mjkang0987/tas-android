@@ -77,8 +77,9 @@ class ApiClient(private val tokens: TokenStore, private val baseUrl: String = Ap
             when (status) {
                 in 200..299 -> text
                 401 -> { onUnauthorized(); throw ApiError.Unauthorized }
-                403 -> throw ApiError.Forbidden
-                404 -> throw ApiError.NotFound
+                // 서버가 한국어 사유({error})를 주면 그 문구를 살린다(웹은 그대로 보여준다). 'Not found' 같은 영어 코드는 기본 문구로
+                403 -> throw koreanMessage(text)?.let { ApiError.Server(status, it) } ?: ApiError.Forbidden
+                404 -> throw koreanMessage(text)?.let { ApiError.Server(status, it) } ?: ApiError.NotFound
                 else -> throw ApiError.Server(status, errorMessage(text))
             }
         } finally {
@@ -88,6 +89,8 @@ class ApiClient(private val tokens: TokenStore, private val baseUrl: String = Ap
 
     companion object {
         val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
+
+        internal fun koreanMessage(text: String): String? = errorMessage(text)?.takeIf { m -> m.any { it in '가'..'힣' } }
 
         /** 서버 오류 본문 `{error}`·`{message}` 꺼내기 — iOS `extractMessage`. */
         internal fun errorMessage(text: String): String? = runCatching {

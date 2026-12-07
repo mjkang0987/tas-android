@@ -198,6 +198,12 @@ class ServerStoreTest {
         assertTrue(calls[1].third!!.contains("\"updates\""))
     }
 
+    @Test fun `기능 켜기는 바뀐 것만 PATCH`() {
+        push(base, base.copy(useCouponSystem = true, useOnlineBooking = false))
+        assertEquals(listOf("PATCH api/store"), sent())
+        assertEquals("{\"useCouponSystem\":true,\"useOnlineBooking\":false}", calls[0].third)
+    }
+
     @Test fun `안내 문구는 PATCH, 지각 알림 기준은 서버에 안 보낸다`() {
         push(base, saveMessageTemplate(base, MessageKind.CONFIRM, "확정됐어요"))
         assertEquals(listOf("PATCH api/store"), sent())

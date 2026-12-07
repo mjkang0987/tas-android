@@ -111,6 +111,15 @@ class ServerStore(
         }
     }
 
+    /**
+     * 스냅샷에 없는 계정 전용 화면(회원권·쿠폰·공지 등)이 서버를 바로 부른다. 화면이 닫혀도 보낸 요청은 끝까지 간다(매장 범위).
+     * 기다리는 사이 로그아웃하면 CancellationException — 지난 계정 결과를 화면에 쓰지 않게. 실패는 [ApiError].
+     */
+    suspend fun request(path: String, method: String, body: String? = null): String =
+        scope.async {
+            try { call(path, method, body) } catch (_: Abandoned) { throw CancellationException("로그아웃") }
+        }.await()
+
     /** 로그아웃 — 계정 데이터를 기기에 남기지 않는다. 보내는 중이던 것도 결과를 버린다. */
     fun clear() {
         epoch++
@@ -333,6 +342,9 @@ class ServerStore(
             storeName = next.storeName.takeIf { it != prev.storeName },
             shopType = next.shopType.takeIf { it != prev.shopType },
             usePointSystem = next.usePointSystem.takeIf { it != prev.usePointSystem },
+            useMembershipSystem = next.useMembershipSystem.takeIf { it != prev.useMembershipSystem },
+            useCouponSystem = next.useCouponSystem.takeIf { it != prev.useCouponSystem },
+            useOnlineBooking = next.useOnlineBooking.takeIf { it != prev.useOnlineBooking },
             messageTemplates = next.messageTemplates.takeIf { it != prev.messageTemplates },
         )
         if (patch != StorePatch()) send("api/store", "PATCH", patch, StorePatch.serializer())
@@ -445,6 +457,9 @@ class ServerStore(
         val storeName: String? = null,
         val shopType: String? = null,
         val usePointSystem: Boolean? = null,
+        val useMembershipSystem: Boolean? = null,
+        val useCouponSystem: Boolean? = null,
+        val useOnlineBooking: Boolean? = null,
         val messageTemplates: Map<String, String>? = null,
     )
     @Serializable private data class IdBody(val id: Int)
