@@ -25,6 +25,24 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kr.co.takeaseat.app.domain.Assignee
+import kr.co.takeaseat.app.domain.BookingDecision
+import kr.co.takeaseat.app.domain.BookingRequest
+import kr.co.takeaseat.app.domain.formatMonthDay
+import kr.co.takeaseat.app.ui.components.LocalToast
+import kr.co.takeaseat.app.ui.components.ToastType
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.launch
 import kr.co.takeaseat.app.domain.UNASSIGNED_COLOR
 import kr.co.takeaseat.app.domain.UPCOMING_MAX_SHOWN
 import kr.co.takeaseat.app.domain.Upcoming
@@ -80,8 +98,9 @@ fun NotificationBell(count: Int, dot: Boolean, onClick: () -> Unit, modifier: Mo
 }
 
 /**
- * 웹 `NotificationCenter` 레이어. 안드로이드는 아직 게스트 전용이라 쓸 수 있는 칸은 '곧 시작하는 예약' 하나 —
- * 칸이 하나라 종류 탭도 없다(웹 `tabs.length > 2`). 예약 요청·네이버·쿠폰/회원권 만료는 로그인 때.
+ * 웹 `NotificationCenter` 레이어. 칸은 '고객 예약 요청'(온라인 예약을 켠 계정 매장, [requests] 가 null 이 아닐 때)과 '곧 시작하는 예약'.
+ * 칸이 둘 이상이면 종류 탭(웹 `tabs.length > 2` — 전체 + 칸). 네이버·쿠폰/회원권 만료는 아직 없다.
+ * [decide] — 요청 수락·거절. 실패 문구를 돌려준다(성공은 null).
  */
 @Composable
 fun NotificationCenterSheet(
@@ -91,29 +110,67 @@ fun NotificationCenterSheet(
     assigneeColors: Map<Int, String>,
     onOpenReservation: (Int) -> Unit,
     onDismiss: () -> Unit,
+    requests: List<BookingRequest>? = null,
+    decide: suspend (BookingRequest, String) -> String? = { _, _ -> null },
 ) {
     val shown = if (upcoming.soon.isEmpty()) listOfNotNull(upcoming.next) else upcoming.soon.take(UPCOMING_MAX_SHOWN)
+    // 웹 tabs — 전체 · 요청 · 곧 시작. 요청 칸 수만 숫자를 붙인다
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val tabs = if (requests == null) emptyList() else listOf("전체", if (requests.isEmpty()) "요청" else "요청 ${requests.size}", "곧 시작")
+    val showRequests = requests != null && tab != 2
+    val showUpcoming = requests == null || tab != 1
     DetailSheet(title = "알림", onDismiss = onDismiss) {
-        // 웹 StyledSectionHead — 회색 띠 + 진한 글씨
-        Text(
-            if (upcoming.soon.isEmpty() && upcoming.next != null) "다음 예약" else "곧 시작하는 예약",
-            color = TasColors.Black,
-            fontSize = TasSizes.SmallFont,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(TasShapes.RadiusMd)
-                .background(TasColors.Gray2)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .semantics { heading() },
-        )
+        if (tabs.isNotEmpty()) {
+            SegmentedTabs(tabs, tab, { tab = it }, Modifier.padding(bottom = 10.dp), role = Role.RadioButton, groupLabel = "알림 종류")
+        }
+        if (showRequests && requests != null) {
+            SectionHead(if (requests.isEmpty()) "고객 예약 요청" else "고객 예약 요청 ${requests.size}")
+            BookingRequestList(requests, decide) {
+                onDismiss()
+                onOpenReservation(it)
+            }
+        }
+        if (showUpcoming) UpcomingSection(upcoming, shown, customerNames, assignees, assigneeColors, onOpenReservation, onDismiss, top = if (showRequests) 14.dp else 0.dp)
+    }
+}
+
+// 웹 StyledSectionHead — 회색 띠 + 진한 글씨
+@Composable
+private fun SectionHead(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        color = TasColors.Black,
+        fontSize = TasSizes.SmallFont,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(TasShapes.RadiusMd)
+            .background(TasColors.Gray2)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .semantics { heading() },
+    )
+}
+
+@Composable
+private fun SectionEmpty(text: String) {
+    Text(text, color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp))
+}
+
+@Composable
+private fun UpcomingSection(
+    upcoming: Upcoming,
+    shown: List<UpcomingReservation>,
+    customerNames: Map<Int, String>,
+    assignees: Map<Int, Assignee>,
+    assigneeColors: Map<Int, String>,
+    onOpenReservation: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    top: Dp,
+) {
+    Column(Modifier.padding(top = top)) {
+        SectionHead(if (upcoming.soon.isEmpty() && upcoming.next != null) "다음 예약" else "곧 시작하는 예약")
         if (shown.isEmpty()) {
-            Text(
-                "오늘 남은 예약이 없습니다",
-                color = TasColors.DarkGray2,
-                fontSize = TasSizes.SmallFont,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
-            )
+            SectionEmpty("오늘 남은 예약이 없습니다")
         } else {
             Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 shown.forEach { item ->
@@ -124,6 +181,96 @@ fun NotificationCenterSheet(
                 }
             }
         }
+    }
+}
+
+/**
+ * 웹 `BookingRequestSection` — 왼쪽 고객·종류·일정(변경이면 아래 '→ 바뀔 일정'), 오른쪽 거절·수락.
+ * 누르면 그 예약 상세. 처리하는 동안 모든 버튼을 막는다(웹 busyId).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BookingRequestList(requests: List<BookingRequest>, decide: suspend (BookingRequest, String) -> String?, onOpen: (Int) -> Unit) {
+    val toast = LocalToast.current
+    val scope = rememberCoroutineScope()
+    var busyId by remember { mutableStateOf<String?>(null) }
+    if (requests.isEmpty()) {
+        SectionEmpty("대기 중인 요청이 없습니다")
+        return
+    }
+    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        requests.forEach { req ->
+            val name = req.customerName.ifBlank { "고객" }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(TasShapes.RadiusMd)
+                        .then(if (req.legacyId != null) Modifier.clickable(role = Role.Button, onClickLabel = "예약 상세 보기") { onOpen(req.legacyId) } else Modifier),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        Text(name, color = TasColors.Black, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.Bold)
+                        when (req.kind) {
+                            "new" -> LabelBadge("신규 신청", LabelTone.Warning, fontSize = TasSizes.TinyFont)
+                            "change" -> LabelBadge("변경 요청", LabelTone.Purple, fontSize = TasSizes.TinyFont)
+                            "cancel" -> LabelBadge("취소 요청", LabelTone.Danger, fontSize = TasSizes.TinyFont)
+                        }
+                    }
+                    val c = req.current
+                    Text("${formatMonthDay(c.date)} ${c.startTime}~${c.endTime} · ${c.serviceSummary}", color = TasColors.DarkGray, fontSize = TasSizes.SmallFont)
+                    req.requestedChange?.takeIf { req.kind == "change" }?.let { n ->
+                        Text("→ ${formatMonthDay(n.date)} ${n.startTime}~${n.endTime} · ${n.serviceSummary}", color = TasColors.Brand, fontSize = TasSizes.TinyFont, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                listOf(BookingDecision.REJECT, BookingDecision.APPROVE).forEach { decision ->
+                    val approve = decision == BookingDecision.APPROVE
+                    DecisionButton(
+                        text = if (approve) "수락" else "거절",
+                        description = "$name 요청 ${if (approve) "수락" else "거절"}",
+                        primary = approve,
+                        enabled = busyId == null,
+                    ) {
+                        busyId = req.id
+                        scope.launch {
+                            val error = decide(req, decision)
+                            busyId = null
+                            if (error != null) toast.show(error, ToastType.Error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 웹 StyledRejectBtn·StyledApproveBtn — 높이 32(누르는 자리는 48), 좌우 10, 6 둥글게, 아주 작은 굵은 글씨. 막히면 45% */
+@Composable
+private fun DecisionButton(text: String, description: String, primary: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = if (primary) TasColors.White else TasColors.DarkGray,
+            fontSize = TasSizes.TinyFont,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .alpha(if (enabled) 1f else 0.45f)
+                .heightIn(min = 32.dp)
+                .clip(TasShapes.RadiusMd)
+                .background(if (primary) TasColors.BrandFill else TasColors.Surface)
+                .border(1.dp, if (primary) TasColors.BrandFill else TasColors.Gray2, TasShapes.RadiusMd)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        )
     }
 }
 
