@@ -1,6 +1,16 @@
 package kr.co.takeaseat.app.ui.calendar
 
 import kr.co.takeaseat.app.domain.MessageKind
+import kr.co.takeaseat.app.domain.BookingDecision
+import kr.co.takeaseat.app.domain.messageKindForRequestDecision
+import kr.co.takeaseat.app.data.ServerStore
+import kr.co.takeaseat.app.ui.components.TasTextArea
+import kr.co.takeaseat.app.ui.components.ToastType
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.launch
 import kr.co.takeaseat.app.domain.messageKindForStatusChange
 import kr.co.takeaseat.app.ui.components.LocalToast
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +59,7 @@ import kr.co.takeaseat.app.ui.components.hexColor
 import kr.co.takeaseat.app.ui.theme.TasColors
 
 // 웹 ReservationDetailMode 중 지금 있는 것. 예약 전환은 따로 띄우는 확인창(restoring).
-private enum class DetailMode { View, Cancelling, Noshow, Editing, Confirming, PastConfirm, Payment, Completing }
+private enum class DetailMode { View, Cancelling, Noshow, Editing, Confirming, PastConfirm, Payment, Completing, Approving, Rejecting }
 
 private val paymentFormSaver = Saver<PaymentForm, String>(
     save = { GuestStore.json.encodeToString(PaymentForm.serializer(), it) },
@@ -110,7 +120,30 @@ internal fun ReservationDetailSheet(
     }
 
     val customerName = customer?.name ?: "-"
-    val actions = detailActions(reservation, customerDeleted = customer?.deleted == true)
+    val server = store as? ServerStore
+    val actions = detailActions(reservation, customerDeleted = customer?.deleted == true, canDecideBooking = server != null)
+    // 확정·거절 사유(선택) — 웹: 확인 단계를 열 때마다 비운다. 고객 조회 페이지에 보인다
+    var reason by rememberSaveable(reservation.id, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var deciding by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun openDecision(next: DetailMode) {
+        reason = TextFieldValue()
+        mode = next
+    }
+    fun decide(decision: String) {
+        if (server == null || deciding) return
+        deciding = true
+        scope.launch {
+            val error = server.decideBooking(null, reservation.id, decision, reason.text)
+            deciding = false
+            if (error != null) {
+                toast.show(error, ToastType.Error)
+            } else {
+                messageKindForRequestDecision("new", decision)?.let { toast.offerReservationMessage(messageSheet, server.snapshot.value, reservation.id, it) }
+                onDismiss() // 웹은 새로고침으로 닫힌다
+            }
+        }
+    }
     // 웹 dialogTitle — 보기·변경은 고객 이름, 나머지 모드는 모드 이름(MODE_LABELS)
     val title = when (mode) {
         DetailMode.View, DetailMode.Editing -> customer?.name ?: "예약 상세"
@@ -119,6 +152,8 @@ internal fun ReservationDetailSheet(
         DetailMode.Noshow -> "노쇼 처리"
         DetailMode.Payment -> "결제 처리"
         DetailMode.Completing -> "예약 완료"
+        DetailMode.Approving -> "예약 확정"
+        DetailMode.Rejecting -> "예약 거절"
     }
     DetailSheet(
         title = title,
@@ -142,6 +177,8 @@ internal fun ReservationDetailSheet(
                             DetailAction.Cancel -> ActionButton("취소", tone = ActionTone.DangerOutline, onClick = { mode = DetailMode.Cancelling })
                             DetailAction.Noshow -> ActionButton("노쇼", tone = ActionTone.DangerOutline, onClick = { mode = DetailMode.Noshow })
                             DetailAction.Edit -> ActionButton("변경", onClick = ::startEditing)
+                            DetailAction.Approve -> ActionButton("예약확정", tone = ActionTone.Primary, onClick = { openDecision(DetailMode.Approving) })
+                            DetailAction.Reject -> ActionButton("거절", tone = ActionTone.DangerOutline, onClick = { openDecision(DetailMode.Rejecting) })
                         }
                     }
                     DetailMode.Cancelling, DetailMode.Noshow -> {
@@ -183,6 +220,16 @@ internal fun ReservationDetailSheet(
                                 mode = DetailMode.View
                             }
                         })
+                    }
+                    DetailMode.Approving, DetailMode.Rejecting -> {
+                        val approve = mode == DetailMode.Approving
+                        ActionButton("취소", onClick = { mode = DetailMode.View })
+                        ActionButton(
+                            if (approve) "예약확정" else "거절",
+                            tone = if (approve) ActionTone.Primary else ActionTone.Danger,
+                            enabled = !deciding,
+                            onClick = { decide(if (approve) BookingDecision.APPROVE else BookingDecision.REJECT) },
+                        )
                     }
                     DetailMode.Completing -> {
                         ActionButton("취소", onClick = { mode = DetailMode.View })
@@ -253,6 +300,22 @@ internal fun ReservationDetailSheet(
                 error = paymentError,
                 errorKey = paymentErrorSeq,
             )
+            DetailMode.Approving, DetailMode.Rejecting -> {
+                val approve = mode == DetailMode.Approving
+                ReservationConfirmSummary(
+                    if (approve) "이 예약 신청을 확정할까요?" else "이 예약 신청을 거절하시겠습니까? 거절하면 취소됩니다.",
+                    if (approve) TasColors.Blue else TasColors.Danger, reservation, customerName, labels,
+                )
+                TasTextArea(
+                    label = "사유 (선택)",
+                    value = reason,
+                    onValueChange = { reason = it },
+                    minLines = 2,
+                    maxLength = 300,
+                    placeholder = "고객 조회 페이지에 표시됩니다. 미입력 시 기본 안내로 대체됩니다.",
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
             DetailMode.Completing -> ReservationConfirmSummary("이 예약을 완료 처리하시겠습니까?", TasColors.Blue, reservation, customerName, labels)
             DetailMode.Confirming -> ReservationDiffSummary("수정하시겠습니까?", changedFields(reservation, form, snapshot.assignees, labels, knownNames, snapshot.services))
             DetailMode.PastConfirm -> ReservationDiffSummary(
