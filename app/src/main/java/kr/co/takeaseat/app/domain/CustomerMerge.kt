@@ -14,7 +14,7 @@ fun isMaskedNameMatch(a: String, b: String): Boolean {
 }
 
 /** 병합 추천 한 건 — 늘 마스킹 1명(사라질 쪽) : 실명 1명(남을 쪽). */
-data class MergePair(val maskedId: Int, val candidateId: Int) {
+data class CustomerMergePair(val maskedId: Int, val candidateId: Int) {
     /** 웹 buildMergeGroupKey — 번호를 오름차순으로 이어 붙인다. */
     val key: String get() = listOf(maskedId, candidateId).sorted().joinToString("-")
 }
@@ -23,12 +23,12 @@ data class MergePair(val maskedId: Int, val candidateId: Int) {
  * 웹 detectMergeGroups — 마스킹끼리는 묶지 않고, 후보가 여럿이면 후보 수만큼 따로(전이 병합 없음).
  * 지운(익명) 고객은 넣지 않는다(서버도 거부). 후보 순서는 번호 오름차순.
  */
-fun detectMergeGroups(customers: List<Customer>): List<MergePair> {
+fun detectMergeGroups(customers: List<Customer>): List<CustomerMergePair> {
     val live = customers.filter { it.deleted != true }
     return live.filter { isMaskedName(it.name) }.flatMap { masked ->
         live.filter { it.id != masked.id && !isMaskedName(it.name) && isMaskedNameMatch(masked.name, it.name) }
             .sortedBy { it.id }
-            .map { MergePair(masked.id, it.id) }
+            .map { CustomerMergePair(masked.id, it.id) }
     }
 }
 

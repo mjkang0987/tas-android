@@ -123,35 +123,52 @@ class ServerStore(
 
     /**
      * 웹 `/api/customers/merge` — [sourceIds] 고객을 [targetId] 로 합친다(예약·적립금이 옮겨지고 source 는 지워진다).
-     * 성공하면 다시 받아 화면을 맞추고 null, 실패하면 웹과 같은 문구. 보내던 변경과 겹치지 않게 잠그고, 창을 닫아도 끝까지 간다.
+     * 매장 범위에서 돌려 부른 창이 닫혀도 끝까지 가고, 끝나면 [onResult](null = 성공, 아니면 웹과 같은 실패 문구)를 부른다.
+     * 보내던 변경과 겹치지 않게 잠근다. 로그아웃으로 버려지면 부르지 않는다.
      */
-    suspend fun mergeCustomers(sourceIds: List<Int>, targetId: Int): String? = scope.async {
-        lock.withLock {
-            val at = epoch
-            try {
-                call("api/customers/merge", "POST", json.encodeToString(MergeBody.serializer(), MergeBody(sourceIds, targetId)))
-            } catch (e: Abandoned) {
-                throw CancellationException("로그아웃")
-            } catch (e: Exception) {
-                return@async when (e) {
-                    is ApiError.Transport -> "병합 중 네트워크 오류가 발생했습니다."
-                    is ApiError.Server -> e.serverMessage?.let { "병합 실패: $it" } ?: "병합 실패 (오류 ${e.status})"
-                    is ApiError.Forbidden -> "병합 실패 (오류 403)"
-                    is ApiError.NotFound -> "병합 실패 (오류 404)"
-                    else -> "병합 실패"
+    fun mergeCustomers(sourceIds: List<Int>, targetId: Int, onResult: (String?) -> Unit) {
+        val at = epoch
+        scope.launch {
+            val failed = lock.withLock {
+                try {
+                    call("api/customers/merge", "POST", json.encodeToString(MergeBody.serializer(), MergeBody(sourceIds, targetId)))
+                } catch (e: Abandoned) {
+                    return@launch
+                } catch (e: Exception) {
+                    return@withLock mergeFailure(e)
                 }
+                if (at != epoch) return@launch
+                // 다시 받기가 실패해도 지워진 고객이 화면·보낼 기준에 남지 않게 — 그 고객 예약은 남는 고객으로
+                runCatching { load(); loadedAt = System.currentTimeMillis() }.onFailure {
+                    loadedAt = 0
+                    base = base?.let { mergeLocally(it, sourceIds, targetId) }
+                    set(mergeLocally(_snapshot.value, sourceIds, targetId))
+                }
+                if (ops.isNotEmpty()) drain()
+                null
             }
-            if (at != epoch) throw CancellationException("로그아웃")
-            runCatching { load() }
-            loadedAt = System.currentTimeMillis()
-            if (ops.isNotEmpty()) drain()
+            if (at == epoch) onResult(failed)
         }
-        null
-    }.await()
+    }
+
+    private fun mergeFailure(e: Exception) = when (e) {
+        is ApiError.Transport -> "병합 중 네트워크 오류가 발생했습니다."
+        is ApiError.Server -> e.serverMessage?.let { "병합 실패: $it" } ?: "병합 실패 (오류 ${e.status})"
+        is ApiError.Forbidden -> "병합 실패 (오류 403)"
+        is ApiError.NotFound -> "병합 실패 (오류 404)" // shortcut: 404 본문(서버 문구)은 ApiClient 가 버린다 — 필요하면 NotFound 에 본문을 싣는다
+        else -> "병합 실패"
+    }
+
+    private fun mergeLocally(s: LocalDbSnapshot, sourceIds: List<Int>, targetId: Int) = s.copy(
+        customers = s.customers.filterNot { it.id in sourceIds },
+        reservations = s.reservations.map { if (it.customerId in sourceIds) it.copy(customerId = targetId) else it },
+    )
 
     /** 웹 `/api/customer-merge-skip` GET — 건너뛴 쌍 "마스킹-후보". 못 받으면 null(웹: 그때는 추천을 띄우지 않는다). */
     suspend fun mergeSkips(): Set<String>? = try {
         get("api/customer-merge-skip", SkipsBody.serializer()).skips.map { "${it.maskedId}-${it.candidateId}" }.toSet()
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         null
     }
@@ -159,6 +176,8 @@ class ServerStore(
     /** 건너뛰기 = 매장이 "다른 사람"이라고 판단한 것 — 서버에 남긴다. 성공 여부를 돌려준다. */
     suspend fun skipMerge(maskedId: Int, candidateId: Int): Boolean = try {
         call("api/customer-merge-skip", "POST", json.encodeToString(Skip.serializer(), Skip(maskedId, candidateId))); true
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         false
     }

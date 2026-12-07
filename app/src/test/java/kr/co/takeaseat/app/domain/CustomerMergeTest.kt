@@ -22,7 +22,7 @@ class CustomerMergeTest {
     }
 
     @Test fun onePair() {
-        assertEquals(listOf(MergePair(2, 1)), detectMergeGroups(listOf(c(1, "김민수"), c(2, "김*수"))))
+        assertEquals(listOf(CustomerMergePair(2, 1)), detectMergeGroups(listOf(c(1, "김민수"), c(2, "김*수"))))
     }
 
     @Test fun manyCandidatesSplitOneToOneInIdOrder() {
@@ -35,16 +35,16 @@ class CustomerMergeTest {
         val g = detectMergeGroups(listOf(c(1, "김민수"), c(2, "김민*"), c(3, "김*수")))
         assertEquals(listOf(2, 3), g.map { it.maskedId }.sorted())
         assertTrue(g.all { it.candidateId == 1 })
-        assertEquals(emptyList<MergePair>(), detectMergeGroups(listOf(c(1, "김민*"), c(2, "김*수"))))
-        assertEquals(emptyList<MergePair>(), detectMergeGroups(listOf(c(1, "박지훈"), c(2, "김*수"))))
+        assertEquals(emptyList<CustomerMergePair>(), detectMergeGroups(listOf(c(1, "김민*"), c(2, "김*수"))))
+        assertEquals(emptyList<CustomerMergePair>(), detectMergeGroups(listOf(c(1, "박지훈"), c(2, "김*수"))))
     }
 
     @Test fun deletedCustomersAreLeftOut() {
-        assertEquals(emptyList<MergePair>(), detectMergeGroups(listOf(c(1, "김민수").copy(deleted = true), c(2, "김*수"))))
+        assertEquals(emptyList<CustomerMergePair>(), detectMergeGroups(listOf(c(1, "김민수").copy(deleted = true), c(2, "김*수"))))
     }
 
     @Test fun key() {
-        assertEquals("1-3", MergePair(1, 3).key); assertEquals(MergePair(2, 1).key, MergePair(1, 2).key)
+        assertEquals("1-3", CustomerMergePair(1, 3).key); assertEquals(CustomerMergePair(2, 1).key, CustomerMergePair(1, 2).key)
     }
 
     @Test fun summary() {

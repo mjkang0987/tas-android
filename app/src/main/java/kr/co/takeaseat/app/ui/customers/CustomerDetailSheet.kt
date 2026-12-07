@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,14 +34,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 import kr.co.takeaseat.app.data.GuestStore
 import kr.co.takeaseat.app.data.ServerStore
 import kr.co.takeaseat.app.data.TasStore
@@ -114,7 +114,6 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
     val server = store as? ServerStore
     var mergeWith by rememberSaveable(customerId) { mutableStateOf<Int?>(null) }
     var merging by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val toast = LocalToast.current
     val similar = remember(editing, server, snapshot.customers, form.name, form.tel) {
         if (editing && server != null) findSimilarCustomers(snapshot.customers, customerId, form.name, form.tel) else emptyList()
@@ -273,10 +272,11 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
             onReservationClick = { mergeWith = null; onReservationClick(it) },
             onMerge = {
                 merging = true
-                scope.launch {
-                    val failed = try { server.mergeCustomers(listOf(customerId), targetId) } finally { merging = false }
+                // 결과는 매장 쪽에서 끝까지 — 이 고객이 사라져 시트가 먼저 닫혀도 알림은 뜬다
+                server.mergeCustomers(listOf(customerId), targetId) { failed ->
+                    merging = false
                     if (failed != null) toast.show(failed, ToastType.Error)
-                    else { toast.show("병합 완료"); mergeWith = null; onDismiss() } // 이 고객은 사라졌다
+                    else { toast.show("병합 완료"); mergeWith = null; onDismiss() }
                 }
             },
         )
@@ -303,7 +303,8 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
 @Composable
 private fun SimilarCustomers(list: List<kr.co.takeaseat.app.domain.Customer>, summary: Map<Int, kr.co.takeaseat.app.domain.CustomerReservationSummary>, enabled: Boolean, onPick: (Int) -> Unit) {
     val shape = RoundedCornerShape(8.dp)
-    Column(Modifier.fillMaxWidth().border(1.dp, TasColors.LightGray, shape).clip(shape)) {
+    // 웹 aria-live="polite" — 입력 중 목록이 나타나면 낭독기가 알린다
+    Column(Modifier.fillMaxWidth().border(1.dp, TasColors.LightGray, shape).clip(shape).semantics { liveRegion = LiveRegionMode.Polite }) {
         Text("비슷한 고객", color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 4.dp).semantics { heading() })
         list.forEach { c ->
