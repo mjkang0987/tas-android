@@ -261,6 +261,9 @@ class ServerStore(
             storeName = next.storeName.takeIf { it != prev.storeName },
             shopType = next.shopType.takeIf { it != prev.shopType },
             usePointSystem = next.usePointSystem.takeIf { it != prev.usePointSystem },
+            useMembershipSystem = next.useMembershipSystem.takeIf { it != prev.useMembershipSystem },
+            useCouponSystem = next.useCouponSystem.takeIf { it != prev.useCouponSystem },
+            useOnlineBooking = next.useOnlineBooking.takeIf { it != prev.useOnlineBooking },
             messageTemplates = next.messageTemplates.takeIf { it != prev.messageTemplates },
         )
         if (patch != StorePatch()) send("api/store", "PATCH", patch, StorePatch.serializer())
@@ -369,6 +372,9 @@ class ServerStore(
         val storeName: String? = null,
         val shopType: String? = null,
         val usePointSystem: Boolean? = null,
+        val useMembershipSystem: Boolean? = null,
+        val useCouponSystem: Boolean? = null,
+        val useOnlineBooking: Boolean? = null,
         val messageTemplates: Map<String, String>? = null,
     )
     @Serializable private data class IdBody(val id: Int)

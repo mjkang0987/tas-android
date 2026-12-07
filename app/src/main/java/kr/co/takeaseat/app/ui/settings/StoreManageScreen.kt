@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
+import kr.co.takeaseat.app.data.ServerStore
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.CATEGORY_NAMES
 import kr.co.takeaseat.app.domain.CLOSED_WEEKDAY_LABELS
@@ -111,9 +112,22 @@ fun StoreManageScreen(store: TasStore, modifier: Modifier = Modifier) {
                     store.update { it.copy(storeSettings = it.storeSettings.copy(lateAlertMinutes = minutes)) }
                     toast.show(if (minutes > 0) "지각 알림을 ${lateAlertLabel(minutes)}로 바꿨습니다." else "지각 알림을 껐습니다.")
                 }
-                FeatureCard(snapshot.usePointSystem == true) { on ->
-                    store.update { it.copy(usePointSystem = on) }
-                    toast.show(if (on) "적립금 시스템을 켰습니다." else "적립금 시스템을 껐습니다.")
+                FeatureCard(
+                    account = store is ServerStore,
+                    usePointSystem = snapshot.usePointSystem == true,
+                    useMembershipSystem = snapshot.useMembershipSystem == true,
+                    useCouponSystem = snapshot.useCouponSystem == true,
+                    useOnlineBooking = snapshot.useOnlineBooking == true,
+                ) { feature, on ->
+                    store.update {
+                        when (feature) {
+                            Feature.Point -> it.copy(usePointSystem = on)
+                            Feature.Membership -> it.copy(useMembershipSystem = on)
+                            Feature.Coupon -> it.copy(useCouponSystem = on)
+                            Feature.OnlineBooking -> it.copy(useOnlineBooking = on)
+                        }
+                    }
+                    toast.show("${feature.label} ${if (on) "켰" else "껐"}습니다.")
                 }
             }
         }
@@ -362,23 +376,51 @@ private fun ClosedDatesCard(saved: List<String>, onSave: (List<String>) -> Unit)
     }
 }
 
-/** 웹 StyledFeatureCard — 적립금 시스템만(회원권·쿠폰·고객 예약은 서버가 있어야 해 게스트엔 감춘다) + 게스트 안내. */
+/** 웹 기능 사용 항목 — [label] 은 토스트 '…을 켰습니다' 앞(조사까지), 제목·설명. */
+private enum class Feature(val label: String, val title: String, val desc: String) {
+    Point("적립금 시스템을", "적립금 시스템 사용", "결제 시 적립·선불 충전(선불금) 기능. 켜면 설정 메뉴에 ‘적립금 관리’가 나타납니다."),
+    Membership("회원권 시스템을", "회원권 시스템 사용", "횟수·기간 회원권 발급·차감 기능. 켜면 설정 메뉴에 ‘회원권 관리’가 나타납니다."),
+    Coupon("쿠폰 시스템을", "쿠폰 시스템 사용", "정액·정률 할인 쿠폰 발급 기능. 켜면 설정 메뉴에 ‘쿠폰 관리’가 나타납니다."),
+    OnlineBooking("고객 예약 서비스를", "고객 예약 서비스 사용", "고객이 직접 예약하는 공개 예약 페이지. 켜면 왼쪽 메뉴에 '고객 예약 설정'이 나타납니다."),
+}
+
+/**
+ * 웹 StyledFeatureCard — 회원권·쿠폰·고객 예약은 서버가 있어야 해 계정 매장에서만 보인다(웹 !isGuest).
+ * 게스트는 적립금만 + 안내.
+ */
 @Composable
-private fun FeatureCard(usePointSystem: Boolean, onToggle: (Boolean) -> Unit) {
+private fun FeatureCard(
+    account: Boolean,
+    usePointSystem: Boolean,
+    useMembershipSystem: Boolean,
+    useCouponSystem: Boolean,
+    useOnlineBooking: Boolean,
+    onToggle: (Feature, Boolean) -> Unit,
+) {
     StoreCard("기능 사용") {
-        Row(
-            Modifier.fillMaxWidth().toggleable(usePointSystem, role = Role.Checkbox, onValueChange = onToggle).padding(horizontal = 4.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Checkbox(checked = usePointSystem, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = TasColors.BrandFill), modifier = Modifier.size(20.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("적립금 시스템 사용", color = TasColors.Black, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("결제 시 적립·선불 충전(선불금) 기능. 켜면 설정 메뉴에 ‘적립금 관리’가 나타납니다.", color = TasColors.DarkGray2,
-                    fontSize = TasSizes.SmallFont, lineHeight = TasSizes.SmallFont * 1.5f)
-            }
+        FeatureRow(Feature.Point, usePointSystem, onToggle)
+        if (account) {
+            FeatureRow(Feature.Membership, useMembershipSystem, onToggle)
+            FeatureRow(Feature.Coupon, useCouponSystem, onToggle)
+            FeatureRow(Feature.OnlineBooking, useOnlineBooking, onToggle)
+        } else {
+            Text("게스트 모드에선 적립금만 사용할 수 있습니다. 회원권·쿠폰·고객 예약 서비스는 로그인 후 켤 수 있습니다.",
+                color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont, lineHeight = TasSizes.SmallFont * 1.5f)
         }
-        Text("게스트 모드에선 적립금만 사용할 수 있습니다. 회원권·쿠폰·고객 예약 서비스는 로그인 후 켤 수 있습니다.",
-            color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont, lineHeight = TasSizes.SmallFont * 1.5f)
+    }
+}
+
+@Composable
+private fun FeatureRow(feature: Feature, checked: Boolean, onToggle: (Feature, Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = { onToggle(feature, it) }).padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = TasColors.BrandFill), modifier = Modifier.size(20.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(feature.title, color = TasColors.Black, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(feature.desc, color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont, lineHeight = TasSizes.SmallFont * 1.5f)
+        }
     }
 }
 
