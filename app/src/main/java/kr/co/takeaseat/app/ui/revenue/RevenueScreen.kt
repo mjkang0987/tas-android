@@ -102,6 +102,15 @@ import kr.co.takeaseat.app.ui.DetailSheets
 import kr.co.takeaseat.app.ui.calendar.ReservationDetailSheet
 import kr.co.takeaseat.app.ui.calendar.ReservationInfoCard
 import kr.co.takeaseat.app.ui.calendar.arrowLeft
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalContext
+import kr.co.takeaseat.app.domain.revenueCsv
+import kr.co.takeaseat.app.domain.revenueExportFileName
+import kr.co.takeaseat.app.ui.components.LocalToast
+import kr.co.takeaseat.app.ui.components.ToastType
+import kr.co.takeaseat.app.ui.components.svgLineIcon
 import kr.co.takeaseat.app.ui.calendar.arrowRight
 import kr.co.takeaseat.app.ui.components.ButtonLine
 import kr.co.takeaseat.app.ui.components.ChevronDownIcon
@@ -180,6 +189,18 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
         )
     }
 
+    // 웹 내려받기 — 지금 거르기대로 CSV. 저장할 곳은 시스템 '다른 이름으로 저장' 창이 고른다(앱 권한·공유 설정 없이)
+    val context = LocalContext.current
+    val toast = LocalToast.current
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult // 사용자가 닫음
+        val ok = runCatching {
+            // BOM — 엑셀이 한글을 UTF-8 로 읽게
+            context.contentResolver.openOutputStream(uri)!!.use { it.write(("\uFEFF" + revenueCsv(snapshot, range, assigneeId, mode)).toByteArray(Charsets.UTF_8)) }
+        }.isSuccess
+        if (ok) toast.show("매출 파일을 저장했습니다.") else toast.show("저장하지 못했습니다. 다시 시도해주세요.", ToastType.Error)
+    }
+
     Column(modifier.fillMaxSize()) {
         ScreenHeader("매출")
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -206,6 +227,7 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
                         onMode = { mode = it },
                         showHint = showHint,
                         onToggleHint = { showHint = !showHint },
+                        onExport = { exportLauncher.launch(revenueExportFileName(range)) },
                     )
                 }
                 if (shownView != RevenueView.List) {
@@ -275,6 +297,7 @@ private fun RevenueFilters(
     showHint: Boolean,
     onToggleHint: () -> Unit,
     showChartTab: Boolean,
+    onExport: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxWidth().background(TasColors.Surface).padding(start = 10.dp, end = 10.dp, top = 8.dp),
@@ -311,6 +334,7 @@ private fun RevenueFilters(
                 // 웹 $mobileHide — 641px 이상에서만
                 if (showChartTab) FilterChip("매출 그래프", view == RevenueView.Chart, ChipStyle.View) { onView(RevenueView.Chart) }
                 FilterChip("매출 일별목록", view == RevenueView.List, ChipStyle.View) { onView(RevenueView.List) }
+                ExportButton(onExport)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -378,6 +402,26 @@ private fun InfoButton(expanded: Boolean, onClick: () -> Unit) {
         }
     }
 }
+
+/** 웹 StyledExportButton — 28 네모(테두리 연회색, 8 둥글게) 안 아래 화살표. 누르는 자리는 세로 48. */
+@Composable
+private fun ExportButton(onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "매출 내려받기" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(TasColors.Surface).border(1.dp, TasColors.LightGray, RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(exportIcon, contentDescription = null, tint = TasColors.DarkGray, modifier = Modifier.size(14.dp)) }
+    }
+}
+
+// 웹 StyledExportButton svg(viewBox 14, 선 1.4) 경로 그대로
+private val exportIcon = svgLineIcon(14f, listOf("M7 1.5v8M3.5 6L7 9.5 10.5 6", "M2 11.5h10"), strokeWidth = 1.4f)
 
 /** 웹 StyledRangeNavButton — 테두리 없는 화살표(DirectionIcon). 누르는 자리 32. */
 @Composable
