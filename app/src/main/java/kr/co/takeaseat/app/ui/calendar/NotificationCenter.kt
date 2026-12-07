@@ -56,6 +56,7 @@ import kr.co.takeaseat.app.ui.components.LabelBadge
 import kr.co.takeaseat.app.ui.components.LabelTone
 import kr.co.takeaseat.app.ui.components.hexColor
 import kr.co.takeaseat.app.ui.components.svgLineIcon
+import kr.co.takeaseat.app.ui.settings.ConfirmSheet
 import kr.co.takeaseat.app.ui.theme.TasColors
 import kr.co.takeaseat.app.ui.theme.TasShapes
 import kr.co.takeaseat.app.ui.theme.TasSizes
@@ -197,6 +198,28 @@ private fun BookingRequestList(requests: List<BookingRequest>, decide: suspend (
     val toast = LocalToast.current
     val scope = rememberCoroutineScope()
     var busyId by remember { mutableStateOf<String?>(null) }
+    // 거절은 되돌릴 수 없어 확인 창을 한 번 거친다(수락은 바로, 웹과 같다)
+    var rejectTarget by remember { mutableStateOf<BookingRequest?>(null) }
+    fun run(req: BookingRequest, decision: String) {
+        busyId = req.id
+        scope.launch {
+            val error = decide(req, decision)
+            busyId = null
+            if (error != null) toast.show(error, ToastType.Error)
+        }
+    }
+    rejectTarget?.let { req ->
+        val name = req.customerName.ifBlank { "고객" }
+        ConfirmSheet(
+            title = "예약 요청을 거절할까요?",
+            message = if (req.kind == "new") "${name}님의 예약 신청을 거절하면 예약이 취소됩니다." else "${name}님의 요청을 거절하면 예약은 지금 그대로 남습니다.",
+            confirm = "거절",
+            onDismiss = { rejectTarget = null },
+        ) {
+            rejectTarget = null
+            run(req, BookingDecision.REJECT)
+        }
+    }
     if (requests.isEmpty()) {
         SectionEmpty("대기 중인 요청이 없습니다")
         return
@@ -238,12 +261,7 @@ private fun BookingRequestList(requests: List<BookingRequest>, decide: suspend (
                         primary = approve,
                         enabled = busyId == null,
                     ) {
-                        busyId = req.id
-                        scope.launch {
-                            val error = decide(req, decision)
-                            busyId = null
-                            if (error != null) toast.show(error, ToastType.Error)
-                        }
+                        if (approve) run(req, decision) else rejectTarget = req
                     }
                 }
             }
