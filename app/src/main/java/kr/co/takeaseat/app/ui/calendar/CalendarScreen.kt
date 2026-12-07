@@ -229,6 +229,7 @@ fun CalendarScreen(
     DetailSheets(store, details)
 
     if (notifying) {
+        LaunchedEffect(Unit) { server?.refreshRequests() }
         NotificationCenterSheet(
             upcoming = upcoming,
             customerNames = customerNames,

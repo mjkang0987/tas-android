@@ -33,6 +33,7 @@ import kr.co.takeaseat.app.ui.components.ToastType
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -210,7 +211,7 @@ private fun BookingRequestList(requests: List<BookingRequest>, decide: suspend (
                     Modifier
                         .weight(1f)
                         .clip(TasShapes.RadiusMd)
-                        .then(if (req.legacyId != null) Modifier.clickable(role = Role.Button, onClickLabel = "예약 상세 보기") { onOpen(req.legacyId) } else Modifier),
+                        .then(if (req.legacyId != null) Modifier.clickable(enabled = busyId == null, role = Role.Button, onClickLabel = "예약 상세 보기") { onOpen(req.legacyId) } else Modifier),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -254,6 +255,7 @@ private fun DecisionButton(text: String, description: String, primary: Boolean, 
     Box(
         Modifier
             .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
