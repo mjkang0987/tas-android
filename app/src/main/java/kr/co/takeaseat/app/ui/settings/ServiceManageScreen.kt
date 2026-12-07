@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -234,7 +235,8 @@ private fun CategoryHeader(category: String, open: Boolean, editing: Boolean, on
 private fun CategoryEditRow(name: String, onName: (String) -> Unit, color: String, onColor: (String) -> Unit, onSave: () -> Unit, onCancel: () -> Unit, error: String?) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         TasTextField(label = "카테고리명", value = name, onValueChange = onName, placeholder = "카테고리명", showLabel = false, compact = true, error = error)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        // 줄 사이는 0 — 버튼 누르는 자리(48)가 위아래 9씩 커서 보이는 간격은 18
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             MemoColorPalette(color, onColor)
             ActionButton("저장", onClick = onSave, tone = ActionTone.Primary)
             ActionButton("취소", onClick = onCancel)
@@ -263,12 +265,12 @@ private fun ServiceRow(item: ServiceItem, serviceColorMap: Map<String, String>, 
     }
 }
 
-/** 웹 StyledEditBtn — 30 높이, 6 둥글게, 11 글자, 1px 옅은 회색. */
+/** 웹 StyledEditBtn — 30 높이, 6 둥글게, 11 글자, 1px 옅은 회색. 누르는 자리는 48(접근성), 보이는 크기는 그대로. */
 @Composable
 internal fun SmallButton(text: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     Box(
-        Modifier.heightIn(min = 30.dp).clip(shape).border(1.dp, TasColors.LightGray, shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.minimumInteractiveComponentSize().heightIn(min = 30.dp).clip(shape).border(1.dp, TasColors.LightGray, shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = TasColors.DarkGray, fontSize = TasSizes.XSmallFont, fontWeight = FontWeight.Medium) }
 }

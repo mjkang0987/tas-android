@@ -164,7 +164,8 @@ fun DetailSheet(
                             Modifier
                                 .fillMaxWidth()
                                 .drawBehindThemed { colors -> drawRect(colors.ModalHeaderBorder, size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }
-                                .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 14.dp),
+                                // 버튼 누르는 자리(48)가 보이는 버튼(30)보다 위아래 9씩 크다 — 보이는 여백 10·14 그대로 두려고 9씩 뺀다
+                                .padding(start = 14.dp, end = 14.dp, top = 1.dp, bottom = 5.dp),
                         ) {
                             // 웹 StyledFooter — 오른쪽 정렬, 간격 6(--modal-footer-gap)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), content = footer)
@@ -189,7 +190,8 @@ private fun SheetHeader(title: String, subtitle: String?, onDismiss: () -> Unit,
                 val h = 1.dp.toPx()
                 drawRect(colors.ModalHeaderBorder, topLeft = Offset(0f, size.height - h), size = androidx.compose.ui.geometry.Size(size.width, h))
             }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            // 버튼(누르는 자리 48)이 있으면 위아래 1 — 닫기(34)+8+8 과 같은 50 높이로 맞춘다
+            .padding(horizontal = 14.dp, vertical = if (actions != null) 1.dp else 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -372,7 +372,8 @@ internal fun ItemRow(title: String, meta: String, actions: @Composable () -> Uni
     SurfaceCard(PaddingValues(horizontal = 14.dp, vertical = 12.dp), gap = 8) {
         Text(title, color = TasColors.Black, fontSize = TasSizes.MediumFont, fontWeight = FontWeight.SemiBold)
         Text(meta, color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // 줄 사이는 0 — 버튼 누르는 자리(48)가 위아래 9씩 커서 보이는 간격은 18
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
             actions()
         }
     }
