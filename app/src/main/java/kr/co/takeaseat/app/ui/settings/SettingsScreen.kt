@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kr.co.takeaseat.app.data.GuestStore
 import kr.co.takeaseat.app.data.ServerStore
-import kr.co.takeaseat.app.data.SessionState
 import kr.co.takeaseat.app.data.SessionStore
 import kr.co.takeaseat.app.data.isStaff
 import kr.co.takeaseat.app.data.currentRole

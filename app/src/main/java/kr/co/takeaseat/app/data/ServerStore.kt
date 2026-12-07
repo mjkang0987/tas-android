@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kr.co.takeaseat.app.domain.Assignee
+import kr.co.takeaseat.app.domain.BookingRequest
 import kr.co.takeaseat.app.domain.Customer
 import kr.co.takeaseat.app.domain.LocalDbSnapshot
 import kr.co.takeaseat.app.domain.PointHistoryEntry
@@ -64,6 +65,10 @@ class ServerStore(
     /** 캐시도 없이 처음 받기가 실패했을 때 문구 — 로그인 화면이 띄운다. */
     private val _firstLoadError = MutableStateFlow<String?>(null)
     val firstLoadError: StateFlow<String?> = _firstLoadError.asStateFlow()
+
+    /** 온라인 예약 요청(신청·변경·취소) — 웹 useBookingRequests. 온라인 예약을 켠 매장만, 받을 때마다 같이 받는다. */
+    private val _requests = MutableStateFlow<List<BookingRequest>>(emptyList())
+    val requests: StateFlow<List<BookingRequest>> = _requests.asStateFlow()
 
     private val _errors = Channel<String>(Channel.BUFFERED) // 화면이 받기 전에 난 실패도 남는다
     override val errors: Flow<String> = _errors.receiveAsFlow()
@@ -124,6 +129,7 @@ class ServerStore(
         _snapshot.value = emptyAccount()
         _ready.value = false
         _firstLoadError.value = null
+        _requests.value = emptyList()
         loadedAt = 0
         while (_errors.tryReceive().isSuccess) Unit // 지난 계정의 실패 문구를 다음 로그인에 띄우지 않게
     }
@@ -196,7 +202,50 @@ class ServerStore(
         set(ops.fold(server) { s, op -> op(s) }) // 받는 동안 생긴 변경은 새 데이터 위에 다시
         _ready.value = true
         _firstLoadError.value = null
+        _requests.value = if (store.useOnlineBooking == true) loadRequests() else emptyList()
     }
+
+    // 요청 목록은 곁가지 — 못 받아도 매장 데이터 받기는 성공으로 둔다(웹도 실패하면 빈 목록)
+    private suspend fun loadRequests(): List<BookingRequest> = try {
+        get("api/book-requests", RequestsBody.serializer()).requests
+    } catch (e: Abandoned) {
+        throw e
+    } catch (e: Exception) {
+        _requests.value
+    }
+
+    /** 알림 종을 열 때 — 웹도 열 때마다 요청을 새로 받는다(앱을 켜 둔 사이 들어온 요청). */
+    fun refreshRequests() {
+        if (_snapshot.value.useOnlineBooking != true) return
+        scope.launch { runCatching { _requests.value = loadRequests() } }
+    }
+
+    /**
+     * 웹 book-requests POST — 요청 확정·거절. 요청 목록은 [id], 예약 상세는 [legacyId](예약 번호)로 가리킨다.
+     * 서버가 예약 상태를 바꾸니 성공하면 다시 받아 화면을 맞춘다. 실패하면 문구를 돌려준다(부르는 쪽이 띄운다).
+     * 매장 범위에서 돌린다 — 창을 닫아 부른 쪽이 끝나도 보낸 결정과 다시 받기는 끝까지 간다(취소를 실패로 띄우지 않게).
+     * 로그아웃으로 버려지면 취소(CancellationException)로 끝난다.
+     */
+    suspend fun decideBooking(id: String?, legacyId: Int?, decision: String, reason: String?): String? = scope.async {
+        val body = json.encodeToString(DecideBody.serializer(), DecideBody(id, legacyId, decision, reason?.trim()?.takeIf { it.isNotEmpty() }))
+        val at = epoch
+        try {
+            call("api/book-requests", "POST", body)
+        } catch (e: Abandoned) {
+            throw CancellationException("로그아웃")
+        } catch (e: Exception) {
+            return@async "처리에 실패했습니다. 잠시 후 다시 시도해 주세요." // 웹 문구
+        }
+        // 다시 받기가 실패해도 처리한 요청을 또 누르지 않게 먼저 뺀다(누르면 409)
+        _requests.value = _requests.value.filterNot { (id != null && it.id == id) || (legacyId != null && it.legacyId == legacyId) }
+        lock.withLock {
+            if (at != epoch) throw CancellationException("로그아웃")
+            runCatching { load() }
+            loadedAt = System.currentTimeMillis()
+            if (ops.isNotEmpty()) drain()
+        }
+        null
+    }.await()
 
     // ---- 비교: 서버 상태(prev)와 화면 상태(next) → 웹이 동작마다 부르는 API. 서버 번호로 고친 next 를 돌려준다 ----
 
@@ -414,6 +463,8 @@ class ServerStore(
         val messageTemplates: Map<String, String>? = null,
     )
     @Serializable private data class IdBody(val id: Int)
+    @Serializable private data class RequestsBody(val requests: List<BookingRequest> = emptyList())
+    @Serializable private data class DecideBody(val id: String? = null, val legacyId: Int? = null, val decision: String, val reason: String? = null)
     @Serializable private data class CustomerBody(val customer: Customer)
     @Serializable private data class CreatedCustomer(val id: Int)
     @Serializable private data class ReservationBody(val reservation: Reservation)

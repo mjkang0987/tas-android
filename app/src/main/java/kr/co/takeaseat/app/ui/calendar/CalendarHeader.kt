@@ -91,6 +91,7 @@ fun CalendarHeader(
     onCreate: () -> Unit,
     bell: BellIndicator,
     onBell: () -> Unit,
+    onSearch: () -> Unit,
     assignees: List<Assignee>,
     assigneeFilter: Int?,
     /** 고른 칸에 보일 이름(미지정·담당자) — 목록 제목 ' · 이름'과 같은 값. null 이면 전체보기. */
@@ -112,7 +113,11 @@ fun CalendarHeader(
         AssigneeFilter(assignees, assigneeFilter, assigneeFilterName ?: "전체보기", assigneeLabel, narrow = aside == null, open = filterOpen, onOpenChange = { filterOpen = it }, onSelect = onAssigneeFilter)
     }
     // 웹 헤더의 알림 종(곧 시작하는 예약)
-    val notificationBell = @Composable { NotificationBell(count = bell.count, dot = bell.dot, onClick = onBell) }
+    // 웹은 종 오른쪽에 고객검색 돋보기
+    val notificationBell = @Composable {
+        NotificationBell(count = bell.count, dot = bell.dot, onClick = onBell)
+        CustomerSearchButton(onClick = onSearch)
+    }
     // 웹 641px 이상은 한 줄(날짜 칸이 좁아진다). 안드로이드는 폴드에 왼쪽 메뉴를 편 폭(약 470dp)에서 날짜가 잘려,
     // 헤더가 [ONE_ROW_MIN] 보다 좁으면 담당자·종 줄을 모바일처럼 다음 줄로 내린다(안드로이드 보완)
     BoxWithConstraints(modifier.fillMaxWidth()) {
