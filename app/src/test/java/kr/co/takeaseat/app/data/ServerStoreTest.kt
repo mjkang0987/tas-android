@@ -95,6 +95,28 @@ class ServerStoreTest {
         assertEquals("처리에 실패했습니다. 잠시 후 다시 시도해 주세요.", runBlocking { failing.decideBooking("r1", null, "reject", null) })
     }
 
+    @Test fun `처리한 요청은 다시 받기가 실패해도 목록에서 빠진다, 로그아웃하면 취소`() {
+        var fail = false
+        lateinit var s: ServerStore
+        s = ServerStore({ path, method, _ ->
+            when {
+                method == "POST" && fail -> { s.clear(); "{}" } // 보내는 사이 로그아웃
+                method == "POST" -> "{}"
+                path == "api/store" -> """{"useOnlineBooking":true}"""
+                path == "api/book-requests" -> """{"requests":[{"id":"r1","legacyId":1,"kind":"new","current":{"date":"2026-12-07","startTime":"10:00","endTime":"11:00"}},{"id":"r2","kind":"cancel","current":{"date":"2026-12-07","startTime":"12:00","endTime":"13:00"}}]}"""
+                path == "api/customers" -> throw ApiError.Transport(java.io.IOException("끊김"))
+                else -> "{}"
+            }
+        }, tempFile(), Dispatchers.Unconfined, confirmed = base.copy(useOnlineBooking = true))
+        s.refreshRequests()
+        assertEquals(listOf("r1", "r2"), s.requests.value.map { it.id })
+        assertEquals(null, runBlocking { s.decideBooking(null, 1, "approve", null) })
+        assertEquals(listOf("r2"), s.requests.value.map { it.id })
+        fail = true
+        val cancelled = runCatching { runBlocking { s.decideBooking("r2", null, "reject", null) } }.exceptionOrNull()
+        assertTrue(cancelled is kotlinx.coroutines.CancellationException)
+    }
+
     @Test fun `온라인 예약을 끈 매장은 요청을 받지 않는다`() {
         runBlocking { store.decideBooking("r1", null, "reject", "사유") }
         assertTrue("GET api/book-requests" !in sent())

@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
@@ -189,26 +191,38 @@ class ServerStore(
         _requests.value
     }
 
+    /** 알림 종을 열 때 — 웹도 열 때마다 요청을 새로 받는다(앱을 켜 둔 사이 들어온 요청). */
+    fun refreshRequests() {
+        if (_snapshot.value.useOnlineBooking != true) return
+        scope.launch { runCatching { _requests.value = loadRequests() } }
+    }
+
     /**
      * 웹 book-requests POST — 요청 확정·거절. 요청 목록은 [id], 예약 상세는 [legacyId](예약 번호)로 가리킨다.
      * 서버가 예약 상태를 바꾸니 성공하면 다시 받아 화면을 맞춘다. 실패하면 문구를 돌려준다(부르는 쪽이 띄운다).
+     * 매장 범위에서 돌린다 — 창을 닫아 부른 쪽이 끝나도 보낸 결정과 다시 받기는 끝까지 간다(취소를 실패로 띄우지 않게).
+     * 로그아웃으로 버려지면 취소(CancellationException)로 끝난다.
      */
-    suspend fun decideBooking(id: String?, legacyId: Int?, decision: String, reason: String?): String? {
+    suspend fun decideBooking(id: String?, legacyId: Int?, decision: String, reason: String?): String? = scope.async {
         val body = json.encodeToString(DecideBody.serializer(), DecideBody(id, legacyId, decision, reason?.trim()?.takeIf { it.isNotEmpty() }))
+        val at = epoch
         try {
             call("api/book-requests", "POST", body)
         } catch (e: Abandoned) {
-            return null
+            throw CancellationException("로그아웃")
         } catch (e: Exception) {
-            return "처리에 실패했습니다. 잠시 후 다시 시도해 주세요." // 웹 문구
+            return@async "처리에 실패했습니다. 잠시 후 다시 시도해 주세요." // 웹 문구
         }
+        // 다시 받기가 실패해도 처리한 요청을 또 누르지 않게 먼저 뺀다(누르면 409)
+        _requests.value = _requests.value.filterNot { (id != null && it.id == id) || (legacyId != null && it.legacyId == legacyId) }
         lock.withLock {
+            if (at != epoch) throw CancellationException("로그아웃")
             runCatching { load() }
             loadedAt = System.currentTimeMillis()
             if (ops.isNotEmpty()) drain()
         }
-        return null
-    }
+        null
+    }.await()
 
     // ---- 비교: 서버 상태(prev)와 화면 상태(next) → 웹이 동작마다 부르는 API. 서버 번호로 고친 next 를 돌려준다 ----
 
