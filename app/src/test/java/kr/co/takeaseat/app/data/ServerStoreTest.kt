@@ -16,6 +16,7 @@ import kr.co.takeaseat.app.domain.ServiceItem
 import kr.co.takeaseat.app.domain.addCustomer
 import kr.co.takeaseat.app.domain.changeReservationStatus
 import kr.co.takeaseat.app.domain.deleteAssignee
+import kr.co.takeaseat.app.domain.deleteReservation
 import kr.co.takeaseat.app.domain.restoreReservation
 import kr.co.takeaseat.app.domain.saveMessageTemplate
 import org.junit.Assert.assertEquals
@@ -79,6 +80,77 @@ class ServerStoreTest {
         push(base, changeReservationStatus(base, 1, ReservationStatus.CANCELLED))
         assertEquals(listOf("PATCH api/reservations", "PUT api/customers"), sent())
         assertTrue(!calls[1].third!!.contains("firstVisitDate")) // 남은 예약이 없으니 비운다
+    }
+
+    @Test fun `요청 확정은 book-requests POST 뒤 다시 받는다, 실패는 웹 문구`() {
+        replies["GET api/store"] = """{"useOnlineBooking":true}"""
+        replies["GET api/book-requests"] = """{"requests":[{"id":"r1","legacyId":1,"kind":"new","customerName":"김손님","current":{"date":"2026-12-07","startTime":"10:00","endTime":"11:00","serviceSummary":"커트"}}]}"""
+        val error = runBlocking { store.decideBooking(null, 1, "approve", "  ") }
+        assertEquals(null, error)
+        assertEquals("POST api/book-requests", sent().first())
+        assertEquals("""{"legacyId":1,"decision":"approve"}""", calls[0].third) // 빈 사유는 키 없이
+        assertTrue("GET api/reservations" in sent())
+        assertEquals(listOf("r1"), store.requests.value.map { it.id })
+
+        val failing = ServerStore({ _, _, _ -> throw ApiError.Server(500, null) }, tempFile(), Dispatchers.Unconfined, confirmed = base)
+        assertEquals("처리에 실패했습니다. 잠시 후 다시 시도해 주세요.", runBlocking { failing.decideBooking("r1", null, "reject", null) })
+    }
+
+    @Test fun `처리한 요청은 다시 받기가 실패해도 목록에서 빠진다, 로그아웃하면 취소`() {
+        var fail = false
+        lateinit var s: ServerStore
+        s = ServerStore({ path, method, _ ->
+            when {
+                method == "POST" && fail -> { s.clear(); "{}" } // 보내는 사이 로그아웃
+                method == "POST" -> "{}"
+                path == "api/store" -> """{"useOnlineBooking":true}"""
+                path == "api/book-requests" -> """{"requests":[{"id":"r1","legacyId":1,"kind":"new","current":{"date":"2026-12-07","startTime":"10:00","endTime":"11:00"}},{"id":"r2","kind":"cancel","current":{"date":"2026-12-07","startTime":"12:00","endTime":"13:00"}}]}"""
+                path == "api/customers" -> throw ApiError.Transport(java.io.IOException("끊김"))
+                else -> "{}"
+            }
+        }, tempFile(), Dispatchers.Unconfined, confirmed = base.copy(useOnlineBooking = true))
+        s.refreshRequests()
+        assertEquals(listOf("r1", "r2"), s.requests.value.map { it.id })
+        assertEquals(null, runBlocking { s.decideBooking(null, 1, "approve", null) })
+        assertEquals(listOf("r2"), s.requests.value.map { it.id })
+        fail = true
+        val cancelled = runCatching { runBlocking { s.decideBooking("r2", null, "reject", null) } }.exceptionOrNull()
+        assertTrue(cancelled is kotlinx.coroutines.CancellationException)
+    }
+
+    @Test fun `온라인 예약을 끈 매장은 요청을 받지 않는다`() {
+        runBlocking { store.decideBooking("r1", null, "reject", "사유") }
+        assertTrue("GET api/book-requests" !in sent())
+        assertTrue(calls[0].third!!.contains("\"reason\":\"사유\""))
+        assertEquals(emptyList<Any>(), store.requests.value)
+    }
+
+    @Test fun `삭제는 DELETE — 서버 환급 줄로 바꾸고 지난 취소의 환급 줄은 남긴다`() {
+        val old = PointHistoryEntry(id = "old", type = "payment_adjust", delta = 1000, balance = 1000, description = "예약 취소", createdAt = "2026-12-01T00:00:00Z", relatedReservationId = 1)
+        val start = base.copy(customers = base.customers.map { it.copy(pointHistories = listOf(old)) })
+        replies["DELETE api/reservations"] = """{"ok":true,"pointRefund":{"customerId":1,"balance":5000,"history":{"id":"srv","type":"payment_adjust","delta":5000,"balance":5000,"description":"예약 삭제","createdAt":"2026-12-03T00:00:00Z","relatedReservationId":1}}}"""
+        val result = push(start, deleteReservation(start, 1))
+        assertEquals(listOf("DELETE api/reservations", "PUT api/customers"), sent())
+        assertEquals("{\"id\":1}", calls[0].third)
+        assertTrue(calls[1].third!!.contains("\"pointHistories\":[]")) // 앱이 만든 환급 줄은 올리지 않는다
+        assertEquals(listOf("old", "srv"), result.customers[0].pointHistories.orEmpty().map { it.id })
+        assertTrue(result.reservations.isEmpty())
+    }
+
+    @Test fun `지운 번호를 같은 묶음의 새 예약이 받아도 DELETE 뒤 POST 로 보낸다`() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val s = ServerStore({ path, method, body ->
+            calls += Triple(path, method, body)
+            gate.await()
+            if (method == "POST") """{"reservation":{"id":7,"date":"2026-12-04","startTime":"12:00","endTime":"13:00","service":"커트","customerId":1}}""" else "{}"
+        }, tempFile(), Dispatchers.Unconfined, confirmed = base)
+        s.update { saveMessageTemplate(it, MessageKind.CONFIRM, "확정됐어요") } // 보내는 중 — 아래 둘이 한 묶음으로 쌓인다
+        s.update { deleteReservation(it, 1) }
+        val fresh = paid.copy(date = "2026-12-04", startTime = "12:00", endTime = "13:00", paymentEntries = null, paymentCompleted = null)
+        s.update { it.copy(reservations = it.reservations + fresh) } // 화면의 가장 큰 번호 + 1 = 지운 1번
+        gate.complete(Unit)
+        assertEquals(listOf("PATCH api/store", "DELETE api/reservations", "PUT api/customers", "POST api/reservations", "PUT api/customers"), sent()) // 끝은 새 예약의 첫 방문일
+        assertEquals(listOf(7), s.snapshot.value.reservations.map { it.id })
     }
 
     @Test fun `되돌리기도 PATCH`() {

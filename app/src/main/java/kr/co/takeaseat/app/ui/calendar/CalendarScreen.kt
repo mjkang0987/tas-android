@@ -24,6 +24,9 @@ import kr.co.takeaseat.app.domain.effectiveCalendarAssignee
 import kr.co.takeaseat.app.domain.CalendarView
 import kr.co.takeaseat.app.domain.UNASSIGNED_COLOR
 import kr.co.takeaseat.app.domain.bellIndicator
+import kr.co.takeaseat.app.domain.messageKindForRequestDecision
+import kr.co.takeaseat.app.data.ServerStore
+import kr.co.takeaseat.app.ui.components.LocalToast
 import kr.co.takeaseat.app.domain.buildAssigneeColorMap
 import kr.co.takeaseat.app.domain.upcomingReservations
 import kr.co.takeaseat.app.domain.buildServiceColorMap
@@ -151,11 +154,17 @@ fun CalendarScreen(
     }
     LaunchedEffect(view) { onViewShown(view) }
 
+    // 웹 useBookingRequests — 온라인 예약을 켠 계정 매장만. 게스트는 서버가 없어 칸도 없다
+    val server = store as? ServerStore
+    val requests = server?.requests?.collectAsState()?.value?.takeIf { snapshot.useOnlineBooking == true }
+    val toast = LocalToast.current
+    val messageSheet = LocalMessageSheet.current
+
     Column(modifier.fillMaxSize()) {
         CalendarHeader(view = view, date = date, onDateChange = {
             dateKey = it.toDateKey()
             listDateKey = listDateWithin(LocalDate.parse(listDateKey), it).toDateKey()
-        }, onCreate = { creating = "" }, bell = bellIndicator(todo = 0, soon = upcoming.soon.size), onBell = { notifying = true }, onSearch = { searching = true },
+        }, onCreate = { creating = "" }, bell = bellIndicator(todo = requests?.size ?: 0, soon = upcoming.soon.size), onBell = { notifying = true }, onSearch = { searching = true },
             assignees = snapshot.assignees, assigneeFilter = filterId, assigneeFilterName = filterName, onAssigneeFilter = { assigneeFilter = it }, assigneeLabel = labels.assignee)
         // 넓은 화면은 왼쪽 메뉴가 보기를 고른다(웹 MobileViewTabs 는 640px 이하만)
         if (LocalAsideToggle.current == null) CalendarViewTabs(selected = view, onSelect = ::selectView)
@@ -221,6 +230,7 @@ fun CalendarScreen(
     DetailSheets(store, details)
 
     if (notifying) {
+        LaunchedEffect(Unit) { server?.refreshRequests() }
         NotificationCenterSheet(
             upcoming = upcoming,
             customerNames = customerNames,
@@ -228,6 +238,16 @@ fun CalendarScreen(
             assigneeColors = assigneeColors,
             onOpenReservation = { details.openReservation(it) },
             onDismiss = { notifying = false },
+            requests = requests,
+            decide = { req, decision ->
+                server?.decideBooking(req.id, null, decision, null).also { error ->
+                    // 웹: 예약이 바뀌는 결정(수락, 신규 거절) 뒤 손님 안내를 권한다
+                    val kind = messageKindForRequestDecision(req.kind, decision)
+                    if (error == null && kind != null && req.legacyId != null && server != null) {
+                        toast.offerReservationMessage(messageSheet, server.snapshot.value, req.legacyId, kind)
+                    }
+                }
+            },
         )
     }
 

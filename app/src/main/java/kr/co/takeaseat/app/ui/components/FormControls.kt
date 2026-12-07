@@ -238,6 +238,7 @@ fun TasTextArea(
     minLines: Int = 5,
     maxLength: Int? = null,
     showLabel: Boolean = true,
+    placeholder: String = "",
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -277,7 +278,12 @@ fun TasTextArea(
                         .formControl(focused)
                         .semantics { if (!showLabel) contentDescription = label }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                ) { inner() }
+                ) {
+                    if (value.text.isEmpty() && placeholder.isNotEmpty()) {
+                        Text(placeholder, color = TasColors.Placeholder, fontSize = TasSizes.MediumFont, lineHeight = TasSizes.MediumFont * 1.6f)
+                    }
+                    inner()
+                }
             }
         },
     )
