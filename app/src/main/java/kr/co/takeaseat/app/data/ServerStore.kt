@@ -131,7 +131,7 @@ class ServerStore(
     private suspend fun drain() {
         while (ops.isNotEmpty()) {
             val confirmed = base ?: return // 아직 서버에서 못 받았다 — 받으면 refresh 가 이어서 부른다
-            val sending = ops.toList()
+            val sending = upToDeletion(confirmed, ops.toList())
             val target = sending.fold(confirmed) { s, op -> op(s) }
             val result = runCatching { push(confirmed, target) }
             if (result.exceptionOrNull() is Abandoned) return
@@ -142,6 +142,20 @@ class ServerStore(
             }
             set(ops.fold(base ?: confirmed) { s, op -> op(s) })
         }
+    }
+
+    /**
+     * 예약을 지운 변경까지만 한 번에 보낸다. 새 예약 번호는 화면의 가장 큰 번호 + 1 이라, 지운 번호를 같은 묶음의 새 예약이 다시 받으면
+     * 비교로는 '바뀐 예약'으로 보여 지운 예약을 새 내용으로 덮어쓴다(DELETE·환급 없이). 끊어 보내면 새 예약은 POST 로 간다.
+     */
+    private fun upToDeletion(start: LocalDbSnapshot, all: List<(LocalDbSnapshot) -> LocalDbSnapshot>): List<(LocalDbSnapshot) -> LocalDbSnapshot> {
+        var s = start
+        all.forEachIndexed { i, op ->
+            val next = op(s)
+            if (s.reservations.any { r -> next.reservations.none { it.id == r.id } }) return all.take(i + 1)
+            s = next
+        }
+        return all
     }
 
     // ---- 읽기 ----
@@ -279,10 +293,17 @@ class ServerStore(
             next = renameReservation(next, local, id)
         }
 
+        // 지운 예약 — 웹 DELETE. 서버가 결제에 쓴 적립금을 돌려주고 그 줄을 준다
+        val serverWritten = mutableSetOf<String>() // 서버가 이미 적은 이력 줄(취소·삭제 환급)
+        val nextIds = next.reservations.map { it.id }.toSet()
+        for (gone in prev.reservations.filter { it.id !in nextIds }) {
+            val res = call("api/reservations", "DELETE", json.encodeToString(IdBody.serializer(), IdBody(gone.id)))
+            json.decodeFromString(PatchResult.serializer(), res).pointRefund?.let { next = withRefund(next, prev, gone.id, it); serverWritten += it.history.id }
+        }
+
         val changed = next.reservations.mapNotNull { r -> prevReservations[r.id]?.takeIf { it != r }?.let { it to r } }
             // 담당자 삭제로 미지정된 예약은 서버 DELETE 가 이미 바꿨다
             .filterNot { (a, b) -> a.assigneeId in removedAssignees && a.copy(assigneeId = null) == b }
-        val serverWritten = mutableSetOf<String>() // 서버가 이미 적은 이력 줄(취소 환급)
         if (next.services != prev.services && changed.isNotEmpty() && changed.all { (a, b) -> a.copy(service = b.service, price = b.price, endTime = b.endTime) == b }) {
             // 서비스 이름·가격 바꾸기가 앞으로 예약에 퍼진 것 — 웹처럼 한 번에(이력·알림 없이)
             send("api/reservations", "PUT", Updates(changed.map { (a, b) -> Update(a, b) }), Updates.serializer())
@@ -291,7 +312,7 @@ class ServerStore(
                 if (isStatusChange(a, b)) {
                     val res = call("api/reservations", "PATCH", json.encodeToString(StatusBody.serializer(), StatusBody(b.id, b.status!!)))
                     // 취소 환급은 서버가 적었다 — 앱이 만든 같은 환급 줄(다른 id)을 서버 줄로 바꿔, 아래 고객 저장에 두 번 올라가지 않게
-                    json.decodeFromString(PatchResult.serializer(), res).pointRefund?.let { next = withRefund(next, b.id, it); serverWritten += it.history.id }
+                    json.decodeFromString(PatchResult.serializer(), res).pointRefund?.let { next = withRefund(next, prev, b.id, it); serverWritten += it.history.id }
                 } else {
                     send("api/reservations", "PUT", Update(a, b), Update.serializer())
                 }
@@ -331,11 +352,15 @@ class ServerStore(
         return strip(a) == strip(b)
     }
 
-    private fun withRefund(s: LocalDbSnapshot, reservationId: Int, refund: PointRefund) = s.copy(customers = s.customers.map { c ->
+    // 앱이 이번에 만든 환급 줄만 서버 줄로 바꾼다 — 서버에 이미 있던 지난 취소의 환급 줄([prev])은 남긴다
+    private fun withRefund(s: LocalDbSnapshot, prev: LocalDbSnapshot, reservationId: Int, refund: PointRefund) = s.copy(customers = s.customers.map { c ->
         if (c.id != refund.customerId) c
         else c.copy(
             points = refund.balance,
-            pointHistories = c.pointHistories.orEmpty().filterNot { it.type == "payment_adjust" && it.relatedReservationId == reservationId && it.id != refund.history.id } +
+            pointHistories = c.pointHistories.orEmpty().filterNot { h ->
+                h.type == "payment_adjust" && h.relatedReservationId == reservationId && h.id != refund.history.id &&
+                    prev.customers.firstOrNull { it.id == c.id }?.pointHistories.orEmpty().none { it.id == h.id }
+            } +
                 listOfNotNull(refund.history.takeIf { h -> c.pointHistories.orEmpty().none { it.id == h.id } }),
         )
     })

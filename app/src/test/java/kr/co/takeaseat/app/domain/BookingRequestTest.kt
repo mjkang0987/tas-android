@@ -23,5 +23,6 @@ class BookingRequestTest {
         val r = Reservation(1, "2026-12-07", "10:00", "11:00", "커트", 1, status = ReservationStatus.REQUESTED)
         assertEquals(listOf(DetailAction.Approve, DetailAction.Reject), detailActions(r, canDecideBooking = true))
         assertEquals(emptyList<DetailAction>(), detailActions(r))
+        assertEquals(listOf(DetailAction.Approve, DetailAction.Reject), detailActions(r, canDelete = true, canDecideBooking = true)) // 웹: 신청 예약엔 삭제 없음
     }
 }
