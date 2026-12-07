@@ -1,6 +1,10 @@
 package kr.co.takeaseat.app.ui.calendar
 
 import kr.co.takeaseat.app.domain.MessageKind
+import kr.co.takeaseat.app.domain.canDeleteReservation
+import kr.co.takeaseat.app.domain.deleteReservation
+import kr.co.takeaseat.app.domain.sameBooking
+import kr.co.takeaseat.app.data.currentRole
 import kr.co.takeaseat.app.domain.messageKindForStatusChange
 import kr.co.takeaseat.app.ui.components.LocalToast
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +53,7 @@ import kr.co.takeaseat.app.ui.components.hexColor
 import kr.co.takeaseat.app.ui.theme.TasColors
 
 // 웹 ReservationDetailMode 중 지금 있는 것. 예약 전환은 따로 띄우는 확인창(restoring).
-private enum class DetailMode { View, Cancelling, Noshow, Editing, Confirming, PastConfirm, Payment, Completing }
+private enum class DetailMode { View, Cancelling, Noshow, Editing, Confirming, PastConfirm, Payment, Completing, Deleting }
 
 private val paymentFormSaver = Saver<PaymentForm, String>(
     save = { GuestStore.json.encodeToString(PaymentForm.serializer(), it) },
@@ -110,10 +114,10 @@ internal fun ReservationDetailSheet(
     }
 
     val customerName = customer?.name ?: "-"
-    val actions = detailActions(reservation, customerDeleted = customer?.deleted == true)
+    val actions = detailActions(reservation, customerDeleted = customer?.deleted == true, canDelete = canDeleteReservation(currentRole(store)))
     // 웹 dialogTitle — 보기·변경은 고객 이름, 나머지 모드는 모드 이름(MODE_LABELS)
     val title = when (mode) {
-        DetailMode.View, DetailMode.Editing -> customer?.name ?: "예약 상세"
+        DetailMode.View, DetailMode.Editing, DetailMode.Deleting -> customer?.name ?: "예약 상세"
         DetailMode.Confirming, DetailMode.PastConfirm -> "변경 확인"
         DetailMode.Cancelling -> "예약 취소"
         DetailMode.Noshow -> "노쇼 처리"
@@ -142,6 +146,7 @@ internal fun ReservationDetailSheet(
                             DetailAction.Cancel -> ActionButton("취소", tone = ActionTone.DangerOutline, onClick = { mode = DetailMode.Cancelling })
                             DetailAction.Noshow -> ActionButton("노쇼", tone = ActionTone.DangerOutline, onClick = { mode = DetailMode.Noshow })
                             DetailAction.Edit -> ActionButton("변경", onClick = ::startEditing)
+                            DetailAction.Delete -> ActionButton("삭제", tone = ActionTone.DangerOutline, onClick = { mode = DetailMode.Deleting })
                         }
                     }
                     DetailMode.Cancelling, DetailMode.Noshow -> {
@@ -182,6 +187,15 @@ internal fun ReservationDetailSheet(
                                 paymentError = null
                                 mode = DetailMode.View
                             }
+                        })
+                    }
+                    DetailMode.Deleting -> {
+                        ActionButton("취소", onClick = { mode = DetailMode.View })
+                        ActionButton("삭제", tone = ActionTone.Danger, onClick = {
+                            // 번호만 믿지 않는다 — 다시 받은 뒤 같은 번호가 다른 예약이면 지우지 않는다(되돌릴 수 없으니)
+                            store.update { s -> if (s.reservations.firstOrNull { it.id == reservation.id }?.sameBooking(reservation) == true) deleteReservation(s, reservation.id) else s }
+                            toast.show("예약을 삭제했습니다.")
+                            onDismiss()
                         })
                     }
                     DetailMode.Completing -> {
@@ -253,6 +267,7 @@ internal fun ReservationDetailSheet(
                 error = paymentError,
                 errorKey = paymentErrorSeq,
             )
+            DetailMode.Deleting -> ReservationConfirmSummary("이 예약을 영구 삭제하시겠습니까? (되돌릴 수 없습니다)", TasColors.Danger, reservation, customerName, labels)
             DetailMode.Completing -> ReservationConfirmSummary("이 예약을 완료 처리하시겠습니까?", TasColors.Blue, reservation, customerName, labels)
             DetailMode.Confirming -> ReservationDiffSummary("수정하시겠습니까?", changedFields(reservation, form, snapshot.assignees, labels, knownNames, snapshot.services))
             DetailMode.PastConfirm -> ReservationDiffSummary(

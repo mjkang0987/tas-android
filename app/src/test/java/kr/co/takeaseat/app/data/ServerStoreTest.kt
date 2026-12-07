@@ -16,6 +16,7 @@ import kr.co.takeaseat.app.domain.ServiceItem
 import kr.co.takeaseat.app.domain.addCustomer
 import kr.co.takeaseat.app.domain.changeReservationStatus
 import kr.co.takeaseat.app.domain.deleteAssignee
+import kr.co.takeaseat.app.domain.deleteReservation
 import kr.co.takeaseat.app.domain.restoreReservation
 import kr.co.takeaseat.app.domain.saveMessageTemplate
 import org.junit.Assert.assertEquals
@@ -79,6 +80,34 @@ class ServerStoreTest {
         push(base, changeReservationStatus(base, 1, ReservationStatus.CANCELLED))
         assertEquals(listOf("PATCH api/reservations", "PUT api/customers"), sent())
         assertTrue(!calls[1].third!!.contains("firstVisitDate")) // 남은 예약이 없으니 비운다
+    }
+
+    @Test fun `삭제는 DELETE — 서버 환급 줄로 바꾸고 지난 취소의 환급 줄은 남긴다`() {
+        val old = PointHistoryEntry(id = "old", type = "payment_adjust", delta = 1000, balance = 1000, description = "예약 취소", createdAt = "2026-12-01T00:00:00Z", relatedReservationId = 1)
+        val start = base.copy(customers = base.customers.map { it.copy(pointHistories = listOf(old)) })
+        replies["DELETE api/reservations"] = """{"ok":true,"pointRefund":{"customerId":1,"balance":5000,"history":{"id":"srv","type":"payment_adjust","delta":5000,"balance":5000,"description":"예약 삭제","createdAt":"2026-12-03T00:00:00Z","relatedReservationId":1}}}"""
+        val result = push(start, deleteReservation(start, 1))
+        assertEquals(listOf("DELETE api/reservations", "PUT api/customers"), sent())
+        assertEquals("{\"id\":1}", calls[0].third)
+        assertTrue(calls[1].third!!.contains("\"pointHistories\":[]")) // 앱이 만든 환급 줄은 올리지 않는다
+        assertEquals(listOf("old", "srv"), result.customers[0].pointHistories.orEmpty().map { it.id })
+        assertTrue(result.reservations.isEmpty())
+    }
+
+    @Test fun `지운 번호를 같은 묶음의 새 예약이 받아도 DELETE 뒤 POST 로 보낸다`() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val s = ServerStore({ path, method, body ->
+            calls += Triple(path, method, body)
+            gate.await()
+            if (method == "POST") """{"reservation":{"id":7,"date":"2026-12-04","startTime":"12:00","endTime":"13:00","service":"커트","customerId":1}}""" else "{}"
+        }, tempFile(), Dispatchers.Unconfined, confirmed = base)
+        s.update { saveMessageTemplate(it, MessageKind.CONFIRM, "확정됐어요") } // 보내는 중 — 아래 둘이 한 묶음으로 쌓인다
+        s.update { deleteReservation(it, 1) }
+        val fresh = paid.copy(date = "2026-12-04", startTime = "12:00", endTime = "13:00", paymentEntries = null, paymentCompleted = null)
+        s.update { it.copy(reservations = it.reservations + fresh) } // 화면의 가장 큰 번호 + 1 = 지운 1번
+        gate.complete(Unit)
+        assertEquals(listOf("PATCH api/store", "DELETE api/reservations", "PUT api/customers", "POST api/reservations", "PUT api/customers"), sent()) // 끝은 새 예약의 첫 방문일
+        assertEquals(listOf(7), s.snapshot.value.reservations.map { it.id })
     }
 
     @Test fun `되돌리기도 PATCH`() {
