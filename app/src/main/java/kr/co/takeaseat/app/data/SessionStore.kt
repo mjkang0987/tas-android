@@ -83,6 +83,12 @@ class SessionStore(
         _guestConsented.value = true
     }
 
+    /** 웹 clearGuestTermsAgreed — 게스트 데이터를 계정으로 옮기거나 버린 뒤. */
+    fun clearGuestTerms() {
+        prefs.edit().remove(KEY_GUEST_TERMS).apply()
+        _guestConsented.value = false
+    }
+
     /** 웹 setGuestTermsAgreed — 온보딩 완료(서비스 개시) 때. */
     fun recordGuestTerms() {
         prefs.edit().putString(KEY_GUEST_TERMS, CURRENT_TERMS_VERSION).apply()
@@ -114,8 +120,8 @@ class SessionStore(
     /** 게스트 로그아웃(데이터를 지운 뒤) — 웹처럼 로그인 화면으로. 로그인을 숨긴 빌드에서는 빈 게스트 그대로. */
     fun leaveGuest() {
         // 웹 게스트 로그아웃·동의 안 함 — clearGuestTermsAgreed·clearGuestConsentAck: 다시 게스트로 오면 동의부터
-        prefs.edit().remove(KEY_GUEST).remove(KEY_GUEST_TERMS).apply()
-        _guestConsented.value = false
+        prefs.edit().remove(KEY_GUEST).apply()
+        clearGuestTerms()
         if (BuildConfig.LOGIN_ENABLED) _state.value = SessionState.SignedOut
     }
 

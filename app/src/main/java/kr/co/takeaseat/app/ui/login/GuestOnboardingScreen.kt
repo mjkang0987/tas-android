@@ -117,7 +117,9 @@ fun GuestOnboardingScreen(
     val prev = when (draft.step) { 5 -> 3; 3 -> if (skipServiceStep) 1 else 2; 2 -> 1; else -> 0 }
     BackHandler(enabled = draft.step > 0) { go(prev) }
     val scroll = rememberScrollState()
-    LaunchedEffect(draft.step) { scroll.scrollTo(0) } // 단계가 바뀌면 단계 이름부터 보이게
+    var shownStep by rememberSaveable { mutableStateOf(draft.step) }
+    // 단계가 바뀌면 단계 이름부터 보이게 — 회전으로 다시 그릴 때는 보던 자리 그대로
+    LaunchedEffect(draft.step) { if (shownStep != draft.step) { shownStep = draft.step; scroll.scrollTo(0) } }
 
     Box(
         Modifier.fillMaxSize().background(TasColors.Surface).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(scroll),
@@ -331,6 +333,21 @@ private fun AssigneesStep(assignees: List<Assignee>, onChange: (List<Assignee>) 
     var editName by rememberSaveable { mutableStateOf("") } // '완료'를 눌러 검사를 통과해야 목록에 들어간다 — 단계를 떠나면 버린다
     var removing by rememberSaveable { mutableStateOf<Int?>(null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+    // 고치던 이름을 '완료'와 같은 검사로 확정 — 통과하면 true. 다음·건너뛰기·이전·뒤로·다른 줄 수정 전에 부른다(말없이 버리지 않게)
+    fun commitEdit(): Boolean {
+        val id = editingId ?: return true
+        val n = editName.trim()
+        error = when {
+            n.isEmpty() -> "담당자 이름을 입력해 주세요."
+            assignees.any { it.id != id && it.name == n } -> "\"$n\" 담당자는 이미 있습니다."
+            else -> null
+        }
+        if (error != null) return false
+        onChange(assignees.map { if (it.id == id) it.copy(name = n) else it })
+        editingId = null
+        return true
+    }
+    BackHandler(enabled = editingId != null) { commitEdit() }
     SectionNote("담당자 변경, 추가는 초기 매장 설정 완료 이후 언제든 가능합니다.", "담당자를 등록하세요.")
     assignees.forEach { a ->
         val color = assigneeColor(a)
@@ -344,25 +361,16 @@ private fun AssigneesStep(assignees: List<Assignee>, onChange: (List<Assignee>) 
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { focus.requestFocus() } // 웹 autoFocus
                 TasTextField(label = "담당자명", value = editName, onValueChange = { editName = it; error = null },
-                    placeholder = "담당자명", showLabel = false, modifier = Modifier.weight(1f).focusRequester(focus))
+                    placeholder = "담당자명", showLabel = false, error = error, modifier = Modifier.weight(1f).focusRequester(focus))
                 if (assignees.size > 1) ActionButton("삭제", tone = ActionTone.DangerSoft, modifier = Modifier.heightIn(min = 48.dp), onClick = { removing = a.id })
-                ActionButton("완료", tone = ActionTone.Primary, modifier = Modifier.heightIn(min = 48.dp), onClick = {
-                    // 이름을 비우거나 다른 담당자와 겹치면 닫지 않는다(웹은 그대로 두어 빈 이름 담당자가 저장된다)
-                    val n = editName.trim()
-                    error = when {
-                        n.isEmpty() -> "담당자 이름을 입력해 주세요."
-                        assignees.any { it.id != a.id && it.name == n } -> "\"$n\" 담당자는 이미 있습니다."
-                        else -> null
-                    }
-                    if (error == null) { onChange(assignees.map { if (it.id == a.id) it.copy(name = n) else it }); editingId = null }
-                })
+                ActionButton("완료", tone = ActionTone.Primary, modifier = Modifier.heightIn(min = 48.dp), onClick = { commitEdit() })
             } else {
                 Text(a.name, color = TasColors.Black, fontSize = TasSizes.Font, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                ActionButton("수정", modifier = Modifier.heightIn(min = 48.dp), onClick = { editingId = a.id; editName = a.name; adding = false; error = null })
+                ActionButton("수정", modifier = Modifier.heightIn(min = 48.dp), onClick = { if (commitEdit()) { editingId = a.id; editName = a.name; adding = false; error = null } })
             }
         }
     }
-    if (!adding) error?.let { FieldError(it) }
+    if (!adding && editingId == null) error?.let { FieldError(it) }
     if (adding) {
         Column(Modifier.fillMaxWidth().background(TasColors.Black10, RoundedCornerShape(10.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val focus = remember { FocusRequester() }
@@ -381,7 +389,7 @@ private fun AssigneesStep(assignees: List<Assignee>, onChange: (List<Assignee>) 
     } else if (editingId == null) {
         AddServiceButton("+ 담당자 추가", Modifier.heightIn(min = 48.dp)) { adding = true; error = null }
     }
-    NavRow(onBack = onBack, onSkip = onNext, next = "다음", onNext = onNext, nextEnabled = editingId == null)
+    NavRow(onBack = { if (commitEdit()) onBack() }, onSkip = { if (commitEdit()) onNext() }, next = "다음", onNext = { if (commitEdit()) onNext() })
     removing?.let { id ->
         ConfirmSheet(title = "담당자를 뺄까요?", message = "\"${assignees.firstOrNull { it.id == id }?.name.orEmpty()}\" 담당자를 목록에서 뺍니다.", confirm = "빼기",
             onDismiss = { removing = null }) {

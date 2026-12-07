@@ -230,7 +230,7 @@ class GuestMigration(
                 val app = context.applicationContext
                 val guest = GuestStore.forApp(app)
                 GuestMigration(
-                    call = SessionStore.forApp(app).api::send, guest = { guest.snapshot.value }, clearGuest = guest::reset,
+                    call = SessionStore.forApp(app).api::send, guest = { guest.snapshot.value }, clearGuest = { guest.reset(); SessionStore.forApp(app).clearGuestTerms() }, // 웹 clearGuestTermsAgreed — 게스트 데이터가 계정으로 가면 다음 게스트는 동의부터
                     onDone = { ServerStore.forApp(app).refresh(force = true) },
                 ).also { instance = it }
             }
