@@ -30,7 +30,8 @@
 | 머리 고객 검색(돋보기) | ✅ | ✅ | 🟡 PR | G |
 | 타임라인 끌어서 예약 옮기기 | ✅ | ❌ | ❌ | G |
 | 고객 목록·검색(초성)·태그·적립금 충전·고객 추가·상세·수정 | ✅ | ✅ | ✅ | G |
-| **고객 합치기**(상세 "같은 분이에요") | ✅ | ✅ | ⏸ 새 창 승인 대기 | 웹은 계정만, iOS 는 게스트도 |
+| **고객 합치기**(수정 중 비슷한 고객 → "같은 고객인가요?" 창) | ✅ | ✅ | 🟡 PR | 계정만(게스트 없음). 저장 때 "이미 등록된 번호" 확인 창은 그대로(사용자 결정 12-07) |
+| **네이버 마스킹 고객 자동 병합 추천** | ✅ | ? | 🟡 PR | 계정. 한 건씩, 건너뛰기는 서버 `/api/customer-merge-skip`(사용자 12-07) |
 | 고객 삭제·합치기 되돌리기·목록 여러 명 합치기 | ✅ | ❌ | ❌ | 계정·사장 |
 | 고객·예약 상세 보유 쿠폰·회원권 | ✅ | ❌ | ❌ | 계정 |
 | 매출(지표·차트·일별) | ✅ | ✅ | ✅ | G |
@@ -45,7 +46,7 @@
 | **공지사항 관리** | ✅ | ✅ | 🟡 PR | 계정, 온라인 예약 켰을 때 |
 | 서비스·담당자 관리 | ✅ | ✅ | ✅ | G |
 | 멤버(직원) 관리·초대 | ✅ | ❌ | ❌ | 계정·사장. ⏸ 서버 Bearer 대기 |
-| SNS 연동 | ✅ | ❌ | ❌ | 계정·사장. ⏸ 서버 Bearer 대기 |
+| SNS 연동 | ✅ | ❌ | ❌ | 계정·사장. ⏸ 서버 Bearer 대기. 서버 tas #329 에서 PKCE 로 바뀜: 앱이 verifier → `POST /api/account/link {provider, app, challenge=base64url(sha256(verifier))}` → 받은 주소를 웹 로그인 창으로 → 콜백 `…://auth/callback?link_result=…`(실패 `error=link_failed·link_expired`) → `POST /api/account/link-confirm {result, verifier}`(Bearer) 200 연결·409 다른 계정에 연결됨. 자세히는 hair_reservations plan.md 맨 위 |
 | 닉네임 수정 | ✅ | ❌ | ❌ | 계정. ⏸ 서버 Bearer 대기 |
 | 매장 바꾸기(여러 매장) | ✅ | ❌ | ❌ | 서버 수정 필요(`user/stores` 쿠키 전용) |
 | 네이버 예약 연동 | ✅ | - | - | 하지 않음 |
@@ -63,7 +64,7 @@
 ### 채울 순서 (서버 수정 없음, iOS 에 있는 것부터. 작은 PR 하나씩)
 1. 예약 삭제(사장·매니저만, 웹 권한) — `DELETE /api/reservations`
 2. 온라인 예약 신청 확정·거절 — 상세 + 알림 종 요청 탭, `GET/POST /api/book-requests`
-3. 고객 합치기 — `POST /api/customers/merge`(게스트는 기기 안에서)
+3. 고객 합치기(계정만) + 네이버 마스킹 자동 병합 추천 — `POST /api/customers/merge`, `GET·POST /api/customer-merge-skip`
 4. 매출 내려받기(CSV, iOS 와 같은 열)
 5. 머리 고객 검색 돋보기
 6. 매장 관리 회원권·쿠폰·온라인 예약 켜기 + 회원권 관리 + 쿠폰 관리
@@ -74,6 +75,7 @@
 - `revenue-export`(4, 따로)
 - `store-features`(6) → `booking-settings`(7, web-gap·store-features 포함)
 - `guest-onboarding`(8, 따로)
+- `customer-merge`(3, 따로)
 - 다섯 갈래를 한데 합친 빌드에서 충돌 없음, 단위 테스트·assembleDebug 통과 확인.
 - 이식 안 한 것: 고객 예약 설정의 온라인 예약 취소 사유, 다국어 번역(웹 전용).
 - 서버 Bearer 대기: 멤버 관리·SNS 연동·닉네임 수정. 두 앱 다 없는 웹 전용(결제 쿠폰·회원권, 고객 삭제 등)은 이번 범위 밖, 따로 정할 것.
