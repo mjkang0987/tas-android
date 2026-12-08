@@ -38,9 +38,10 @@ data class AccountProfile(val nickname: String? = null, val email: String? = nul
 
 /**
  * SNS 계정 추가 연결 진행 — 브라우저에 다녀오는 동안 화면이 다시 만들어져도 이어지게 세션이 든다.
- * [provider] 연결 중인 SNS(버튼 '처리 중...'), [linked] 방금 붙은 SNS(화면이 토스트 뒤 지운다), [error] 실패 문구.
+ * [provider] 연결 중인 SNS(버튼 '처리 중...'), [openUrl] 화면이 열 웹 로그인 창 주소(연 뒤 지운다 — 회전해도 지금 화면이 연다),
+ * [linked] 방금 붙은 SNS(화면이 토스트 뒤 지운다), [error] 실패 문구.
  */
-data class AccountLinking(val provider: SnsProvider? = null, val linked: SnsProvider? = null, val error: String? = null)
+data class AccountLinking(val provider: SnsProvider? = null, val openUrl: String? = null, val linked: SnsProvider? = null, val error: String? = null)
 
 /** 회원탈퇴 진행 — 화면이 아니라 세션이 들고 있어 회전·접기로 화면이 다시 만들어져도 이어진다. */
 data class AccountDeletion(val loading: Boolean = false, val error: String? = null)
@@ -191,10 +192,10 @@ class SessionStore(
     }
 
     /**
-     * 웹 SNSLinkingSection 연결하기(앱) — `POST /api/account/link`(Bearer)로 받은 웹 로그인 창 주소를 [open] 으로 연다.
+     * 웹 SNSLinkingSection 연결하기(앱) — `POST /api/account/link`(Bearer)로 받은 웹 로그인 창 주소를 [linking] openUrl 로 넘긴다(화면이 연다).
      * 돌아온 `link_result` 는 [handleCallback] 이 비밀값과 함께 `link-confirm` 으로 붙인다. 앱 범위에서 돌아 화면이 사라져도 끝난다.
      */
-    fun startLink(provider: SnsProvider, open: (String) -> Unit) {
+    fun startLink(provider: SnsProvider) {
         if (_linking.value.provider != null || _state.value !is SessionState.SignedIn) return
         val secret = AccountLinkSecret.make()
         _linking.value = AccountLinking(provider = provider)
@@ -205,12 +206,17 @@ class SessionStore(
                 val path = ApiClient.json.decodeFromString(LinkStart.serializer(), api.send("api/account/link", "POST", body)).url
                 if (tokens.token != token) return@launch // 그사이 로그아웃
                 linkVerifier = secret.verifier
-                open(AppConfig.apiBaseUrl + path)
+                _linking.value = AccountLinking(provider = provider, openUrl = AppConfig.apiBaseUrl + path)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 if (tokens.token == token) _linking.value = AccountLinking(error = ApiClient.userMessage(e, "연결에 실패했습니다."))
             }
         }
+    }
+
+    /** 화면이 웹 로그인 창을 열었다 — 다시 열지 않게. 못 열었으면([opened] false) 취소. */
+    fun linkOpened(opened: Boolean) {
+        if (opened) _linking.value = _linking.value.copy(openUrl = null) else { browserClosed(); _linking.value = AccountLinking(error = "연결에 실패했습니다.") }
     }
 
     /** 화면이 성공 토스트를 띄웠거나 새로 시작할 때 지난 결과·문구를 지운다. 진행 중이면 그대로. */
@@ -220,7 +226,11 @@ class SessionStore(
 
     /** `link_result`·`error=link_*` 콜백 — 이 앱이 시작한 연결일 때만 비밀값과 함께 붙인다. */
     private fun handleLinkCallback(link: AuthDeepLink) {
-        val verifier = linkVerifier ?: return // 시작하지 않은(오래된·다른 앱이 보낸) 콜백
+        val verifier = linkVerifier ?: run {
+            // 브라우저에 가 있는 사이 앱이 다시 시작돼 비밀값을 잃었거나 시작하지 않은 콜백 — 붙이지 않고 다시 하라고만(고정 문구)
+            if (link is AuthDeepLink.LinkResult) _linking.value = AccountLinking(error = LINK_LOST_MESSAGE)
+            return
+        }
         linkVerifier = null
         val provider = _linking.value.provider
         if (link is AuthDeepLink.Error) {
@@ -274,7 +284,8 @@ class SessionStore(
         val link = AuthDeepLink.parse(uri) ?: return false
         // SNS 계정 추가 연결의 결과 — 로그인한 채로 온다(로그인 콜백과 같은 주소)
         if (link is AuthDeepLink.LinkResult || (link is AuthDeepLink.Error && link.reason.startsWith("link_"))) {
-            if (_state.value is SessionState.SignedIn) handleLinkCallback(link)
+            // 앱이 다시 시작된 직후(Loading)도 받는다 — 비밀값이 없어 안내만 남는다
+            if (_state.value !is SessionState.SignedOut) handleLinkCallback(link)
             return true
         }
         // 로그인 화면에서 시작한 로그인이 없으면(오래된·다른 앱이 보낸 콜백) 버린다. 스킴은 어느 앱이든 부를 수 있다
@@ -384,6 +395,7 @@ class SessionStore(
         private const val KEY_GUEST = "guest"
         private const val KEY_GUEST_TERMS = "guestTermsVersion"
         internal const val DELETE_FAILED = "탈퇴 처리에 실패했습니다."
+        internal const val LINK_LOST_MESSAGE = "연결이 끝나지 않았습니다. 다시 시도해 주세요."
 
         /** 웹 AccountDeleteModal 오류 문구 — 서버 `{error}`, 없으면 기본 문구, 연결 실패는 네트워크 문구. 401 은 null(로그인 화면으로 간다). */
         internal fun deleteErrorMessage(e: ApiError): String? = when (e) {

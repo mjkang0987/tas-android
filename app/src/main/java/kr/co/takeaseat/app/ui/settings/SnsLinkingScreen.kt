@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +76,13 @@ fun SnsLinkingScreen(store: ServerStore, session: SessionStore, modifier: Modifi
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val linked = section.data.map { it.provider }.toSet()
 
+    // 서버가 준 웹 로그인 창 주소 — 지금 화면(회전 뒤에도)이 연다
+    LaunchedEffect(linking.openUrl) {
+        val url = linking.openUrl ?: return@LaunchedEffect
+        session.linkOpened(runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url)) }.isSuccess)
+    }
+    // 지난 실패 문구는 화면을 떠나면 지운다(웹은 다시 열면 비어 있다)
+    DisposableEffect(Unit) { onDispose { session.clearLinkResult() } }
     // 브라우저에서 돌아와 붙었으면 토스트 · 다시 받기(화면을 떠나 있었어도 돌아오면)
     LaunchedEffect(linking.linked) {
         val p = linking.linked ?: return@LaunchedEffect
@@ -102,18 +111,11 @@ fun SnsLinkingScreen(store: ServerStore, session: SessionStore, modifier: Modifi
                                 provider = p,
                                 isLinked = p.id in linked,
                                 processing = linking.provider == p || (section.busy && unlinking == p),
-                                anyProcessing = linking.provider != null || unlinking != null || section.busy,
+                                anyProcessing = linking.provider != null || section.busy,
                                 onLink = {
                                     error = null
                                     session.clearLinkResult()
-                                    session.startLink(p) { url ->
-                                        try {
-                                            CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url))
-                                        } catch (_: Exception) { // 브라우저가 없다
-                                            session.browserClosed()
-                                            error = "연결에 실패했습니다."
-                                        }
-                                    }
+                                    session.startLink(p)
                                 },
                                 onUnlink = {
                                     // 웹: 마지막 하나는 창도 띄우지 않고 안내만
@@ -163,9 +165,9 @@ private fun ProviderRow(provider: SnsProvider, isLinked: Boolean, processing: Bo
         if (isLinked) LabelBadge("연결됨", LabelTone.Success, pill = true)
         Spacer(Modifier.weight(1f))
         val label = if (processing) "처리 중..." else if (isLinked) "연결 해제" else "연결하기"
-        val description = "${provider.label} ${if (isLinked) "연결 해제" else "연결하기"}"
+        val description = "${provider.label} ${if (isLinked) "연결 해제" else "연결하기"}" + if (processing) ", 처리 중" else ""
         if (isLinked) {
-            SmallButton(label, Modifier.semantics { contentDescription = description }, onClick = { if (!anyProcessing) onUnlink() })
+            SmallButton(label, Modifier.semantics { contentDescription = description; if (anyProcessing) disabled() }, onClick = { if (!anyProcessing) onUnlink() })
         } else {
             ActionButton(label, onClick = onLink, tone = ActionTone.Primary, enabled = !anyProcessing,
                 modifier = Modifier.semantics { contentDescription = description })
