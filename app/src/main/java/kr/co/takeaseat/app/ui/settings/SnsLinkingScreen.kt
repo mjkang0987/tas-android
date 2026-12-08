@@ -87,8 +87,8 @@ fun SnsLinkingScreen(store: ServerStore, session: SessionStore, modifier: Modifi
     LaunchedEffect(linking.linked) {
         val p = linking.linked ?: return@LaunchedEffect
         toast.show("${p.label} 계정을 연결했습니다.")
-        session.clearLinkResult()
         section.fetch()
+        session.clearLinkResult() // 마지막에 — 먼저 지우면 이 효과의 키가 바뀌어 받는 도중 취소된다
     }
     val shownError = linking.error ?: error
 
