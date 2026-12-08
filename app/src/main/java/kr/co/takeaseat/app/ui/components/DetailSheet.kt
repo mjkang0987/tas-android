@@ -78,6 +78,8 @@ private val SheetEasing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f) // 웹 layer �
  * 웹 `ModalStyles` 모바일 바텀시트(StyledOverlay + StyledDetail + StyledHeader) 이식.
  * 시스템 대화상자 창에 띄운다 — 뒤로가기·화면 낭독기 초점 가두기를 플랫폼이 해 준다(배경 어둡게는 끄고 웹 색으로 직접 칠한다).
  * 바깥(어두운 곳)을 누르거나 닫기·뒤로가기로 닫힌다. [footer] 는 웹 StyledFooter 자리(버튼 줄). [centered] 는 확인창.
+ * [scrollable] 을 끄면 본문이 스스로 스크롤하고 아래 여백(24)도 스스로 둔다 — 긴 목록을 LazyColumn 으로 그릴 때
+ * (스크롤 안에 LazyColumn 은 못 넣는다. 여백을 목록 안에 둬야 줄이 시트 끝까지 보인다).
  */
 @Composable
 fun DetailSheet(
@@ -88,6 +90,7 @@ fun DetailSheet(
     subtitle: String? = null,
     headerActions: (@Composable RowScope.() -> Unit)? = null,
     scrim: Color = TasColors.Scrim,
+    scrollable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(
@@ -155,8 +158,8 @@ fun DetailSheet(
                     Column(
                         Modifier
                             .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState())
-                            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 24.dp),
+                            .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (scrollable) 24.dp else 0.dp),
                         content = content,
                     )
                     if (footer != null) {
