@@ -48,6 +48,7 @@ class ServerStore(
 ) : TasStore {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val json = GuestStore.json // 웹 JSON.stringify 모양(없는 선택 값은 키 없음)
+    private val cacheWriter = BackgroundWriter<LocalDbSnapshot>({ s -> runCatching { cacheFile.writeText(json.encodeToString(LocalDbSnapshot.serializer(), s)) } })
 
     /** 서버가 가진 것으로 확인된 스냅샷. 이 프로세스에서 아직 못 받았으면 null — 그동안은 보내지 않는다(옛 캐시로 서버를 덮지 않게). */
     private var base: LocalDbSnapshot? = confirmed
@@ -125,7 +126,7 @@ class ServerStore(
         epoch++
         base = null
         ops.clear()
-        cacheFile.delete()
+        cacheWriter.discardThen { cacheFile.delete() }
         _snapshot.value = emptyAccount()
         _ready.value = false
         _firstLoadError.value = null
@@ -487,8 +488,11 @@ class ServerStore(
 
     private fun set(s: LocalDbSnapshot) {
         _snapshot.value = s
-        runCatching { cacheFile.writeText(json.encodeToString(LocalDbSnapshot.serializer(), s)) }
+        cacheWriter.post(s)
     }
+
+    /** 밀린 캐시 쓰기를 마칠 때까지 기다린다 — 앱이 뒤로 갈 때(MainActivity.onStop). */
+    fun flush() = cacheWriter.flush()
 
     private fun loadCache(): LocalDbSnapshot? = runCatching {
         json.decodeFromString(LocalDbSnapshot.serializer(), cacheFile.readText())
