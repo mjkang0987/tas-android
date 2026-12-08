@@ -7,7 +7,7 @@
 
 ---
 
-## 🟡 진행 · 계정: SNS 연동·멤버 관리·별명 수정 (`claude/android-account-features`, 2026-12-08 PM 요청)
+## ✅ 완료(PR) · 계정: SNS 연동·멤버 관리·별명 수정 (`claude/android-account-features`, 2026-12-08 PM 요청)
 - 서버(tas main, 운영 배포됨)는 세 기능 모두 Bearer 를 받는다: `/api/account/linked·unlink·link·link-confirm`, `/api/user/nickname`, `/api/members`, `/api/invites`. 서버 변경 없음.
 - 화면 구성은 웹·iOS 와 같다: 설정 메뉴에 'SNS 연동'·'멤버 관리'(오너만, `settingsMenu` 차례: 담당자 관리 뒤 · 계정 관리 앞), 별명 수정은 계정 관리 '사용 상태' 카드 안.
 - SNS 연결: verifier(32바이트 base64url) → `POST /api/account/link {provider, app:android, challenge}` → 받은 주소를 Custom Tabs 로 →
@@ -16,6 +16,11 @@
 - 멤버: 초대코드 생성(역할) · 사용 가능한 코드(코드·링크 복사, 취소) · 현재 멤버(역할 변경·제거) · 사용/만료된 코드. 취소·제거는 확인 창.
 - 별명: 2~20자, 409 면 추천 별명 칩. 저장하면 `SessionStore.profile` 을 바로 바꿔 설정 머리·왼쪽 메뉴도 바뀐다.
 - 영향 파일: `domain/Account.kt`(새), `data/SessionStore.kt`, `ui/settings/AccountScreen.kt`·`SnsLinkingScreen.kt`(새)·`MemberManageScreen.kt`(새)·`SettingsScreen.kt`, `ui/nav/AsideMenu.kt`·`TabIcon.kt`, `MainActivity.kt`, 테스트.
+- SNS 결과(성공·실패)가 오면 오너는 SNS 화면으로 데려간다 — 앱이 새로 열려 캘린더에 떨어져도 결과가 보이게. 회전으로 화면이 다시 만들어질 때는 진행 중 연결을 거두지 않는다.
+- 검증: 코드리뷰 3회 + 에뮬레이터(로컬 서버·로컬 DB) 실제 탭 3회. 별명(2자 미만·409 추천 칩·저장·머리 이름), SNS(마지막 하나 안내·연결·해제·409·만료·뒤로 취소·지난 결과·회전·앱 새로 열림),
+  멤버(생성·복사됨·취소·역할 변경·제거·사용/만료 카드·매니저 계정엔 메뉴 없음·넓은 화면 왼쪽 메뉴). 전체 단위 테스트 248개 통과.
+- 못 본 것: 실제 Google·Kakao·Naver 로그인 창(서명한 결과값을 딥링크로 넣어 확인), 클립보드에 들어간 글자, TalkBack 낭독.
+- 남은 것: 브라우저에 가 있는 사이 앱 프로세스가 죽으면 verifier 를 잃어 '다시 시도' 안내만(iOS 와 같은 지름길). 별명 저장 중 회전하면 저장은 될 수 있어도 화면은 수정 칸에 남는다.
 
 ## ✅ 완료(PR) · 느린 곳 측정·개선 (`perf/customer-search-lazy`·`perf/main-thread-io`, 2026-12-08 PM 요청)
 - 게스트 데이터 고객 3천·예약 1.5만, release 빌드, 에뮬레이터 `gfxinfo framestats`·측정 로그로 전후를 쟀다.
