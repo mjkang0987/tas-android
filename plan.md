@@ -7,6 +7,13 @@
 
 ---
 
+## ✅ 완료(PR) · 느린 곳 측정·개선 (`perf/customer-search-lazy`·`perf/main-thread-io`, 2026-12-08 PM 요청)
+- 게스트 데이터 고객 3천·예약 1.5만, release 빌드, 에뮬레이터 `gfxinfo framestats`·측정 로그로 전후를 쟀다.
+- 고침: 고객검색 창·예약 추가 고객 자동완성을 LazyColumn 으로(열 때 UI 프레임 0.2~1.1s → 0.02~0.15s), 검색은 거른 뒤 정렬,
+  저장 파일·계정 캐시 쓰기와 알림 다시 맞추기를 메인 스레드 밖으로(저장마다 메인 25~40ms → 0~1ms).
+- 안 고침: 앱 시작 DB 읽기(메인 61~94ms, 구조 변경 필요), 고객 탭 이름 정렬(5ms, CollationKey 는 차이 없음), 캘린더 보기 전환(15~59ms).
+- `DetailSheet(scrollable = false)` — 본문이 LazyColumn 일 때. 아래 여백 24 는 목록 contentPadding 으로.
+
 ## 🟡 진행 · 웹 대비 빠진 화면·기능 점검 (`claude/android-web-gap` 외, 2026-12-07 PM 요청)
 
 ### 요구
