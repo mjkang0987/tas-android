@@ -204,7 +204,7 @@ class SessionStore(
             try {
                 val body = buildJsonObject { put("provider", provider.id); put("app", "android"); put("challenge", secret.challenge) }.toString()
                 val path = ApiClient.json.decodeFromString(LinkStart.serializer(), api.send("api/account/link", "POST", body)).url
-                if (tokens.token != token) return@launch // 그사이 로그아웃
+                if (tokens.token != token || _linking.value.provider != provider) return@launch // 그사이 로그아웃·화면 떠남
                 linkVerifier = secret.verifier
                 _linking.value = AccountLinking(provider = provider, openUrl = AppConfig.apiBaseUrl + path)
             } catch (e: Exception) {
@@ -217,6 +217,15 @@ class SessionStore(
     /** 화면이 웹 로그인 창을 열었다 — 다시 열지 않게. 못 열었으면([opened] false) 취소. */
     fun linkOpened(opened: Boolean) {
         if (opened) _linking.value = _linking.value.copy(openUrl = null) else { browserClosed(); _linking.value = AccountLinking(error = "연결에 실패했습니다.") }
+    }
+
+    /** SNS 화면을 떠날 때 — 브라우저를 열기 전(주소 받는 중·아직 안 엶)이면 시작을 거두고, 아니면 지난 결과만 지운다. */
+    fun leaveLinkScreen() {
+        val l = _linking.value
+        if (l.provider != null && !confirmingLink && (linkVerifier == null || l.openUrl != null)) {
+            linkVerifier = null
+            _linking.value = AccountLinking()
+        } else clearLinkResult()
     }
 
     /** 화면이 성공 토스트를 띄웠거나 새로 시작할 때 지난 결과·문구를 지운다. 진행 중이면 그대로. */

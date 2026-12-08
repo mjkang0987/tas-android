@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -69,6 +71,7 @@ import kr.co.takeaseat.app.ui.theme.TasSizes
 fun SnsLinkingScreen(store: ServerStore, session: SessionStore, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val toast = LocalToast.current
+    val scope = rememberCoroutineScope()
     val linking by session.linking.collectAsState()
     val section = rememberServerSection(store, "api/account/linked", ListSerializer(LinkedAccount.serializer()), "연결된 SNS 를 불러오지 못했습니다.", toast, emptyList())
     var unlinkTarget by rememberSaveable { mutableStateOf<SnsProvider?>(null) }
@@ -81,14 +84,14 @@ fun SnsLinkingScreen(store: ServerStore, session: SessionStore, modifier: Modifi
         val url = linking.openUrl ?: return@LaunchedEffect
         session.linkOpened(runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url)) }.isSuccess)
     }
-    // 지난 실패 문구는 화면을 떠나면 지운다(웹은 다시 열면 비어 있다)
-    DisposableEffect(Unit) { onDispose { session.clearLinkResult() } }
+    // 지난 실패 문구는 화면을 떠나면 지운다(웹은 다시 열면 비어 있다). 브라우저를 열기 전이면 시작도 거둔다
+    DisposableEffect(Unit) { onDispose { session.leaveLinkScreen() } }
     // 브라우저에서 돌아와 붙었으면 토스트 · 다시 받기(화면을 떠나 있었어도 돌아오면)
     LaunchedEffect(linking.linked) {
         val p = linking.linked ?: return@LaunchedEffect
         toast.show("${p.label} 계정을 연결했습니다.")
-        section.fetch()
-        session.clearLinkResult() // 마지막에 — 먼저 지우면 이 효과의 키가 바뀌어 받는 도중 취소된다
+        session.clearLinkResult() // 먼저 지워 회전 뒤 토스트가 다시 뜨지 않게
+        scope.launch { section.fetch() } // 키가 바뀌어 이 효과가 취소돼도 받기는 이어지게
     }
     val shownError = linking.error ?: error
 
