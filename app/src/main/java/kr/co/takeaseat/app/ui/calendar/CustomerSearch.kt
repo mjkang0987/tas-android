@@ -3,12 +3,14 @@ package kr.co.takeaseat.app.ui.calendar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -67,7 +69,7 @@ fun CustomerSearchSheet(customers: List<Customer>, onSelect: (Int) -> Unit, onDi
     val results = remember(customers, term) { headerSearchCustomers(customers, term) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    DetailSheet(title = "고객 검색", onDismiss = onDismiss) {
+    DetailSheet(title = "고객 검색", onDismiss = onDismiss, scrollable = false) {
         TasTextField(
             label = "고객 검색",
             value = query,
@@ -79,10 +81,11 @@ fun CustomerSearchSheet(customers: List<Customer>, onSelect: (Int) -> Unit, onDi
         )
         if (term.isNotEmpty() && results.isEmpty()) {
             Text("검색 결과 없음", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(24.dp))
+                modifier = Modifier.fillMaxWidth().padding(24.dp).padding(bottom = 24.dp)) // 아래는 시트 여백 몫까지
         } else {
-            Column(Modifier.padding(top = 4.dp)) {
-                results.forEach { c ->
+            // 고객이 많아도 보이는 줄만 그린다 — 전부 그리던 때는 고객 3천 명에서 열 때 2초 가까이 멈췄다
+            LazyColumn(Modifier.padding(top = 4.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                items(results, key = { it.id }) { c ->
                     Row(
                         Modifier
                             .fillMaxWidth()
