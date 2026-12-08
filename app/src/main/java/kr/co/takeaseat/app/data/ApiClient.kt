@@ -38,7 +38,8 @@ sealed class ApiError(message: String) : Exception(message) {
     object Unauthorized : ApiError("로그인이 필요합니다.")
     object Forbidden : ApiError("권한이 없습니다.")
     object NotFound : ApiError("찾을 수 없습니다.")
-    class Server(val status: Int, val serverMessage: String?) : ApiError(serverMessage ?: "서버 오류가 발생했습니다. ($status)")
+    /** [body] — 응답 본문 그대로(409 별명 추천처럼 오류에 실린 값을 읽을 때). */
+    class Server(val status: Int, val serverMessage: String?, val body: String? = null) : ApiError(serverMessage ?: "서버 오류가 발생했습니다. ($status)")
     class Transport(cause: Throwable) : ApiError("네트워크 오류가 발생했습니다.") { init { initCause(cause) } }
 }
 
@@ -80,7 +81,7 @@ class ApiClient(private val tokens: TokenStore, private val baseUrl: String = Ap
                 // 서버가 한국어 사유({error})를 주면 그 문구를 살린다(웹은 그대로 보여준다). 'Not found' 같은 영어 코드는 기본 문구로
                 403 -> throw koreanMessage(text)?.let { ApiError.Server(status, it) } ?: ApiError.Forbidden
                 404 -> throw koreanMessage(text)?.let { ApiError.Server(status, it) } ?: ApiError.NotFound
-                else -> throw ApiError.Server(status, errorMessage(text))
+                else -> throw ApiError.Server(status, errorMessage(text), text)
             }
         } finally {
             conn.disconnect()
@@ -89,6 +90,13 @@ class ApiClient(private val tokens: TokenStore, private val baseUrl: String = Ap
 
     companion object {
         val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
+
+        /** 화면에 띄울 실패 문구 — 서버가 준 한국어 사유, 네트워크 실패는 네트워크 문구, 그 밖(영어 코드 등)은 [fallback]. */
+        fun userMessage(e: Throwable, fallback: String): String = when (e) {
+            is ApiError.Transport -> e.message ?: fallback
+            is ApiError.Server -> e.serverMessage?.takeIf { m -> m.any { it in '가'..'힣' } } ?: fallback
+            else -> fallback
+        }
 
         internal fun koreanMessage(text: String): String? = errorMessage(text)?.takeIf { m -> m.any { it in '가'..'힣' } }
 

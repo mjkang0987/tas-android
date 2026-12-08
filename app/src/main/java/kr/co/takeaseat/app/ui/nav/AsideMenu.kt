@@ -60,15 +60,15 @@ class AsideToggle(val open: Boolean, val toggle: () -> Unit)
 val LocalAsideToggle = compositionLocalOf<AsideToggle?> { null }
 
 /** 왼쪽 메뉴에서 고를 수 있는 곳 — 웹 `SETTINGS_SUBMENU`(매출·매장·적립금·서비스·담당자·고객 명단) + 앱 전용 예약 알림(설정 메뉴 화면). */
-enum class AsideDestination { Revenue, Store, Point, Membership, Coupon, Booking, Notice, Message, Service, Assignee, Customers, Account, AppSettings }
+enum class AsideDestination { Revenue, Store, Point, Membership, Coupon, Booking, Notice, Message, Service, Assignee, Customers, Sns, Member, Account, AppSettings }
 
 /** 로그인한 계정 — 웹 Aside 의 별명·이메일(누르면 계정 관리). [staff] 면 웹처럼 고객 명단·계정 관리만. */
-data class AsideAccount(val name: String?, val email: String?, val staff: Boolean)
+data class AsideAccount(val name: String?, val email: String?, val staff: Boolean, val owner: Boolean = false)
 
 /**
  * 웹 `layout/Aside.tsx` — 넓은 화면(웹 641px 이상, 접은 폰을 편 폴드 등)에서 아래 탭바 대신 쓰는 왼쪽 메뉴(200dp, 어두운 바탕).
  * 차례: 로고 · 매장명 · 게스트 / 예약관리(일·3일·주·월·년) / 예약추가 · 고객추가 / 설정(매출 … 고객 명단).
- * 웹에 있는 멤버·네이버·SNS 는 앱에 아직 화면이 없어 뺀다. 계정 관리는 로그인했을 때만(iOS 와 같이). 맨 아래 고객센터·사용 안내·로그아웃·약관.
+ * 웹에 있는 네이버 예약 연동은 앱에서 하지 않는다. SNS 연동·멤버 관리는 오너만(웹과 같다). 계정 관리는 로그인했을 때만(iOS 와 같이). 맨 아래 고객센터·사용 안내·로그아웃·약관.
  * 가로 맞춤은 iOS `WebAside` 와 같다: 메뉴 안쪽 좌우 [Inset] + 줄 안 [ItemPad] = 글자 시작선 하나, 하위만 20 들임 — 보라 칸이 양옆에서 뜬다.
  */
 @Composable
@@ -162,6 +162,10 @@ fun AsideMenu(
                     SubItem(TabIconKind.Assignee, "$assigneeLabel 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.ASSIGNEE) { onOpen(AsideDestination.Assignee) }
                 }
                 SubItem(TabIconKind.Customers, "고객 명단", active = tab == TasTab.Customers) { onOpen(AsideDestination.Customers) }
+                if (account?.owner == true) {
+                    SubItem(TabIconKind.Sns, "SNS 연동", active = tab == TasTab.Settings && settingsPage == SettingsPage.SNS) { onOpen(AsideDestination.Sns) }
+                    SubItem(TabIconKind.Member, "멤버 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.MEMBER) { onOpen(AsideDestination.Member) }
+                }
                 if (account != null) {
                     SubItem(TabIconKind.Account, "계정 관리", active = tab == TasTab.Settings && settingsPage == SettingsPage.ACCOUNT) { onOpen(AsideDestination.Account) }
                 }

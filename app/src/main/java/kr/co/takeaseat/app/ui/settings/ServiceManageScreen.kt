@@ -226,7 +226,7 @@ private fun CategoryHeader(category: String, open: Boolean, editing: Boolean, on
                 Icon(ChevronDownIcon, contentDescription = null, tint = TasColors.DarkGray, modifier = Modifier.size(12.dp).rotate(if (open) 0f else -90f))
             }
         }
-        if (!editing) SmallButton("수정", onEdit)
+        if (!editing) SmallButton("수정", onClick = onEdit)
     }
 }
 
@@ -267,10 +267,10 @@ private fun ServiceRow(item: ServiceItem, serviceColorMap: Map<String, String>, 
 
 /** 웹 StyledEditBtn — 30 높이, 6 둥글게, 11 글자, 1px 옅은 회색. 누르는 자리는 48(접근성), 보이는 크기는 그대로. */
 @Composable
-internal fun SmallButton(text: String, onClick: () -> Unit) {
+internal fun SmallButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     Box(
-        Modifier.minimumInteractiveComponentSize().heightIn(min = 30.dp).clip(shape).border(1.dp, TasColors.LightGray, shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+        modifier.minimumInteractiveComponentSize().heightIn(min = 30.dp).clip(shape).border(1.dp, TasColors.LightGray, shape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = TasColors.DarkGray, fontSize = TasSizes.XSmallFont, fontWeight = FontWeight.Medium) }
 }

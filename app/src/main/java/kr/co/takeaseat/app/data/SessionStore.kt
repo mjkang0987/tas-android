@@ -15,9 +15,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kr.co.takeaseat.app.BuildConfig
+import kr.co.takeaseat.app.domain.ALREADY_LINKED_MESSAGE
+import kr.co.takeaseat.app.domain.AccountLinkSecret
 import kr.co.takeaseat.app.domain.CURRENT_TERMS_VERSION
+import kr.co.takeaseat.app.domain.NicknameResponse
+import kr.co.takeaseat.app.domain.NicknameResult
+import kr.co.takeaseat.app.domain.SnsProvider
+import kr.co.takeaseat.app.domain.linkErrorMessage
 
 /** 토큰 안의 계정 — iOS `SessionUser`. */
 @Serializable
@@ -26,6 +35,13 @@ data class SessionUser(val userId: String = "", val storeId: String = "", val ro
 /** GET /api/account/me 의 화면 표시용 — 웹 session.user.name·email. 이메일 없는 SNS 계정도 있다. */
 @Serializable
 data class AccountProfile(val nickname: String? = null, val email: String? = null, val role: String? = null)
+
+/**
+ * SNS 계정 추가 연결 진행 — 브라우저에 다녀오는 동안 화면이 다시 만들어져도 이어지게 세션이 든다.
+ * [provider] 연결 중인 SNS(버튼 '처리 중...'), [openUrl] 화면이 열 웹 로그인 창 주소(연 뒤 지운다 — 회전해도 지금 화면이 연다),
+ * [linked] 방금 붙은 SNS(화면이 토스트 뒤 지운다), [error] 실패 문구.
+ */
+data class AccountLinking(val provider: SnsProvider? = null, val openUrl: String? = null, val linked: SnsProvider? = null, val error: String? = null)
 
 /** 회원탈퇴 진행 — 화면이 아니라 세션이 들고 있어 회전·접기로 화면이 다시 만들어져도 이어진다. */
 data class AccountDeletion(val loading: Boolean = false, val error: String? = null)
@@ -40,6 +56,11 @@ fun currentRole(session: SessionStore?): String? {
     val profile = session?.profile?.collectAsState()?.value
     return signedIn?.user?.role?.takeIf { it.isNotEmpty() } ?: profile?.role
 }
+
+/** 지금 계정의 사용자 id(토큰) — 멤버 목록의 '나'. 게스트·못 읽었으면 null. */
+@Composable
+fun currentUserId(session: SessionStore?): String? =
+    (session?.state?.collectAsState()?.value as? SessionState.SignedIn)?.user?.userId?.takeIf { it.isNotEmpty() }
 
 /** 화면이 매장만 들고 있을 때 — 계정 매장이면 앱 세션의 권한. */
 @Composable
@@ -84,6 +105,13 @@ class SessionStore(
     val deletion: StateFlow<AccountDeletion> = _deletion.asStateFlow()
 
     private var exchanging = false
+
+    private val _linking = MutableStateFlow(AccountLinking())
+    val linking: StateFlow<AccountLinking> = _linking.asStateFlow()
+
+    // shortcut: 메모리에만 둔다 — 브라우저에 가 있는 사이 프로세스가 죽으면 돌아온 결과를 버린다(다시 누르면 된다). 잦으면 pendingNonce 처럼 저장
+    private var linkVerifier: String? = null
+    private var confirmingLink = false
 
     /**
      * 게스트 약관 동의 — 웹 `/consent`. 영구 기록(prefs)은 웹처럼 온보딩을 마칠 때 남기고, 동의만 하고 온보딩을 안 마쳤으면
@@ -156,17 +184,127 @@ class SessionStore(
     /** 브라우저에서 앱으로 돌아왔는데 콜백이 없으면(닫기·뒤로) 취소 — iOS canceledLogin 과 같이 오류 없이. */
     fun browserClosed() {
         if (!exchanging) _authenticating.value = null
+        // SNS 연결도 콜백 없이 돌아왔으면 취소 — 문구 없이(iOS 사용자 취소와 같다)
+        if (linkVerifier != null && !confirmingLink) {
+            linkVerifier = null
+            _linking.value = AccountLinking()
+        }
+    }
+
+    /**
+     * 웹 SNSLinkingSection 연결하기(앱) — `POST /api/account/link`(Bearer)로 받은 웹 로그인 창 주소를 [linking] openUrl 로 넘긴다(화면이 연다).
+     * 돌아온 `link_result` 는 [handleCallback] 이 비밀값과 함께 `link-confirm` 으로 붙인다. 앱 범위에서 돌아 화면이 사라져도 끝난다.
+     */
+    fun startLink(provider: SnsProvider) {
+        if (_linking.value.provider != null || _state.value !is SessionState.SignedIn) return
+        val secret = AccountLinkSecret.make()
+        _linking.value = AccountLinking(provider = provider)
+        val token = tokens.token
+        scope.launch {
+            try {
+                val body = buildJsonObject { put("provider", provider.id); put("app", "android"); put("challenge", secret.challenge) }.toString()
+                val path = ApiClient.json.decodeFromString(LinkStart.serializer(), api.send("api/account/link", "POST", body)).url
+                if (tokens.token != token || _linking.value.provider != provider) return@launch // 그사이 로그아웃·화면 떠남
+                linkVerifier = secret.verifier
+                _linking.value = AccountLinking(provider = provider, openUrl = AppConfig.apiBaseUrl + path)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (tokens.token == token && _linking.value.provider == provider) _linking.value = AccountLinking(error = ApiClient.userMessage(e, "연결에 실패했습니다."))
+            }
+        }
+    }
+
+    /** 화면이 웹 로그인 창을 열었다 — 다시 열지 않게. 못 열었으면([opened] false) 취소. */
+    fun linkOpened(opened: Boolean) {
+        if (opened) _linking.value = _linking.value.copy(openUrl = null) else { browserClosed(); _linking.value = AccountLinking(error = "연결에 실패했습니다.") }
+    }
+
+    /** SNS 화면을 떠날 때 — 브라우저를 열기 전(주소 받는 중·아직 안 엶)이면 시작을 거두고, 아니면 지난 결과만 지운다. */
+    fun leaveLinkScreen() {
+        val l = _linking.value
+        if (l.provider != null && !confirmingLink && (linkVerifier == null || l.openUrl != null)) {
+            linkVerifier = null
+            _linking.value = AccountLinking()
+        } else clearLinkResult()
+    }
+
+    /** 화면이 성공 토스트를 띄웠거나 새로 시작할 때 지난 결과·문구를 지운다. 진행 중이면 그대로. */
+    fun clearLinkResult() {
+        if (_linking.value.provider == null) _linking.value = AccountLinking()
+    }
+
+    /** `link_result`·`error=link_*` 콜백 — 이 앱이 시작한 연결일 때만 비밀값과 함께 붙인다. */
+    private fun handleLinkCallback(link: AuthDeepLink) {
+        val verifier = linkVerifier ?: run {
+            // 브라우저에 가 있는 사이 앱이 다시 시작돼 비밀값을 잃었거나 시작하지 않은 콜백 — 붙이지 않고 다시 하라고만(고정 문구)
+            // 진행 중(확인 중·주소 받는 중)이면 덮어쓰지 않는다 — 겹친 콜백이나 다른 앱이 보낸 주소
+            if (link is AuthDeepLink.LinkResult && _linking.value.provider == null && !confirmingLink) _linking.value = AccountLinking(error = LINK_LOST_MESSAGE)
+            return
+        }
+        linkVerifier = null
+        val provider = _linking.value.provider
+        if (link is AuthDeepLink.Error) {
+            _linking.value = AccountLinking(error = linkErrorMessage(link.reason))
+            return
+        }
+        val result = (link as? AuthDeepLink.LinkResult)?.result ?: return
+        confirmingLink = true
+        val token = tokens.token
+        scope.launch {
+            try {
+                val body = buildJsonObject { put("result", result); put("verifier", verifier) }.toString()
+                api.send("api/account/link-confirm", "POST", body)
+                if (tokens.token == token) _linking.value = AccountLinking(linked = provider)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                // 409 — 다른 사용자에게 이미 붙은 SNS(웹은 병합 창, 앱은 안내만)
+                val msg = if ((e as? ApiError.Server)?.status == 409) ALREADY_LINKED_MESSAGE else ApiClient.userMessage(e, "연결에 실패했습니다.")
+                if (tokens.token == token) _linking.value = AccountLinking(error = msg)
+            } finally {
+                confirmingLink = false
+            }
+        }
+    }
+
+    /**
+     * 웹 mypage handleSaveNickname — `PATCH /api/user/nickname`. 저장되면 [profile] 을 바로 바꿔 설정 머리·왼쪽 메뉴 이름도 바뀐다.
+     * 409 면 서버가 고른 추천 별명.
+     */
+    suspend fun updateNickname(nickname: String): NicknameResult {
+        val token = tokens.token
+        return try {
+            val body = buildJsonObject { put("nickname", nickname) }.toString()
+            val saved = ApiClient.json.decodeFromString(NicknameResponse.serializer(), api.send("api/user/nickname", "PATCH", body)).nickname ?: nickname
+            if (tokens.token == token) _profile.value = (_profile.value ?: AccountProfile()).copy(nickname = saved)
+            NicknameResult.Saved(saved)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            val server = e as? ApiError.Server
+            if (server?.status == 409) {
+                val suggestions = runCatching { ApiClient.json.decodeFromString(NicknameResponse.serializer(), server.body.orEmpty()).suggestions }.getOrDefault(emptyList())
+                NicknameResult.Duplicate(suggestions)
+            } else {
+                NicknameResult.Failed(ApiClient.userMessage(e, "오류가 발생했습니다."))
+            }
+        }
     }
 
     /** `tasandroid://auth/callback?code=…|error=…` 처리. 우리 콜백이 아니면 false. */
     fun handleCallback(uri: String): Boolean {
         val link = AuthDeepLink.parse(uri) ?: return false
+        // SNS 계정 추가 연결의 결과 — 로그인한 채로 온다(로그인 콜백과 같은 주소)
+        if (link is AuthDeepLink.LinkResult || (link is AuthDeepLink.Error && link.reason.startsWith("link_"))) {
+            // 앱이 다시 시작된 직후(Loading)도 받는다 — 비밀값이 없어 안내만 남는다
+            if (_state.value !is SessionState.SignedOut) handleLinkCallback(link)
+            return true
+        }
         // 로그인 화면에서 시작한 로그인이 없으면(오래된·다른 앱이 보낸 콜백) 버린다. 스킴은 어느 앱이든 부를 수 있다
         if (_state.value != SessionState.SignedOut) return true
         val nonce = tokens.pendingNonce ?: return true
         tokens.pendingNonce = null // 한 번만 — 같은 콜백이 다시 와도 두 번 바꾸지 않는다
         when (link) {
             is AuthDeepLink.Error -> { _authenticating.value = null; _lastError.value = message(link.reason) }
+            is AuthDeepLink.LinkResult -> Unit // 위에서 걸렀다
             is AuthDeepLink.Code -> {
                 exchanging = true
                 // 브라우저에 가 있는 사이 프로세스가 죽었다 돌아오면 진행 표시가 없다 — 버튼을 막아 두 번 시작하지 않게
@@ -193,6 +331,8 @@ class SessionStore(
         tokens.clear()
         _profile.value = null
         _deletion.value = AccountDeletion()
+        linkVerifier = null
+        _linking.value = AccountLinking()
         onSignedOut() // 계정 매장 캐시를 기기에 남기지 않는다
         _state.value = SessionState.SignedOut
     }
@@ -258,12 +398,14 @@ class SessionStore(
 
     @Serializable private data class ExchangeBody(val code: String, val nonce: String)
     @Serializable private data class ExchangeResponse(val accessToken: String)
+    @Serializable private data class LinkStart(val url: String) // POST /api/account/link 응답 — 서버 기준 경로
     @Serializable private data class StoreName(val storeName: String = "") // GET /api/store 응답의 매장 이름 키
 
     companion object {
         private const val KEY_GUEST = "guest"
         private const val KEY_GUEST_TERMS = "guestTermsVersion"
         internal const val DELETE_FAILED = "탈퇴 처리에 실패했습니다."
+        internal const val LINK_LOST_MESSAGE = "연결이 끝나지 않았습니다. 다시 시도해 주세요."
 
         /** 웹 AccountDeleteModal 오류 문구 — 서버 `{error}`, 없으면 기본 문구, 연결 실패는 네트워크 문구. 401 은 null(로그인 화면으로 간다). */
         internal fun deleteErrorMessage(e: ApiError): String? = when (e) {
@@ -307,10 +449,12 @@ class SessionStore(
     }
 }
 
-/** `tasandroid://auth/callback` 해석 — iOS `AuthDeepLink`. */
+/** `tasandroid://auth/callback?code=…|link_result=…|error=…` 해석 — iOS `AuthDeepLink`. */
 sealed interface AuthDeepLink {
     data class Code(val code: String) : AuthDeepLink
     data class Error(val reason: String) : AuthDeepLink
+    /** SNS 계정 추가 연결의 SNS 로그인 끝 — 앱이 비밀값으로 확인해야 붙는다(토큰은 그대로). */
+    data class LinkResult(val result: String) : AuthDeepLink
 
     companion object {
         fun parse(raw: String): AuthDeepLink? = runCatching { parseOrThrow(raw) }.getOrNull() // 깨진 %인코딩도 null
@@ -322,6 +466,7 @@ sealed interface AuthDeepLink {
                 val (k, v) = it.split('=', limit = 2).takeIf { p -> p.size == 2 } ?: return@mapNotNull null
                 k to URLDecoder.decode(v, "UTF-8")
             }.toMap()
+            query["link_result"]?.takeIf { it.isNotEmpty() }?.let { return LinkResult(it) }
             query["code"]?.takeIf { it.isNotEmpty() }?.let { return Code(it) }
             query["error"]?.takeIf { it.isNotEmpty() }?.let { return Error(it) }
             return null

@@ -175,7 +175,7 @@ private fun NoticeRow(n: StoreNotice, showActions: Boolean, busy: Boolean, onEdi
         Text(formatNoticeDate(n.createdAt), color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
         if (showActions) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
-                SmallButton("수정", onEdit)
+                SmallButton("수정", onClick = onEdit)
                 ActionButton("삭제", tone = ActionTone.DangerSoft, enabled = !busy, onClick = onDelete)
             }
         }

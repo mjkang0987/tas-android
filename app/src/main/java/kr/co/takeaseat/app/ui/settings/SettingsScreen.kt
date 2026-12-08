@@ -61,6 +61,7 @@ import kr.co.takeaseat.app.data.ServerStore
 import kr.co.takeaseat.app.data.SessionStore
 import kr.co.takeaseat.app.data.isStaff
 import kr.co.takeaseat.app.data.currentRole
+import kr.co.takeaseat.app.data.currentUserId
 import androidx.compose.ui.text.style.TextOverflow
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.storeLabels
@@ -83,6 +84,8 @@ object SettingsPage {
     const val COUPON = "coupon"
     const val BOOKING = "booking"
     const val NOTICE = "notice"
+    const val SNS = "sns"
+    const val MEMBER = "member"
 }
 
 /**
@@ -105,7 +108,12 @@ fun SettingsScreen(
     val role = currentRole(session)
     val staff = isStaff(role)
     // 웹 isSettingsMenuVisible — 멤버는 계정 관리 말고 하위 화면에 들어가지 않는다(안내 메시지 시트의 '문구 수정' 등 다른 길로 와도 메뉴)
-    val shown = if (staff && page != SettingsPage.ACCOUNT) null else page
+    val owner = role == "owner" && session != null && store is ServerStore // 웹: SNS 연동·멤버 관리는 오너만
+    val shown = when {
+        staff && page != SettingsPage.ACCOUNT -> null
+        !owner && (page == SettingsPage.SNS || page == SettingsPage.MEMBER) -> null
+        else -> page
+    }
     if (shown != null) BackHandler { onPage(null) }
     when (shown) {
         SettingsPage.ACCOUNT -> if (session != null) AccountScreen(session, role, profile, modifier)
@@ -118,6 +126,8 @@ fun SettingsScreen(
         SettingsPage.BOOKING -> if (store is ServerStore) BookingSettingsScreen(store, modifier)
         SettingsPage.NOTICE -> if (store is ServerStore) NoticeManageScreen(store, modifier)
         SettingsPage.MESSAGE -> MessageTemplateScreen(store, modifier)
+        SettingsPage.SNS -> if (store is ServerStore && session != null) SnsLinkingScreen(store, session, modifier)
+        SettingsPage.MEMBER -> if (store is ServerStore) MemberManageScreen(store, owner, myUserId = currentUserId(session), modifier = modifier)
         else -> Column(modifier.fillMaxSize()) {
             ScreenHeader("설정")
             SettingsMenu(
@@ -126,7 +136,7 @@ fun SettingsScreen(
                 useMembershipSystem = store is ServerStore && snapshot.useMembershipSystem == true,
                 useCouponSystem = store is ServerStore && snapshot.useCouponSystem == true,
                 useOnlineBooking = store is ServerStore && snapshot.useOnlineBooking == true,
-                guest = session == null, staff = staff, name = profile?.nickname, email = profile?.email,
+                guest = session == null, staff = staff, owner = owner, name = profile?.nickname, email = profile?.email,
                 onPage = onPage, onGuide = { showGuide = true }, onLogout = session?.let { it::signOut } ?: { confirmLogout = true },
             )
             if (confirmLogout) GuestLogoutConfirm(store, onLinkAccount, onDismiss = { confirmLogout = false }, onLoggedOut = onLoggedOut)
@@ -171,7 +181,7 @@ internal fun GuestLogoutConfirm(store: TasStore, onLinkAccount: (() -> Unit)?, o
 
 @Composable
 private fun SettingsMenu(
-    storeName: String?, serviceLabel: String, assigneeLabel: String, usePointSystem: Boolean, useMembershipSystem: Boolean, useCouponSystem: Boolean, useOnlineBooking: Boolean, guest: Boolean, staff: Boolean, name: String?, email: String?,
+    storeName: String?, serviceLabel: String, assigneeLabel: String, usePointSystem: Boolean, useMembershipSystem: Boolean, useCouponSystem: Boolean, useOnlineBooking: Boolean, guest: Boolean, staff: Boolean, owner: Boolean, name: String?, email: String?,
     onPage: (String) -> Unit, onGuide: () -> Unit, onLogout: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -223,6 +233,13 @@ private fun SettingsMenu(
                 MenuRow(ServiceIcon, "$serviceLabel 관리") { onPage(SettingsPage.SERVICE) }
                 MenuDivider()
                 MenuRow(AssigneeIcon, "$assigneeLabel 관리") { onPage(SettingsPage.ASSIGNEE) }
+            }
+            // 웹 settingsMenu 차례 — 담당자 다음, 계정 관리 앞. 서버 로그인 오너만
+            if (owner) {
+                MenuDivider()
+                MenuRow(SnsIcon, "SNS 연동") { onPage(SettingsPage.SNS) }
+                MenuDivider()
+                MenuRow(MemberIcon, "멤버 관리") { onPage(SettingsPage.MEMBER) }
             }
             // 웹 settingsMenu 마지막 'my' — 게스트는 계정이 없어 뺀다(iOS 와 같다)
             if (!guest) {
@@ -298,13 +315,13 @@ private fun ReminderRow() {
 
 /** 웹 rowBase border-top — 줄 사이 1px 옅은 회색(첫 줄 위는 없음). */
 @Composable
-private fun MenuDivider() {
+internal fun MenuDivider() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(TasColors.LightGray))
 }
 
 /** 웹 StyledGroup — 1px 옅은 회색 테두리, 8 둥글게, 줄 사이 1px. */
 @Composable
-private fun MenuGroup(content: @Composable () -> Unit) {
+internal fun MenuGroup(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(GroupShape).background(TasColors.Surface).border(1.dp, TasColors.LightGray, GroupShape)) { content() }
 }
 
@@ -350,4 +367,6 @@ private val GuideIcon = TabIconKind.Guide.toImageVector(1.8f)
 internal val LogoutIcon = TabIconKind.Logout.toImageVector(1.8f)
 private val MessageIcon = TabIconKind.Message.toImageVector(1.8f)
 private val AccountIcon = TabIconKind.Account.toImageVector(1.8f)
+private val SnsIcon = TabIconKind.Sns.toImageVector(1.8f)
+private val MemberIcon = TabIconKind.Member.toImageVector(1.8f)
 private val ChevronRightIcon = svgLineIcon(24f, listOf("M9 6l6 6-6 6"), strokeWidth = 2f, name = "chevron-right")

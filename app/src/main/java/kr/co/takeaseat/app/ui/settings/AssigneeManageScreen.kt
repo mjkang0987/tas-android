@@ -172,6 +172,7 @@ fun AssigneeManageScreen(store: TasStore, modifier: Modifier = Modifier) {
 @Composable
 internal fun ConfirmSheet(
     title: String, message: String, confirm: String, onDismiss: () -> Unit,
+    dismiss: String = "취소", // 웹 초대코드 취소 창은 '닫기'(확인이 '취소하기'라)
     extra: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = null, // 웹 ConfirmDialog children(본문 아래)
     tone: ActionTone = ActionTone.Danger, // 웹 confirmVariant — 지우기 말고는 주 색
     onConfirm: () -> Unit,
@@ -181,7 +182,7 @@ internal fun ConfirmSheet(
         onDismiss = onDismiss,
         centered = true,
         footer = {
-            ActionButton("취소", onClick = onDismiss)
+            ActionButton(dismiss, onClick = onDismiss)
             ActionButton(confirm, onClick = onConfirm, tone = tone)
         },
     ) {
@@ -261,7 +262,7 @@ private fun AssigneeCard(
                 ActionButton("삭제", onClick = onResign, tone = ActionTone.DangerSoft)
                 ActionButton("완료", onClick = onFinish)
             } else {
-                SmallButton("수정", onEdit)
+                SmallButton("수정", onClick = onEdit)
             }
             onPermanentDelete?.let { ActionButton("영구 삭제", onClick = it, tone = ActionTone.DangerSoft) }
         }

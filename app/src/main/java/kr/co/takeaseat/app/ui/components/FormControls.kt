@@ -363,6 +363,7 @@ fun TasSelect(
     showLabel: Boolean = true,
     compact: Boolean = false,
     placeholder: String = "",
+    enabled: Boolean = true,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     TasSelect(
@@ -374,6 +375,7 @@ fun TasSelect(
         errorKey = errorKey,
         showLabel = showLabel,
         compact = compact,
+        enabled = enabled,
     ) {
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEachIndexed { index, option ->

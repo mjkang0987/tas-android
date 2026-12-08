@@ -19,6 +19,10 @@ class SessionTest {
         assertNull(AuthDeepLink.parse("tasandroid://auth/callback"))
         assertNull(AuthDeepLink.parse("not a uri"))
         assertNull(AuthDeepLink.parse("tasandroid://auth/callback?error=%zz")) // 깨진 인코딩에도 죽지 않는다
+        // SNS 계정 추가 연결 결과
+        assertEquals(AuthDeepLink.LinkResult("abc.def"), AuthDeepLink.parse("tasandroid://auth/callback?link_result=abc.def"))
+        assertNull(AuthDeepLink.parse("tasandroid://auth/callback?link_result="))
+        assertEquals(AuthDeepLink.Error("link_expired"), AuthDeepLink.parse("tasandroid://auth/callback?error=link_expired"))
     }
 
     @Test fun `로그인 주소는 iOS 와 같은 모양에 app=android 를 싣는다`() {
@@ -74,6 +78,6 @@ class SessionTest {
     @Test fun `계정 정보 — 이메일 없는 SNS 계정도 읽고 권한은 웹 이름으로`() {
         val me = ApiClient.json.decodeFromString(AccountProfile.serializer(), """{"id":"u1","nickname":"지수","email":null,"role":"owner","storeId":"s"}""")
         assertEquals(AccountProfile("지수", null, "owner"), me)
-        assertEquals(listOf("오너", "멤버", "없음"), listOf("owner", "staff", null).map { kr.co.takeaseat.app.ui.settings.roleLabel(it) })
+        assertEquals(listOf("오너", "매니저", "멤버", "없음"), listOf("owner", "manager", "staff", null).map { kr.co.takeaseat.app.ui.settings.roleLabel(it) })
     }
 }

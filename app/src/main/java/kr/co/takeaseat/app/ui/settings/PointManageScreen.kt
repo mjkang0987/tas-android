@@ -359,7 +359,7 @@ private fun PolicyCard(
                 Text("적립 방식", color = TasColors.DarkGray, fontSize = TasSizes.LargeFont, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                 Text("적립금이 쌓이는 기본 방식을 설정합니다.", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
             }
-            if (!editing) SmallButton("수정", onEdit)
+            if (!editing) SmallButton("수정", onClick = onEdit)
             else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ActionButton("취소", onClick = onCancel)
                 ActionButton("저장", onClick = onSave, tone = ActionTone.Primary, enabled = dirty)
@@ -422,7 +422,7 @@ private fun RechargeCard(policy: PointSettings, editing: Boolean, onAdd: () -> U
     SurfaceCard(PaddingValues(14.dp), gap = 12) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("충전 기준", color = TasColors.DarkGray, fontSize = TasSizes.LargeFont, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
-            SmallButton("기준 추가", onAdd)
+            SmallButton("기준 추가", onClick = onAdd)
         }
         policy.rechargeRules.forEachIndexed { index, rule ->
             fun set(next: PointRechargeRule) = onChange(policy.copy(rechargeRules = policy.rechargeRules.mapIndexed { i, r -> if (i == index) next else r }))

@@ -249,6 +249,16 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
     LaunchedEffect(openReservationId) { if (openReservationId != null) tab = TasTab.Calendar }
     // 설정 탭 안의 하위 화면(서비스 관리 등) — 설정 탭을 누르면 늘 메뉴부터(웹 탭이 /menu 로 간다)
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
+    // SNS 연결 결과 — 앱이 새로 열려 다른 화면에 떨어졌어도 결과(성공·실패 문구)가 보이는 SNS 화면으로
+    if (session != null && store is ServerStore && currentRole(session) == "owner") {
+        val linking by session.linking.collectAsState()
+        LaunchedEffect(linking.error, linking.linked) {
+            if ((linking.error != null || linking.linked != null) && (tab != TasTab.Settings || settingsPage != SettingsPage.SNS)) {
+                tab = TasTab.Settings
+                settingsPage = SettingsPage.SNS
+            }
+        }
+    }
     // 웹 ToastContainer — 어느 화면에서든 LocalToast.current.show(…)
     val toast = remember { ToastState() }
     // 계정 매장 저장 실패(서버 데이터로 다시 맞춘 뒤) — 웹 토스트
@@ -299,7 +309,7 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                         val role = currentRole(session)
                         AsideMenu(
                             storeName = snapshot.storeName,
-                            account = session?.let { AsideAccount(profile?.nickname, profile?.email, staff = isStaff(role)) },
+                            account = session?.let { AsideAccount(profile?.nickname, profile?.email, staff = isStaff(role), owner = role == "owner" && store is ServerStore) },
                             tab = tab,
                             calendarView = calendarView,
                             settingsPage = settingsPage,
@@ -328,6 +338,8 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                                             AsideDestination.Message -> SettingsPage.MESSAGE
                                             AsideDestination.Service -> SettingsPage.SERVICE
                                             AsideDestination.Assignee -> SettingsPage.ASSIGNEE
+                                            AsideDestination.Sns -> SettingsPage.SNS
+                                            AsideDestination.Member -> SettingsPage.MEMBER
                                             AsideDestination.Account -> SettingsPage.ACCOUNT
                                             else -> null
                                         }

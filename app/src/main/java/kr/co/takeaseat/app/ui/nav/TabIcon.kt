@@ -30,6 +30,21 @@ enum class TabIconKind(
     // case 'account': <circle cx=12 cy=8 r=3.5/> + 어깨
     Account(strokes = listOf("M15.5 8A3.5 3.5 0 1 1 8.5 8A3.5 3.5 0 1 1 15.5 8Z", "M4 20C4 17.2 7.6 15 12 15C16.4 15 20 17.2 20 20")),
 
+    // case 'sns': <circle 12,5 r2.5/> <circle 5,18/> <circle 19,18/> + 가지
+    Sns(strokes = listOf(
+        "M14.5 5A2.5 2.5 0 1 1 9.5 5A2.5 2.5 0 1 1 14.5 5Z",
+        "M7.5 18A2.5 2.5 0 1 1 2.5 18A2.5 2.5 0 1 1 7.5 18Z",
+        "M21.5 18A2.5 2.5 0 1 1 16.5 18A2.5 2.5 0 1 1 21.5 18Z",
+        "M12 7.5V12M12 12L5 15.5M12 12L19 15.5",
+    )),
+
+    // case 'member': <circle 9,7 r3/> + 어깨 + 뒤 사람
+    Member(strokes = listOf(
+        "M12 7A3 3 0 1 1 6 7A3 3 0 1 1 12 7Z",
+        "M3 21V18C3 16.3 4.3 15 6 15H12C13.7 15 15 16.3 15 18V21",
+        "M16 3.1C17.3 3.6 18.2 4.8 18.2 6.3C18.2 7.8 17.3 9 16 9.5M21 21V18C21 16.4 20.1 15 18.5 14.5",
+    )),
+
     // case 'revenue'
     Revenue(
         strokes = listOf(
