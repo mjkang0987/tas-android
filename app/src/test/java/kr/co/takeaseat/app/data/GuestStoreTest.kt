@@ -44,13 +44,14 @@ class GuestStoreTest {
         val store = GuestStore(file)
         val reservation = Reservation(1, "2026-10-17", "10:00", "10:30", "남성커트", customerId = 2)
         store.update { it.copy(reservations = listOf(reservation)) }
+        store.flush() // 파일은 뒤에서 쓴다
         assertEquals(listOf(reservation), GuestStore(file).snapshot.value.reservations)
         assertFalse(file.readText().contains("null")) // 없는 값은 키를 쓰지 않는다
     }
 
     @Test fun `기본값과 같은 키도 파일에 쓴다 - 웹 LocalDbSnapshot 모양`() {
         val file = tempFile()
-        GuestStore(file).update { it.copy(onboarded = true, services = SERVICE_CATALOG, assignees = DEFAULT_ASSIGNEES) }
+        GuestStore(file).apply { update { it.copy(onboarded = true, services = SERVICE_CATALOG, assignees = DEFAULT_ASSIGNEES) } }.flush()
         val text = file.readText()
         for (key in listOf("\"services\"", "\"onboarded\"", "\"storeSettings\"", "\"schedule\"", "\"categoryBaseColors\"")) {
             assertTrue("$key 가 빠졌다", text.contains(key))
@@ -71,6 +72,7 @@ class GuestStoreTest {
         val store = GuestStore(file)
         store.update { it.copy(onboarded = true, reservations = listOf(Reservation(1, "2026-10-17", "10:00", "10:30", "남성커트", customerId = 2))) }
         store.reset()
+        store.flush()
         assertTrue(store.snapshot.value.reservations.isEmpty())
         assertFalse(store.snapshot.value.onboarded)
         assertTrue(GuestStore(file).snapshot.value.reservations.isEmpty())

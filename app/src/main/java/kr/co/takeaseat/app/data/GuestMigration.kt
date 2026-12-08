@@ -230,7 +230,9 @@ class GuestMigration(
                 val app = context.applicationContext
                 val guest = GuestStore.forApp(app)
                 GuestMigration(
-                    call = SessionStore.forApp(app).api::send, guest = { guest.snapshot.value }, clearGuest = { guest.reset(); SessionStore.forApp(app).clearGuestTerms() }, // 웹 clearGuestTermsAgreed — 게스트 데이터가 계정으로 가면 다음 게스트는 동의부터
+                    call = SessionStore.forApp(app).api::send, guest = { guest.snapshot.value },
+                    // 비운 파일은 바로 쓴다(flush) — 뒤에서 쓰다 앱이 죽으면 다음 실행에 같은 데이터를 또 올리라고 묻는다
+                    clearGuest = { guest.reset(); guest.flush(); SessionStore.forApp(app).clearGuestTerms() }, // 웹 clearGuestTermsAgreed — 게스트 데이터가 계정으로 가면 다음 게스트는 동의부터
                     onDone = { ServerStore.forApp(app).refresh(force = true) },
                 ).also { instance = it }
             }

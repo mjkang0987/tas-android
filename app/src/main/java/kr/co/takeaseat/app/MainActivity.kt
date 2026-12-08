@@ -207,6 +207,13 @@ class MainActivity : ComponentActivity() {
         if (SessionStore.forApp(this).state.value is SessionState.SignedIn) ServerStore.forApp(this).refresh()
     }
 
+    override fun onStop() {
+        super.onStop()
+        // 저장 파일은 뒤에서 쓴다 — 뒤로 간 앱은 언제든 죽을 수 있어 밀린 쓰기를 여기서 마친다(게스트 데이터는 이 파일뿐이다)
+        GuestStore.forApp(this).flush()
+        if (SessionStore.forApp(this).state.value is SessionState.SignedIn) ServerStore.forApp(this).flush()
+    }
+
     // 웹 로그인을 Custom Tabs 로 — 진짜 브라우저라 Google OAuth 가 막히지 않고, 이미 로그인한 브라우저 쿠키도 쓴다(iOS ASWebAuthenticationSession 자리)
     private fun openLogin(url: String) {
         try {

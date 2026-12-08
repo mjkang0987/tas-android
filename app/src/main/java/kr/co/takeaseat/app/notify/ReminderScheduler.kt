@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.concurrent.Executors
 import kr.co.takeaseat.app.MainActivity
 import kr.co.takeaseat.app.R
 import kr.co.takeaseat.app.data.TasStore
@@ -84,9 +85,17 @@ object ReminderScheduler {
      * 지금 데이터·설정에 맞춰 알람을 다시 맞춘다. 데이터가 바뀔 때·알림이 울릴 때·재부팅 뒤·하루 한 번(7일 창 채우기)에 부른다.
      * 맞출 알람이 지난번과 같으면 건너뛴다(메모·서비스만 고쳐도 불려 매번 100번씩 다시 걸지 않게).
      * [force] — 알람이 사라졌을 수 있을 때(재부팅·업데이트·시각 변경·설정 변경·울림 뒤)는 같아도 다시 건다. 강제 중지 뒤엔 프로세스 첫 sync 가 다시 건다.
+     * 메인 스레드 밖 한 줄에서 차례대로 한다 — 예약이 많으면(1.5만 건) 알릴 것을 고르고 알람을 거는 데 수백 ms 걸려
+     * 저장할 때마다·앱을 열 때 화면이 멈췄다. [done] 은 끝난 뒤에 불린다(BroadcastReceiver 의 goAsync 마무리).
      */
-    fun sync(context: Context, force: Boolean = false) {
+    fun sync(context: Context, force: Boolean = false, done: () -> Unit = {}) {
         val app = context.applicationContext
+        line.execute { try { syncNow(app, force) } finally { done() } }
+    }
+
+    private val line = Executors.newSingleThreadExecutor { Thread(it, "tas-reminder").apply { isDaemon = true } }
+
+    private fun syncNow(app: Context, force: Boolean) {
         val snapshot = TasStore.active(app).snapshot.value
         val customers = snapshot.customers.associate { it.id to it.name }
         val lead = leadMinutes(app)
@@ -148,7 +157,7 @@ object ReminderScheduler {
     }
 
     /** 울릴 때 — 그사이 예약이 바뀌었을 수 있어 지금 데이터로 다시 확인하고 띄운다(지각은 그새 완료·노쇼·결제됐으면 안 띄움). */
-    internal fun fire(context: Context, reservationId: Int, kind: ReminderKind) {
+    internal fun fire(context: Context, reservationId: Int, kind: ReminderKind, done: () -> Unit = {}) {
         val snapshot = TasStore.active(context).snapshot.value
         val reservation = snapshot.reservations.firstOrNull { it.id == reservationId }
         val customers = snapshot.customers.associate { it.id to it.name }
@@ -156,7 +165,7 @@ object ReminderScheduler {
         // 시각이 옮겨졌으면(1분 넘게 어긋나면) 이번 알람은 버린다 — sync 가 새 시각으로 다시 맞췄다.
         val stale = reminder == null || reminder.triggerAt.isAfter(LocalDateTime.now().plusMinutes(1))
         if (!stale && hasNotificationPermission(context)) notify(context, reminder!!)
-        sync(context, force = true)
+        sync(context, force = true, done)
     }
 
     private fun notify(context: Context, reminder: ReservationReminder) {
@@ -192,13 +201,16 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra(ReminderScheduler.EXTRA_RESERVATION_ID, -1)
         val kind = ReminderKind.entries.firstOrNull { it.name == intent.getStringExtra(ReminderScheduler.EXTRA_KIND) } ?: ReminderKind.Before
-        if (id >= 0) ReminderScheduler.fire(context, id, kind)
+        if (id < 0) return
+        val pending = goAsync() // 다시 맞추기는 뒤에서 — 끝날 때까지 프로세스를 붙잡는다
+        ReminderScheduler.fire(context, id, kind) { pending.finish() }
     }
 }
 
 /** 재부팅·앱 업데이트·시각/시간대 변경·하루 한 번 채우기 — 기기 알람은 재부팅 때 지워지고, 시각이 바뀌면 울릴 때가 어긋난다. */
 class ReminderRestoreReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        ReminderScheduler.sync(context, force = true)
+        val pending = goAsync() // 다시 맞추기는 뒤에서 — 끝날 때까지 프로세스를 붙잡는다
+        ReminderScheduler.sync(context, force = true) { pending.finish() }
     }
 }
