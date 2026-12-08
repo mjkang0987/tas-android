@@ -91,9 +91,8 @@ fun searchCustomers(ordered: List<Customer>, query: String): List<CustomerMatch>
 /** 웹 HeaderSearchLayer — 이름(대소문자 그대로)·초성·연락처 부분일치, 삭제 고객 빼고 이름순. 빈 검색어면 전부. */
 fun headerSearchCustomers(customers: List<Customer>, query: String): List<Customer> {
     val term = query.trim()
-    val list = sortCustomersByName(customers.filter(::isSelectableCustomer))
-    if (term.isEmpty()) return list
-    return list.filter { it.name.contains(term) || matchesChosung(it.name, term) || it.tel.contains(term) }
+    // 거른 뒤 정렬 — 이름 비교(Collator)가 비싸서 고객이 많으면 매 글자마다 전부 정렬하던 게 무거웠다
+    return sortCustomersByName(customers.filter { isSelectableCustomer(it) && (term.isEmpty() || it.name.contains(term) || matchesChosung(it.name, term) || it.tel.contains(term)) })
 }
 
 /** 웹 address.tsx TAG_COLORS — 메모 태그 색 8개(낭독 이름과 함께). */
