@@ -7,6 +7,16 @@
 
 ---
 
+## 🟡 진행 · 계정: SNS 연동·멤버 관리·별명 수정 (`claude/android-account-features`, 2026-12-08 PM 요청)
+- 서버(tas main, 운영 배포됨)는 세 기능 모두 Bearer 를 받는다: `/api/account/linked·unlink·link·link-confirm`, `/api/user/nickname`, `/api/members`, `/api/invites`. 서버 변경 없음.
+- 화면 구성은 웹·iOS 와 같다: 설정 메뉴에 'SNS 연동'·'멤버 관리'(오너만, `settingsMenu` 차례: 담당자 관리 뒤 · 계정 관리 앞), 별명 수정은 계정 관리 '사용 상태' 카드 안.
+- SNS 연결: verifier(32바이트 base64url) → `POST /api/account/link {provider, app:android, challenge}` → 받은 주소를 Custom Tabs 로 →
+  `tasandroid://auth/callback?link_result=…`(실패 `error=link_failed·link_expired`) → `POST /api/account/link-confirm {result, verifier}`. 409 는 '이미 다른 계정에 연결된 SNS입니다.'(웹 병합 창은 앱에 없음, iOS 와 같다).
+  콜백은 로그인과 같은 `AuthRedirectActivity` → `SessionStore.handleCallback` 이 받는다.
+- 멤버: 초대코드 생성(역할) · 사용 가능한 코드(코드·링크 복사, 취소) · 현재 멤버(역할 변경·제거) · 사용/만료된 코드. 취소·제거는 확인 창.
+- 별명: 2~20자, 409 면 추천 별명 칩. 저장하면 `SessionStore.profile` 을 바로 바꿔 설정 머리·왼쪽 메뉴도 바뀐다.
+- 영향 파일: `domain/Account.kt`(새), `data/SessionStore.kt`, `ui/settings/AccountScreen.kt`·`SnsLinkingScreen.kt`(새)·`MemberManageScreen.kt`(새)·`SettingsScreen.kt`, `ui/nav/AsideMenu.kt`·`TabIcon.kt`, `MainActivity.kt`, 테스트.
+
 ## ✅ 완료(PR) · 느린 곳 측정·개선 (`perf/customer-search-lazy`·`perf/main-thread-io`, 2026-12-08 PM 요청)
 - 게스트 데이터 고객 3천·예약 1.5만, release 빌드, 에뮬레이터 `gfxinfo framestats`·측정 로그로 전후를 쟀다.
 - 고침: 고객검색 창·예약 추가 고객 자동완성을 LazyColumn 으로(열 때 UI 프레임 0.2~1.1s → 0.02~0.15s), 검색은 거른 뒤 정렬,
