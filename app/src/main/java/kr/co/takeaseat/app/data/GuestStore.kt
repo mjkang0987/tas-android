@@ -15,6 +15,7 @@ import kr.co.takeaseat.app.domain.emptyLocalDbSnapshot
  * 앱 내부 파일 하나에 웹과 같은 모양의 JSON 으로 둔다.
  */
 class GuestStore(private val file: File) : TasStore {
+    private val writer = BackgroundWriter(::write)
     private val _snapshot = MutableStateFlow(load())
     override val snapshot: StateFlow<LocalDbSnapshot> = _snapshot.asStateFlow()
 
@@ -37,9 +38,12 @@ class GuestStore(private val file: File) : TasStore {
 
     override fun update(transform: (LocalDbSnapshot) -> LocalDbSnapshot) {
         val next = transform(_snapshot.value)
-        write(next)
         _snapshot.value = next
+        writer.post(next)
     }
+
+    /** 밀린 파일 쓰기를 마칠 때까지 기다린다 — 앱이 뒤로 갈 때(MainActivity.onStop). */
+    fun flush() = writer.flush()
 
     /** 게스트 로그아웃 — 웹처럼 빈 매장으로 다시 시작한다. 망가진 파일 백업에도 옛 데이터가 있어 같이 지운다. */
     fun reset() {
