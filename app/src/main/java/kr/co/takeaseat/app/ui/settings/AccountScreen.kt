@@ -18,6 +18,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.contentDescription
+import kotlinx.coroutines.launch
+import kr.co.takeaseat.app.domain.NicknameResult
+import kr.co.takeaseat.app.domain.clampNickname
+import kr.co.takeaseat.app.domain.nicknameInputError
+import kr.co.takeaseat.app.ui.components.LocalToast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
@@ -49,7 +62,7 @@ import kr.co.takeaseat.app.ui.theme.TasSizes
 
 /**
  * 웹 `/mypage`(로그인 회원) — '사용 상태' 카드(세션·별명·이메일·권한) · '로그인 계정' 카드(로그아웃·회원탈퇴).
- * 별명 수정(`PATCH /api/user/nickname`)과 연결된 SNS(`GET /api/account/linked`)는 서버가 쿠키 세션만 받아 앱에서 부를 수 없다 — iOS 처럼 별명은 읽기만, SNS 줄은 뺀다.
+ * 별명은 '수정'으로 바꾼다(`PATCH /api/user/nickname`). SNS 연결은 웹처럼 설정 메뉴의 'SNS 연동' 화면에 있다.
  */
 @Composable
 fun AccountScreen(session: SessionStore, role: String?, profile: AccountProfile?, modifier: Modifier = Modifier) {
@@ -63,7 +76,7 @@ fun AccountScreen(session: SessionStore, role: String?, profile: AccountProfile?
             Column(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AccountCard("사용 상태") {
                     InfoRow("세션 상태", "로그인됨", first = true)
-                    InfoRow("별명", profile?.nickname ?: "-")
+                    NicknameRow(session, profile?.nickname)
                     InfoRow("이메일", profile?.email ?: "-")
                     InfoRow("권한", roleLabel(role))
                 }
@@ -86,10 +99,11 @@ fun AccountScreen(session: SessionStore, role: String?, profile: AccountProfile?
     }
 }
 
-/** 웹 ROLE_LABELS — 오너·멤버, 없으면 '없음'. */
+/** 웹 ROLE_LABELS — 오너·멤버, 없으면 '없음'. 매니저는 웹 ROLE_LABELS 에 없어 영어로 보이던 것을 멤버 관리 고르는 칸 이름(매니저)으로. */
 internal fun roleLabel(role: String?): String = when (role) {
     null, "" -> "없음"
     "owner" -> "오너"
+    "manager" -> "매니저"
     "staff" -> "멤버"
     else -> role
 }
@@ -110,6 +124,77 @@ private fun InfoRow(label: String, value: String, first: Boolean = false) {
     ) {
         Text(label, color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont)
         Text(value, color = TasColors.Black, fontSize = TasSizes.MediumFont, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+    }
+}
+
+/**
+ * 웹 mypage 별명 줄 — 보기: 별명 · '수정' / 고치기: 입력(2~20자) · 저장 · 취소, 아래 오류 · 추천 닉네임(409).
+ * 저장되면 세션 별명이 바로 바뀐다(설정 머리·왼쪽 메뉴).
+ */
+@Composable
+private fun NicknameRow(session: SessionStore, nickname: String?) {
+    val toast = LocalToast.current
+    val scope = rememberCoroutineScope()
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var input by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var errorKey by remember { mutableIntStateOf(0) }
+    var suggestions by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var loading by remember { mutableStateOf(false) }
+    fun cancel() { editing = false; error = null; suggestions = emptyList() }
+    fun save() {
+        if (loading) return
+        val trimmed = input.trim()
+        nicknameInputError(trimmed)?.let { error = it; errorKey++; return }
+        loading = true
+        error = null
+        suggestions = emptyList()
+        scope.launch {
+            when (val result = session.updateNickname(trimmed)) {
+                is NicknameResult.Saved -> { editing = false; toast.show("별명을 바꿨습니다.") }
+                is NicknameResult.Duplicate -> { error = "이미 사용 중인 닉네임입니다."; suggestions = result.suggestions; errorKey++ }
+                is NicknameResult.Failed -> { error = result.message; errorKey++ }
+            }
+            loading = false
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(TasColors.Black10))
+    if (!editing) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("별명", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont)
+            Text(nickname ?: "-", color = TasColors.Black, fontSize = TasSizes.MediumFont, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+            SmallButton("수정", Modifier.semantics { contentDescription = "별명 수정" }) {
+                input = nickname.orEmpty()
+                editing = true
+            }
+        }
+        return
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("별명", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() } // 웹 autoFocus
+            TasTextField(
+                label = "별명", value = input, onValueChange = { input = clampNickname(it); error = null; suggestions = emptyList() },
+                placeholder = "2~20자", showLabel = false, enabled = !loading,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { save() }),
+                modifier = Modifier.weight(1f).focusRequester(focus),
+            )
+            ActionButton(if (loading) "..." else "저장", onClick = ::save, tone = ActionTone.Primary, enabled = !loading)
+            ActionButton("취소", onClick = ::cancel, enabled = !loading)
+        }
+        error?.let { FieldError(it, scrollKey = errorKey) } // 나타나면 낭독기가 읽는다
+        if (suggestions.isNotEmpty()) {
+            Text("추천 닉네임", color = TasColors.DarkGray, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                suggestions.forEach { s -> ActionButton(s, onClick = { input = s; error = null; suggestions = emptyList() }) }
+            }
+        }
     }
 }
 

@@ -182,7 +182,7 @@ internal fun StoreCard(
 @Composable
 private fun EditActions(editing: Boolean, saveEnabled: Boolean = true, onEdit: () -> Unit, onCancel: () -> Unit, onSave: () -> Unit) {
     if (!editing) {
-        SmallButton("수정", onEdit)
+        SmallButton("수정", onClick = onEdit)
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ActionButton("취소", onClick = onCancel)
