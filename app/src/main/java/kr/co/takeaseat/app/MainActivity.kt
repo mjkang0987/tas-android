@@ -299,7 +299,7 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                         val role = currentRole(session)
                         AsideMenu(
                             storeName = snapshot.storeName,
-                            account = session?.let { AsideAccount(profile?.nickname, profile?.email, staff = isStaff(role)) },
+                            account = session?.let { AsideAccount(profile?.nickname, profile?.email, staff = isStaff(role), owner = role == "owner" && store is ServerStore) },
                             tab = tab,
                             calendarView = calendarView,
                             settingsPage = settingsPage,
@@ -328,6 +328,8 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
                                             AsideDestination.Message -> SettingsPage.MESSAGE
                                             AsideDestination.Service -> SettingsPage.SERVICE
                                             AsideDestination.Assignee -> SettingsPage.ASSIGNEE
+                                            AsideDestination.Sns -> SettingsPage.SNS
+                                            AsideDestination.Member -> SettingsPage.MEMBER
                                             AsideDestination.Account -> SettingsPage.ACCOUNT
                                             else -> null
                                         }
