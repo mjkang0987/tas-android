@@ -253,7 +253,7 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
     if (session != null && store is ServerStore && currentRole(session) == "owner") {
         val linking by session.linking.collectAsState()
         LaunchedEffect(linking.error, linking.linked) {
-            if ((linking.error != null || linking.linked != null) && settingsPage != SettingsPage.SNS) {
+            if ((linking.error != null || linking.linked != null) && (tab != TasTab.Settings || settingsPage != SettingsPage.SNS)) {
                 tab = TasTab.Settings
                 settingsPage = SettingsPage.SNS
             }

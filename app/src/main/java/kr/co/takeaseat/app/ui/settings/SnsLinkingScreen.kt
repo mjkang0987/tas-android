@@ -85,7 +85,9 @@ fun SnsLinkingScreen(store: ServerStore, session: SessionStore, modifier: Modifi
         session.linkOpened(runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url)) }.isSuccess)
     }
     // 지난 실패 문구는 화면을 떠나면 지운다(웹은 다시 열면 비어 있다). 브라우저를 열기 전이면 시작도 거둔다
-    DisposableEffect(Unit) { onDispose { session.leaveLinkScreen() } }
+    // 회전 같은 설정 바뀜으로 화면이 다시 만들어질 때는 그대로 둔다
+    val activity = context as? android.app.Activity
+    DisposableEffect(Unit) { onDispose { if (activity?.isChangingConfigurations != true) session.leaveLinkScreen() } }
     // 브라우저에서 돌아와 붙었으면 토스트 · 다시 받기(화면을 떠나 있었어도 돌아오면)
     LaunchedEffect(linking.linked) {
         val p = linking.linked ?: return@LaunchedEffect

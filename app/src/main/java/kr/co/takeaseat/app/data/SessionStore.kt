@@ -209,7 +209,7 @@ class SessionStore(
                 _linking.value = AccountLinking(provider = provider, openUrl = AppConfig.apiBaseUrl + path)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                if (tokens.token == token) _linking.value = AccountLinking(error = ApiClient.userMessage(e, "연결에 실패했습니다."))
+                if (tokens.token == token && _linking.value.provider == provider) _linking.value = AccountLinking(error = ApiClient.userMessage(e, "연결에 실패했습니다."))
             }
         }
     }
@@ -237,7 +237,8 @@ class SessionStore(
     private fun handleLinkCallback(link: AuthDeepLink) {
         val verifier = linkVerifier ?: run {
             // 브라우저에 가 있는 사이 앱이 다시 시작돼 비밀값을 잃었거나 시작하지 않은 콜백 — 붙이지 않고 다시 하라고만(고정 문구)
-            if (link is AuthDeepLink.LinkResult) _linking.value = AccountLinking(error = LINK_LOST_MESSAGE)
+            // 진행 중(확인 중·주소 받는 중)이면 덮어쓰지 않는다 — 겹친 콜백이나 다른 앱이 보낸 주소
+            if (link is AuthDeepLink.LinkResult && _linking.value.provider == null && !confirmingLink) _linking.value = AccountLinking(error = LINK_LOST_MESSAGE)
             return
         }
         linkVerifier = null
