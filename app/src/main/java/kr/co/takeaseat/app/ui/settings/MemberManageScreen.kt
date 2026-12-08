@@ -93,6 +93,7 @@ private fun MemberCards(store: ServerStore, myUserId: String?) {
     var deleteTarget by remember { mutableStateOf<StoreInvite?>(null) }
     var kickTarget by remember { mutableStateOf<StoreMember?>(null) }
     var roleSaving by remember { mutableStateOf<String?>(null) }
+    var creating by remember { mutableStateOf(false) } // 같은 칸의 취소도 busy 를 켠다 — '생성 중...'은 생성일 때만
     // 남은 시간·사용 가능 여부는 지금 시각에 달렸다 — 1분마다 다시 그린다(웹은 다시 그릴 때마다 계산)
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); tick++ } }
@@ -106,8 +107,9 @@ private fun MemberCards(store: ServerStore, myUserId: String?) {
                 selectedIndex = MEMBER_ROLE_OPTIONS.indexOfFirst { it.first == newRole }.coerceAtLeast(0),
                 onSelect = { newRole = MEMBER_ROLE_OPTIONS[it].first }, showLabel = false, modifier = Modifier.weight(1f),
             )
-            ActionButton(if (invites.busy) "생성 중..." else "코드 생성", tone = ActionTone.Primary, enabled = !invites.busy, modifier = Modifier.weight(1f), onClick = {
+            ActionButton(if (creating && invites.busy) "생성 중..." else "코드 생성", tone = ActionTone.Primary, enabled = !invites.busy, modifier = Modifier.weight(1f), onClick = {
                 createError = null
+                creating = true
                 invites.send("api/invites", "POST", buildJsonObject { put("role", newRole) }.toString(), fallback = "초대코드 생성에 실패했습니다.",
                     onError = { createError = it; errorKey++ }) { toast.show("초대코드가 생성되었습니다.") }
             })
@@ -127,7 +129,7 @@ private fun MemberCards(store: ServerStore, myUserId: String?) {
                             modifier = Modifier.heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically))
                         CopyButton(inv.code, "코드")
                         CopyButton(inviteLink(AppConfig.apiBaseUrl, inv.code), "링크")
-                        ActionButton("취소", onClick = { deleteTarget = inv }, tone = ActionTone.DangerOutline,
+                        ActionButton("취소", onClick = { deleteTarget = inv }, tone = ActionTone.DangerOutline, enabled = !invites.busy,
                             modifier = Modifier.semantics { contentDescription = "초대코드 ${inv.code} 취소" })
                     }
                 }
@@ -158,7 +160,7 @@ private fun MemberCards(store: ServerStore, myUserId: String?) {
                             },
                             showLabel = false, compact = true, modifier = Modifier.weight(1f).alpha(if (saving) 0.5f else 1f),
                         )
-                        ActionButton("제거", onClick = { kickTarget = m }, tone = ActionTone.DangerOutline, enabled = !saving,
+                        ActionButton("제거", onClick = { kickTarget = m }, tone = ActionTone.DangerOutline, enabled = !members.busy, // 다른 줄 처리 중엔 확인을 눌러도 보내지 않으니 막아 둔다
                             modifier = Modifier.semantics { contentDescription = "${m.user.nickname} 제거" })
                     }
                 }
@@ -182,6 +184,7 @@ private fun MemberCards(store: ServerStore, myUserId: String?) {
             confirm = "취소하기", dismiss = "닫기", onDismiss = { deleteTarget = null },
         ) {
             deleteTarget = null
+            creating = false
             invites.send("api/invites", "DELETE", buildJsonObject { put("id", inv.id) }.toString(), fallback = "초대코드 취소에 실패했습니다.",
                 onError = { toast.show(it, ToastType.Error) }) { toast.show("초대코드가 취소되었습니다.", ToastType.Info) }
         }
