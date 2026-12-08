@@ -158,7 +158,7 @@ private fun MemberCards(store: ServerStore, myUserId: String?) {
                                         fallback = "역할 변경에 실패했습니다.", onError = { toast.show(it, ToastType.Error) }) { toast.show("역할이 변경되었습니다.") }
                                 }
                             },
-                            showLabel = false, compact = true, modifier = Modifier.weight(1f).alpha(if (saving) 0.5f else 1f),
+                            showLabel = false, compact = true, enabled = !members.busy, modifier = Modifier.weight(1f).alpha(if (saving) 0.5f else 1f),
                         )
                         ActionButton("제거", onClick = { kickTarget = m }, tone = ActionTone.DangerOutline, enabled = !members.busy, // 다른 줄 처리 중엔 확인을 눌러도 보내지 않으니 막아 둔다
                             modifier = Modifier.semantics { contentDescription = "${m.user.nickname} 제거" })
