@@ -30,7 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -249,7 +251,7 @@ private fun CopyButton(text: String, label: String) {
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
-    ActionButton(if (copied) "복사됨" else label, modifier = Modifier.semantics { contentDescription = "$label 복사" }, onClick = {
+    ActionButton(if (copied) "복사됨" else label, modifier = Modifier.semantics { contentDescription = if (copied) "$label 복사됨" else "$label 복사"; liveRegion = LiveRegionMode.Polite }, onClick = {
         context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label, text))
         copied = true
     })
