@@ -46,6 +46,8 @@ import kr.co.takeaseat.app.domain.RESERVATION_CHANNELS
 import kr.co.takeaseat.app.domain.ReservationForm
 import kr.co.takeaseat.app.domain.activeAssignees
 import kr.co.takeaseat.app.domain.applyCreate
+import kr.co.takeaseat.app.domain.MessageKind
+import kr.co.takeaseat.app.domain.shouldOfferConfirmOnCreate
 import kr.co.takeaseat.app.domain.assigneeStatus
 import kr.co.takeaseat.app.domain.buildCatalogMap
 import kr.co.takeaseat.app.domain.buildServiceColorMap
@@ -58,6 +60,7 @@ import kr.co.takeaseat.app.domain.storeLabels
 import kr.co.takeaseat.app.domain.sumDurationMinutes
 import kr.co.takeaseat.app.domain.sumPrice
 import kr.co.takeaseat.app.domain.toDateKey
+import kr.co.takeaseat.app.ui.components.LocalToast
 import kr.co.takeaseat.app.domain.validateCreate
 import kr.co.takeaseat.app.ui.components.ActionButton
 import kr.co.takeaseat.app.ui.components.ActionTone
@@ -81,6 +84,8 @@ import kr.co.takeaseat.app.ui.theme.drawBehindThemed
 @Composable
 fun ReservationCreateSheet(store: TasStore, onDismiss: () -> Unit, initialDate: String? = null, initialStart: String? = null) {
     val snapshot by store.snapshot.collectAsState()
+    val toast = LocalToast.current
+    val messageSheet = LocalMessageSheet.current
     val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }
     val catalogMap = remember(snapshot.services) { buildCatalogMap(snapshot.services) }
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
@@ -112,7 +117,16 @@ fun ReservationCreateSheet(store: TasStore, onDismiss: () -> Unit, initialDate: 
                     errorMessage = error.message
                     errorSeq++
                 } else {
-                    store.update { applyCreate(form, it) }
+                    val saving = form
+                    val today = LocalDate.now().toDateKey() // 웹처럼 저장한 때의 오늘로 판정
+                    // 웹 addReservation 끝 — 저장된(서버면 POST 성공한) 예약에 확정 안내를 권한다
+                    store.addReservation({ applyCreate(saving, it) }) { id ->
+                        val now = store.snapshot.value
+                        val saved = now.reservations.firstOrNull { it.id == id } ?: return@addReservation
+                        if (shouldOfferConfirmOnCreate(saved, now.customers.firstOrNull { it.id == saved.customerId }, today)) {
+                            toast.offerReservationMessage(messageSheet, now, id, MessageKind.CONFIRM, "예약을 저장했어요")
+                        }
+                    }
                     onDismiss()
                 }
             })

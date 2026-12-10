@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.LocalDbSnapshot
 import kr.co.takeaseat.app.domain.MessageKind
+import kr.co.takeaseat.app.domain.ReservationStatus
 import kr.co.takeaseat.app.domain.fillMessageTemplate
 import kr.co.takeaseat.app.domain.formatTel
 import kr.co.takeaseat.app.domain.messageValues
@@ -59,10 +60,12 @@ val LocalMessageSheet = staticCompositionLocalOf { MessageSheetState() }
  * 웹 offerReservationMessage — 바뀐 뒤 '안내 보내기' 버튼 달린 알림으로 권한다(강요 없음).
  * 지운 고객에겐 보낼 곳이 없어 권하지 않는다(상세의 버튼도 숨긴다). 같은 예약·종류는 한 장만.
  */
-fun ToastState.offerReservationMessage(sheet: MessageSheetState, snapshot: LocalDbSnapshot, reservationId: Int, kind: MessageKind) {
+fun ToastState.offerReservationMessage(sheet: MessageSheetState, snapshot: LocalDbSnapshot, reservationId: Int, kind: MessageKind, message: String? = null) {
     val reservation = snapshot.reservations.firstOrNull { it.id == reservationId } ?: return
     if (snapshot.customers.firstOrNull { it.id == reservation.customerId }?.deleted == true) return
-    val done = when (kind) {
+    // 서버 응답을 기다리는 사이 취소됐으면 확정·변경 안내는 늦은 제안이다
+    if (kind != MessageKind.CANCEL && reservation.status == ReservationStatus.CANCELLED) return
+    val done = message ?: when (kind) {
         MessageKind.CONFIRM -> "예약을 확정했어요"
         MessageKind.CANCEL -> "예약을 취소했어요"
         MessageKind.CHANGE -> "예약을 바꿨어요"

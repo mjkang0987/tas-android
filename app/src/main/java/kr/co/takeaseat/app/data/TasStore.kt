@@ -17,6 +17,16 @@ interface TasStore {
     /** 바꾼 스냅샷을 바로 화면에 보이고 저장한다. 서버면 뒤에서 보낸다. */
     fun update(transform: (LocalDbSnapshot) -> LocalDbSnapshot)
 
+    /**
+     * 새 예약을 넣는 [update]. 저장이 확정되면 그 예약 번호로 [onSaved] — 웹 addReservation 끝의 안내 제안.
+     * 게스트는 바로, 서버는 POST 가 성공한 뒤 서버 번호로 부른다(실패한 예약은 권하지 않는다).
+     */
+    fun addReservation(transform: (LocalDbSnapshot) -> LocalDbSnapshot, onSaved: (Int) -> Unit) {
+        val before = snapshot.value.reservations.mapTo(HashSet()) { it.id }
+        update(transform)
+        snapshot.value.reservations.firstOrNull { it.id !in before }?.let { onSaved(it.id) }
+    }
+
     /** 저장 실패 문구 — 화면이 토스트로 띄운다. 게스트는 없다. */
     val errors: Flow<String> get() = emptyFlow()
 

@@ -56,6 +56,9 @@ class ServerStore(
     /** 아직 서버에 못 보낸 화면 변경 — 서버 데이터를 다시 받으면 그 위에 다시 적용한다(웹의 낙관적 변경과 같은 결과). */
     private val ops = mutableListOf<(LocalDbSnapshot) -> LocalDbSnapshot>()
 
+    /** 새 예약을 넣는 변경 → 서버가 받은 뒤 부를 곳([addReservation]). 보내면(성공·실패) 뺀다. */
+    private val onCreated = HashMap<(LocalDbSnapshot) -> LocalDbSnapshot, (Int) -> Unit>()
+
     private val _snapshot = MutableStateFlow(confirmed ?: loadCache() ?: emptyAccount())
     override val snapshot: StateFlow<LocalDbSnapshot> = _snapshot.asStateFlow()
 
@@ -95,6 +98,13 @@ class ServerStore(
         wake.trySend(Unit)
     }
 
+    override fun addReservation(transform: (LocalDbSnapshot) -> LocalDbSnapshot, onSaved: (Int) -> Unit) {
+        // 아직 서버에서 못 받았으면(오프라인 시작) 언제 보낼지 모른다 — 웹은 그 자리 POST 가 실패해 권하지 않는다
+        if (base != null) onCreated[transform] = onSaved
+        update(transform)
+        if (transform !in ops) onCreated.remove(transform) // 바뀐 게 없어 보내지 않는다
+    }
+
     /** 서버에서 다시 받는다 — 로그인·앱으로 돌아올 때. 방금 받았으면 건너뛴다(로그인 직후 화면과 onResume 이 같이 부른다). [force]: 게스트 이관 직후처럼 꼭 다시. */
     fun refresh(force: Boolean = false) {
         if (!force && System.currentTimeMillis() - loadedAt < 5_000) return
@@ -126,6 +136,7 @@ class ServerStore(
         epoch++
         base = null
         ops.clear()
+        onCreated.clear()
         cacheWriter.discardThen { cacheFile.delete() }
         _snapshot.value = emptyAccount()
         _ready.value = false
@@ -222,15 +233,29 @@ class ServerStore(
         while (ops.isNotEmpty()) {
             val confirmed = base ?: return // 아직 서버에서 못 받았다 — 받으면 refresh 가 이어서 부른다
             val sending = upToDeletion(confirmed, ops.toList())
-            val target = sending.fold(confirmed) { s, op -> op(s) }
-            val result = runCatching { push(confirmed, target) }
+            // 새 예약을 넣은 변경은 그 화면 번호를 적어 둔다 — 서버 번호(saved)로 바꿔 알린다
+            val created = HashMap<Int, (Int) -> Unit>()
+            val target = sending.fold(confirmed) { s, op ->
+                op(s).also { n ->
+                    onCreated.remove(op)?.let { cb ->
+                        val ids = s.reservations.mapTo(HashSet()) { it.id }
+                        n.reservations.firstOrNull { it.id !in ids }?.let { created[it.id] = cb }
+                    }
+                }
+            }
+            val saved = HashMap<Int, Int>()
+            val result = runCatching { push(confirmed, target, saved) }
             if (result.exceptionOrNull() is Abandoned) return
             ops.subList(0, minOf(sending.size, ops.size)).clear() // 보냈거나 실패한 것 — 실패는 웹처럼 버린다(되돌림)
+            var reloaded = false
             result.onSuccess { base = it }.onFailure { e ->
                 report(e)
-                runCatching { load() } // 서버 데이터로 다시 맞춘다. 오프라인이면 마지막 확인 상태로(= 실패한 변경 되돌림)
+                reloaded = runCatching { load() }.isSuccess // 서버 데이터로 다시 맞춘다. 오프라인이면 마지막 확인 상태로(= 실패한 변경 되돌림)
             }
             set(ops.fold(base ?: confirmed) { s, op -> op(s) })
+            // 웹처럼 POST 가 성공한 예약만 — 뒤 단계가 실패해도 서버엔 들어갔다(다시 받은 스냅샷에 있다).
+            // 다시 받기도 실패하면 그 번호는 화면에 없고, 남은 새 예약이 같은 번호를 받았을 수 있어 권하지 않는다
+            if (result.isSuccess || reloaded) created.forEach { (local, cb) -> saved[local]?.let(cb) }
         }
     }
 
@@ -330,7 +355,8 @@ class ServerStore(
 
     // ---- 비교: 서버 상태(prev)와 화면 상태(next) → 웹이 동작마다 부르는 API. 서버 번호로 고친 next 를 돌려준다 ----
 
-    internal suspend fun push(prev: LocalDbSnapshot, next0: LocalDbSnapshot): LocalDbSnapshot {
+    /** [saved]: 새 예약의 [next0] 번호 → 서버가 준 번호(POST 성공한 것만). */
+    internal suspend fun push(prev: LocalDbSnapshot, next0: LocalDbSnapshot, saved: MutableMap<Int, Int>? = null): LocalDbSnapshot {
         var next = next0
 
         if (next.services != prev.services || next.categoryBaseColors != prev.categoryBaseColors) {
@@ -369,16 +395,19 @@ class ServerStore(
         }
         val prevReservations = prev.reservations.associateBy { it.id }
         val newReservations = next.reservations.map { it.id }.filter { it !in prevReservations }.toMutableList()
+        val origin = HashMap<Int, Int>() // 비켜 둔 새 예약 → next0 번호
         while (newReservations.isNotEmpty()) {
             val local = newReservations.removeAt(0)
             val r = next.reservations.first { it.id == local }
             val id = call("api/reservations", "POST", json.encodeToString(Reservation.serializer(), r))
                 .let { json.decodeFromString(ReservationBody.serializer(), it).reservation.id }
+            saved?.put(origin[local] ?: local, id)
             if (id == local) continue
             if (id in newReservations) {
                 val free = freeId(next.reservations.map { it.id } + prev.reservations.map { it.id } + id)
                 next = renameReservation(next, id, free)
                 newReservations[newReservations.indexOf(id)] = free
+                origin[free] = origin.remove(id) ?: id
             }
             next = renameReservation(next, local, id)
         }
