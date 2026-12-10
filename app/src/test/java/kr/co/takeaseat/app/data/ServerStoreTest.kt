@@ -289,4 +289,35 @@ class ServerStoreTest {
         assertEquals("확정됐어요", s.snapshot.value.messageTemplates.values.first())
         assertEquals("PATCH api/store", calls.last().let { "${it.second} ${it.first}" })
     }
+
+    @Test fun `새 예약은 POST 가 성공한 뒤 서버 번호로 알린다`() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val s = ServerStore({ path, method, body ->
+            calls += Triple(path, method, body)
+            gate.await()
+            if (method == "POST") """{"reservation":${GuestStore.json.encodeToString(Reservation.serializer(), paid.copy(id = 7))}}""" else "{}"
+        }, tempFile(), Dispatchers.Unconfined, confirmed = base)
+        val saved = mutableListOf<Int>()
+        s.addReservation({ it.copy(reservations = it.reservations + paid.copy(id = 2)) }) { saved += it }
+        assertEquals(emptyList<Int>(), saved) // 서버 응답 전엔 권하지 않는다
+        gate.complete(Unit)
+        assertEquals(listOf(7), saved)
+        assertEquals(listOf(1, 7), s.snapshot.value.reservations.map { it.id })
+    }
+
+    @Test fun `새 예약 POST 가 실패하면 알리지 않는다`() {
+        val s = ServerStore({ _, method, _ ->
+            if (method == "POST") throw ApiError.Server(500, "fail") else "{}"
+        }, tempFile(), Dispatchers.Unconfined, confirmed = base)
+        val saved = mutableListOf<Int>()
+        s.addReservation({ it.copy(reservations = it.reservations + paid.copy(id = 2)) }) { saved += it }
+        assertEquals(emptyList<Int>(), saved)
+    }
+
+    @Test fun `게스트는 새 예약을 바로 알린다`() {
+        val s = GuestStore(tempFile())
+        val saved = mutableListOf<Int>()
+        s.addReservation({ it.copy(reservations = it.reservations + paid.copy(id = 5)) }) { saved += it }
+        assertEquals(listOf(5), saved)
+    }
 }
