@@ -99,7 +99,8 @@ class ServerStore(
     }
 
     override fun addReservation(transform: (LocalDbSnapshot) -> LocalDbSnapshot, onSaved: (Int) -> Unit) {
-        onCreated[transform] = onSaved
+        // 아직 서버에서 못 받았으면(오프라인 시작) 언제 보낼지 모른다 — 웹은 그 자리 POST 가 실패해 권하지 않는다
+        if (base != null) onCreated[transform] = onSaved
         update(transform)
         if (transform !in ops) onCreated.remove(transform) // 바뀐 게 없어 보내지 않는다
     }
