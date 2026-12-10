@@ -60,6 +60,17 @@ fun formatMessageDate(dateKey: String): String = try {
     dateKey
 }
 
+/**
+ * 웹 shouldOfferConfirmOnCreate — 새 예약을 저장한 직후 확정 안내를 권할지.
+ * 전화번호 없음(보낼 곳 없음), 지난 날짜(기록용 입력), 네이버 예약(네이버가 알린다), 확정 전 상태, 지운 고객은 권하지 않는다.
+ */
+fun shouldOfferConfirmOnCreate(reservation: Reservation, customer: Customer?, today: String): Boolean =
+    (reservation.status ?: ReservationStatus.ACTIVE) == ReservationStatus.ACTIVE &&
+        reservation.naverBookingId.isNullOrEmpty() &&
+        reservation.date >= today &&
+        customer?.deleted != true &&
+        customer?.tel.orEmpty().any { it in '0'..'9' }
+
 /** 상태 변경 → 손님에게 보낼 안내 종류. 해당 없으면 null(노쇼·완료·결제·메모, 확정대기인 채로 옮긴 것) */
 fun messageKindForStatusChange(before: Reservation, after: Reservation): MessageKind? {
     val prev = before.status ?: ReservationStatus.ACTIVE

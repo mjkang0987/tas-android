@@ -73,4 +73,24 @@ class MessageTemplateTest {
         assertEquals(mapOf("confirm" to "확정 {고객명}"), saved.messageTemplates)
         assertEquals(emptyMap<String, String>(), saveMessageTemplate(saved, MessageKind.CONFIRM, DEFAULT_MESSAGE_TEMPLATES.getValue(MessageKind.CONFIRM)).messageTemplates)
     }
+
+    // 웹 template.test.ts `shouldOfferConfirmOnCreate`
+    @Test fun `새 예약 - 오늘·앞으로의 확정 예약에 번호가 있으면 권한다`() {
+        val r = base.copy(date = "2026-12-10")
+        val c = Customer(id = 1, name = "김민지", tel = "010-1234-5678")
+        assertTrue(shouldOfferConfirmOnCreate(r, c, "2026-12-10"))
+        assertTrue(shouldOfferConfirmOnCreate(r.copy(date = "2026-12-11", status = null), c, "2026-12-10"))
+    }
+
+    @Test fun `새 예약 - 번호 없음·지난 날짜·네이버·확정 전·지운 고객은 권하지 않는다`() {
+        val r = base.copy(date = "2026-12-10")
+        val c = Customer(id = 1, name = "김민지", tel = "010-1234-5678")
+        assertFalse(shouldOfferConfirmOnCreate(r, c.copy(tel = ""), "2026-12-10"))
+        assertFalse(shouldOfferConfirmOnCreate(r, c.copy(tel = " - "), "2026-12-10"))
+        assertFalse(shouldOfferConfirmOnCreate(r, null, "2026-12-10"))
+        assertFalse(shouldOfferConfirmOnCreate(r, c, "2026-12-11"))
+        assertFalse(shouldOfferConfirmOnCreate(r.copy(naverBookingId = "N1"), c, "2026-12-10"))
+        assertFalse(shouldOfferConfirmOnCreate(r.copy(status = ReservationStatus.REQUESTED), c, "2026-12-10"))
+        assertFalse(shouldOfferConfirmOnCreate(r, c.copy(deleted = true), "2026-12-10"))
+    }
 }
