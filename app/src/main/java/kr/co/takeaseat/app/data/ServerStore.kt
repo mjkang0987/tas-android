@@ -247,13 +247,15 @@ class ServerStore(
             val result = runCatching { push(confirmed, target, saved) }
             if (result.exceptionOrNull() is Abandoned) return
             ops.subList(0, minOf(sending.size, ops.size)).clear() // 보냈거나 실패한 것 — 실패는 웹처럼 버린다(되돌림)
+            var reloaded = false
             result.onSuccess { base = it }.onFailure { e ->
                 report(e)
-                runCatching { load() } // 서버 데이터로 다시 맞춘다. 오프라인이면 마지막 확인 상태로(= 실패한 변경 되돌림)
+                reloaded = runCatching { load() }.isSuccess // 서버 데이터로 다시 맞춘다. 오프라인이면 마지막 확인 상태로(= 실패한 변경 되돌림)
             }
             set(ops.fold(base ?: confirmed) { s, op -> op(s) })
-            // 웹처럼 POST 가 성공한 예약만 — 뒤 단계가 실패해도 서버엔 들어갔다(다시 받은 스냅샷에 있다)
-            created.forEach { (local, cb) -> saved[local]?.let(cb) }
+            // 웹처럼 POST 가 성공한 예약만 — 뒤 단계가 실패해도 서버엔 들어갔다(다시 받은 스냅샷에 있다).
+            // 다시 받기도 실패하면 그 번호는 화면에 없고, 남은 새 예약이 같은 번호를 받았을 수 있어 권하지 않는다
+            if (result.isSuccess || reloaded) created.forEach { (local, cb) -> saved[local]?.let(cb) }
         }
     }
 

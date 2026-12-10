@@ -353,4 +353,22 @@ class ServerStoreTest {
         assertTrue(s.snapshot.value.reservations.any { it.id == 7 }) // 보내지기는 했다
         assertEquals(emptyList<Int>(), saved)
     }
+
+    @Test fun `POST 뒤 단계가 실패해도 다시 받으면 권하고, 다시 받기도 실패하면 권하지 않는다`() {
+        fun run(loadFails: Boolean): List<Int> {
+            val s = ServerStore({ _, method, _ ->
+                when (method) {
+                    "POST" -> """{"reservation":${GuestStore.json.encodeToString(Reservation.serializer(), paid.copy(id = 7, date = "2026-12-01"))}}"""
+                    "PUT" -> throw ApiError.Transport(java.io.IOException("offline"))
+                    else -> if (loadFails) throw ApiError.Transport(java.io.IOException("offline")) else "{}"
+                }
+            }, tempFile(), Dispatchers.Unconfined, confirmed = base)
+            val saved = mutableListOf<Int>()
+            // 첫 방문일이 앞당겨져 고객 PUT 이 뒤따른다 — 그것이 실패
+            s.addReservation({ it.copy(reservations = it.reservations + paid.copy(id = 2, date = "2026-12-01")) }) { saved += it }
+            return saved
+        }
+        assertEquals(listOf(7), run(loadFails = false))
+        assertEquals(emptyList<Int>(), run(loadFails = true))
+    }
 }
