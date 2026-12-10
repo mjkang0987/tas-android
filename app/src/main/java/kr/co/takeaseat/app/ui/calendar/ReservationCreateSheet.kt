@@ -118,11 +118,12 @@ fun ReservationCreateSheet(store: TasStore, onDismiss: () -> Unit, initialDate: 
                     errorSeq++
                 } else {
                     val saving = form
+                    val today = LocalDate.now().toDateKey() // 웹처럼 저장한 때의 오늘로 판정
                     // 웹 addReservation 끝 — 저장된(서버면 POST 성공한) 예약에 확정 안내를 권한다
                     store.addReservation({ applyCreate(saving, it) }) { id ->
                         val now = store.snapshot.value
                         val saved = now.reservations.firstOrNull { it.id == id } ?: return@addReservation
-                        if (shouldOfferConfirmOnCreate(saved, now.customers.firstOrNull { it.id == saved.customerId }, LocalDate.now().toDateKey())) {
+                        if (shouldOfferConfirmOnCreate(saved, now.customers.firstOrNull { it.id == saved.customerId }, today)) {
                             toast.offerReservationMessage(messageSheet, now, id, MessageKind.CONFIRM, "예약을 저장했어요")
                         }
                     }
