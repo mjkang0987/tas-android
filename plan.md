@@ -7,6 +7,16 @@
 
 ---
 
+## ✅ 완료(PR) · 안내 문구 틀: 앱이 모르는 종류 보존 (`claude/android-template-keep-unknown`, v0.15.1, 2026-12-11 PM 요청)
+- '예약 안내 무료 유지' 기획 5단계. 6단계에서 웹에 새 종류 `remind`(전날 안내)가 생기기 전에 배포해야 한다.
+  서버 `PATCH /api/store {messageTemplates}` 는 통째로 덮어써서, 옛 앱이 아는 종류만 남겨 보내면 웹에서 고친 `remind` 가 지워졌다.
+- `saveMessageTemplate` 이 모르는 키를 값 그대로 남기고, 아는 종류(확정·변경·취소)만 `parseMessageTemplates` 로 정리해 합친다. 화면·보내기 창은 그대로 아는 종류만.
+- 서버에서 받을 때(`ServerStore`)·캐시·게스트 파일·게스트 이관은 원래 맵을 그대로 다뤄 따로 고칠 곳이 없었다(리뷰로 확인).
+- 검증: 단위 테스트(모르는 키 보존·기본 문구면 빠짐·PATCH 본문에 실림) 전체 통과, 코드리뷰 3회, 에뮬레이터 Small_Phone(5600) 게스트:
+  저장 파일에 `remind` 를 넣고 확정 문구 저장 → 둘 다 남음, 기본 문구로 되돌리기 → `remind` 만 남음. 스크린샷: side-session-notes `android-template-keep-unknown-shots`.
+- 못 본 것: 로그인 상태 실서버 왕복(단위 테스트로 PATCH 본문만 확인).
+- 남은 위험(원래 있던 것): 모르는 키의 값이 문자열이 아니면(객체·null) 서버 응답 해석이 통째로 실패한다. 앱이 읽은 뒤 웹에서 고친 문구는 앱 저장이 덮는다(맵 통째 덮어쓰기).
+
 ## ✅ 완료(PR) · 새 예약 저장 직후 '안내 보내기' 제안 (`claude/android-create-confirm-offer`, v0.15.0, 2026-12-10 PM 요청)
 - '예약 안내 무료 유지' 기획(tas PR #338 plan.md) 3단계. 웹 #346(v0.70.0)과 같은 규칙: 새 예약을 저장하면 "예약을 저장했어요 [안내 보내기]" 토스트(8초), 버튼은 확정 문구가 채워진 보내기 창.
 - 판정 `domain/MessageTemplate.kt` `shouldOfferConfirmOnCreate` — 번호 없음·지난 날짜(오늘 기준, 저장한 때의 오늘)·네이버 예약·확정 전 상태·지운 고객은 권하지 않는다.
