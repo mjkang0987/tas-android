@@ -74,6 +74,14 @@ class MessageTemplateTest {
         assertEquals(emptyMap<String, String>(), saveMessageTemplate(saved, MessageKind.CONFIRM, DEFAULT_MESSAGE_TEMPLATES.getValue(MessageKind.CONFIRM)).messageTemplates)
     }
 
+    @Test fun `저장 - 앱이 모르는 종류는 값 그대로 남긴다`() {
+        val server = LocalDbSnapshot(messageTemplates = mapOf("remind" to "  내일 {고객명}님 예약  ", "change" to "변경"))
+        val saved = saveMessageTemplate(server, MessageKind.CONFIRM, "확정")
+        assertEquals(mapOf("remind" to "  내일 {고객명}님 예약  ", "change" to "변경", "confirm" to "확정"), saved.messageTemplates)
+        val reset = saveMessageTemplate(saved, MessageKind.CHANGE, DEFAULT_MESSAGE_TEMPLATES.getValue(MessageKind.CHANGE))
+        assertEquals(mapOf("remind" to "  내일 {고객명}님 예약  ", "confirm" to "확정"), reset.messageTemplates)
+    }
+
     // 웹 template.test.ts `shouldOfferConfirmOnCreate`
     @Test fun `새 예약 - 오늘·앞으로의 확정 예약에 번호가 있으면 권한다`() {
         val r = base.copy(date = "2026-12-10")

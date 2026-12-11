@@ -154,7 +154,7 @@ data class LocalDbSnapshot(
     val useMembershipSystem: Boolean? = null,
     val useCouponSystem: Boolean? = null,
     val useOnlineBooking: Boolean? = null,
-    // 손님 안내 문구 틀(사장님이 고친 종류만, 키 confirm·change·cancel). 웹 게스트 `messageTemplates` 와 같은 모양
+    // 손님 안내 문구 틀(사장님이 고친 종류만, 앱이 아는 키 confirm·change·cancel. 웹에만 있는 키도 값 그대로 남는다). 웹 게스트 `messageTemplates` 와 같은 모양
     val messageTemplates: Map<String, String> = emptyMap(),
 )
 

@@ -96,6 +96,12 @@ fun messageValues(reservation: Reservation, customer: Customer?, assigneeName: S
     "예약 조회 링크" to "",
 )
 
-/** 한 종류의 문구 틀을 저장한다. 기본 문구와 같으면 빼서(웹과 같다) 기본으로 돌아간다 */
-fun saveMessageTemplate(snapshot: LocalDbSnapshot, kind: MessageKind, text: String): LocalDbSnapshot =
-    snapshot.copy(messageTemplates = parseMessageTemplates(snapshot.messageTemplates + (kind.key to text)))
+/**
+ * 한 종류의 문구 틀을 저장한다. 기본 문구와 같으면 빼서(웹과 같다) 기본으로 돌아간다.
+ * 앱이 모르는 종류(웹에 새로 생긴 키)는 손대지 않고 그대로 둔다. 서버 PATCH 가 통째로 덮어써서 빼면 웹 문구가 지워진다.
+ */
+fun saveMessageTemplate(snapshot: LocalDbSnapshot, kind: MessageKind, text: String): LocalDbSnapshot {
+    val merged = snapshot.messageTemplates + (kind.key to text)
+    val known = MessageKind.entries.map { it.key }.toSet()
+    return snapshot.copy(messageTemplates = merged.filterKeys { it !in known } + parseMessageTemplates(merged))
+}
