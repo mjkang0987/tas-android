@@ -204,7 +204,7 @@ fun AsideToggleButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = M
             (if (open) TabIconKind.SidebarClose else TabIconKind.SidebarOpen).toImageVector(2f),
             contentDescription = if (open) "사이드바 접기" else "사이드바 펼치기",
             tint = TasColors.DarkGray,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(TasSizes.HeaderIcon),
         )
     }
 }

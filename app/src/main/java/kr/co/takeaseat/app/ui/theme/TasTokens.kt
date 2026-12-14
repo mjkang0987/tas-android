@@ -288,6 +288,8 @@ object TasSizes {
     val SmallFont = 12.sp                                      // --small-font
     val XSmallFont = 11.sp                                     // --xsmall-font
     val TinyFont = 10.sp                                       // --tiny-font
+    /** 머리 줄 아이콘 버튼(종·돋보기·동기화·‹ ›·메뉴 펼치기)의 그림 크기. 머티리얼 기본 24(사용자 2026-12-14 "종 같은 버튼 이미지가 작다"). 누르는 자리는 48 그대로. */
+    val HeaderIcon = 24.dp
     val TimelineCol = 44.dp                                    // --timeline-col
     val ShadowSmOffsetY = 1.dp                                 // --shadow-sm: 0 1px 4px
     val ShadowSmBlur = 4.dp

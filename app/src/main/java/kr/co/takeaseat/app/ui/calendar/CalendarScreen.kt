@@ -26,6 +26,8 @@ import kr.co.takeaseat.app.domain.UNASSIGNED_COLOR
 import kr.co.takeaseat.app.domain.bellIndicator
 import kr.co.takeaseat.app.domain.messageKindForRequestDecision
 import kr.co.takeaseat.app.data.ServerStore
+import kr.co.takeaseat.app.data.currentRole
+import kr.co.takeaseat.app.domain.showNaverSyncButton
 import kr.co.takeaseat.app.ui.components.LocalToast
 import kr.co.takeaseat.app.domain.buildAssigneeColorMap
 import kr.co.takeaseat.app.domain.upcomingReservations
@@ -159,13 +161,19 @@ fun CalendarScreen(
     val requests = server?.requests?.collectAsState()?.value?.takeIf { snapshot.useOnlineBooking == true }
     val toast = LocalToast.current
     val messageSheet = LocalMessageSheet.current
+    // 네이버 예약 '지금 동기화': 연동한 매장의 오너만. 연동 상태는 캘린더에 들어올 때 한 번 받는다
+    val role = currentRole(store)
+    LaunchedEffect(server, role) { if (role == "owner") server?.loadNaverStatus() }
+    val naverConnected = server?.naverConnected?.collectAsState()?.value == true
+    val naverSyncing = server?.naverSyncing?.collectAsState()?.value == true
 
     Column(modifier.fillMaxSize()) {
         CalendarHeader(view = view, date = date, onDateChange = {
             dateKey = it.toDateKey()
             listDateKey = listDateWithin(LocalDate.parse(listDateKey), it).toDateKey()
         }, onCreate = { creating = "" }, bell = bellIndicator(todo = requests?.size ?: 0, soon = upcoming.soon.size), onBell = { notifying = true }, onSearch = { searching = true },
-            assignees = snapshot.assignees, assigneeFilter = filterId, assigneeFilterName = filterName, onAssigneeFilter = { assigneeFilter = it }, assigneeLabel = labels.assignee)
+            assignees = snapshot.assignees, assigneeFilter = filterId, assigneeFilterName = filterName, onAssigneeFilter = { assigneeFilter = it }, assigneeLabel = labels.assignee,
+            naverSyncing = naverSyncing.takeIf { showNaverSyncButton(server != null, role, naverConnected) }, onNaverSync = { server?.syncNaver() })
         // 넓은 화면은 왼쪽 메뉴가 보기를 고른다(웹 MobileViewTabs 는 640px 이하만)
         if (LocalAsideToggle.current == null) CalendarViewTabs(selected = view, onSelect = ::selectView)
         if (view == CalendarView.Year) {

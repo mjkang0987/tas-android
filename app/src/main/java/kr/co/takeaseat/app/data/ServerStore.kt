@@ -22,6 +22,11 @@ import kotlinx.serialization.Serializable
 import kr.co.takeaseat.app.domain.Assignee
 import kr.co.takeaseat.app.domain.BookingRequest
 import kr.co.takeaseat.app.domain.Customer
+import kr.co.takeaseat.app.domain.GmailStatus
+import kr.co.takeaseat.app.domain.NAVER_SYNC_FAILED
+import kr.co.takeaseat.app.domain.NaverSyncOutcome
+import kr.co.takeaseat.app.domain.NaverSyncResult
+import kr.co.takeaseat.app.domain.naverSyncOutcome
 import kr.co.takeaseat.app.domain.LocalDbSnapshot
 import kr.co.takeaseat.app.domain.PointHistoryEntry
 import kr.co.takeaseat.app.domain.PointSettings
@@ -73,6 +78,11 @@ class ServerStore(
     /** 온라인 예약 요청(신청·변경·취소) — 웹 useBookingRequests. 온라인 예약을 켠 매장만, 받을 때마다 같이 받는다. */
     private val _requests = MutableStateFlow<List<BookingRequest>>(emptyList())
     val requests: StateFlow<List<BookingRequest>> = _requests.asStateFlow()
+
+    /** 매장이 네이버 예약 메일(Gmail)을 연동했는지. 웹 fetchGmailStatus. 오너만 부를 수 있어 [loadNaverStatus] 로 한 번 받는다. */
+    private val _naverConnected = MutableStateFlow(false)
+    val naverConnected: StateFlow<Boolean> = _naverConnected.asStateFlow()
+    private var naverStatusAsked = false
 
     private val _errors = Channel<String>(Channel.BUFFERED) // 화면이 받기 전에 난 실패도 남는다
     override val errors: Flow<String> = _errors.receiveAsFlow()
@@ -142,6 +152,9 @@ class ServerStore(
         _ready.value = false
         _firstLoadError.value = null
         _requests.value = emptyList()
+        _naverConnected.value = false
+        _naverSyncing.value = false
+        naverStatusAsked = false
         loadedAt = 0
         while (_errors.tryReceive().isSuccess) Unit // 지난 계정의 실패 문구를 다음 로그인에 띄우지 않게
         while (_notices.tryReceive().isSuccess) Unit
@@ -352,6 +365,57 @@ class ServerStore(
         }
         null
     }.await()
+
+    /** 캘린더에 들어올 때(오너만). 한 번 받으면 로그아웃까지 다시 묻지 않는다. 못 받으면 다음에 들어올 때 다시. */
+    fun loadNaverStatus() {
+        if (naverStatusAsked) return
+        naverStatusAsked = true
+        val at = epoch
+        scope.launch {
+            try {
+                _naverConnected.value = get("api/gmail/status", GmailStatus.serializer()).connected
+            } catch (_: Abandoned) {
+            } catch (_: Exception) {
+                if (at == epoch) naverStatusAsked = false // 지난 계정의 실패가 새 계정 상태를 건드리지 않게
+            }
+        }
+    }
+
+    /** 동기화 중. 매장 쪽에 둬 화면을 다시 만들어도(회전·탭 이동) 두 번 보내지 않는다(서버는 겹쳐 돌면 번호가 부딪친다). */
+    private val _naverSyncing = MutableStateFlow(false)
+    val naverSyncing: StateFlow<Boolean> = _naverSyncing.asStateFlow()
+
+    /**
+     * 웹 '지금 동기화'(useNaverBookingSync.sync). 서버가 Gmail 의 네이버 예약·취소 메일을 읽어 예약에 넣는다.
+     * 바뀐 게 있으면 다시 받은 뒤 결과를 [notices](실패는 [errors])로 알린다. 화면이 다시 만들어져도 토스트가 남는다.
+     */
+    fun syncNaver() {
+        if (_naverSyncing.value) return
+        _naverSyncing.value = true
+        val at = epoch
+        scope.launch {
+            try {
+                val outcome = try {
+                    naverSyncOutcome(ApiClient.json.decodeFromString(NaverSyncResult.serializer(), call("api/naver-booking-sync", "POST", null)))
+                } catch (_: Abandoned) {
+                    return@launch
+                } catch (e: Exception) {
+                    NaverSyncOutcome(ApiClient.userMessage(e, NAVER_SYNC_FAILED), error = true)
+                }
+                if (outcome.disconnected) _naverConnected.value = false
+                if (outcome.changed) lock.withLock {
+                    if (at != epoch) return@launch
+                    // 못 받으면 다음 다시 받기(앱으로 돌아올 때)에 맞춰진다
+                    if (runCatching { load() }.isSuccess) loadedAt = System.currentTimeMillis()
+                    if (ops.isNotEmpty()) drain()
+                }
+                if (at != epoch) return@launch
+                if (outcome.error) _errors.trySend(outcome.message) else _notices.trySend(outcome.message)
+            } finally {
+                if (at == epoch) _naverSyncing.value = false
+            }
+        }
+    }
 
     // ---- 비교: 서버 상태(prev)와 화면 상태(next) → 웹이 동작마다 부르는 API. 서버 번호로 고친 next 를 돌려준다 ----
 

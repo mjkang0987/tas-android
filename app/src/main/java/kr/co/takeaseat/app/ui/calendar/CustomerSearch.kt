@@ -2,7 +2,6 @@ package kr.co.takeaseat.app.ui.calendar
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,16 +46,8 @@ import kr.co.takeaseat.app.ui.theme.TasSizes
 /** 웹 헤더 고객검색 버튼(StyledCustomerSearchButton) — 종과 같은 32 투명 버튼, 진회색 돋보기. */
 @Composable
 fun CustomerSearchButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .minimumInteractiveComponentSize() // 보이는 칸은 32, 누르는 자리는 48(접근성)
-            .size(32.dp)
-            .clip(TasShapes.RadiusMd)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "고객검색" },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(searchIcon, contentDescription = null, tint = TasColors.DarkGray, modifier = Modifier.size(18.dp))
+    HeaderIconButton("고객검색", onClick, modifier) {
+        Icon(searchIcon, contentDescription = null, tint = TasColors.DarkGray, modifier = Modifier.size(TasSizes.HeaderIcon))
     }
 }
 
