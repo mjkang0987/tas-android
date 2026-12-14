@@ -36,20 +36,33 @@ import kr.co.takeaseat.app.domain.ReservationStatus
 import kr.co.takeaseat.app.domain.ServiceItem
 import kr.co.takeaseat.app.domain.StoreBusinessHours
 import kr.co.takeaseat.app.domain.StoreSettings
+import kr.co.takeaseat.app.domain.CustomerAggregate
+import kr.co.takeaseat.app.domain.RevenueFilterMode
+import kr.co.takeaseat.app.domain.YearMonthSummary
 import kr.co.takeaseat.app.domain.emptyLocalDbSnapshot
-import kr.co.takeaseat.app.domain.firstVisitDates
+import kr.co.takeaseat.app.domain.monthOf
+import kr.co.takeaseat.app.domain.monthRunQuery
+import kr.co.takeaseat.app.domain.monthRuns
+import kr.co.takeaseat.app.domain.monthsToLoad
+import kr.co.takeaseat.app.domain.replaceMonths
+import kr.co.takeaseat.app.domain.toDateKey
+import kr.co.takeaseat.app.domain.updateService
+import java.time.LocalDate
 
 /**
  * 계정 매장 데이터 — 웹 calendarStore 의 로그인 경로. 화면 변경을 바로 보이고(낙관적) 바뀌기 전·뒤를 비교해 서버 API 로 보낸다.
  * 서버는 적립금·이력을 다시 계산하지 않고 받은 값을 저장한다(웹 클라이언트가 계산) — 그 계산은 게스트 변환 함수가 이미 웹과 같다.
  * 보내기는 한 줄로 차례대로. 실패하면 서버에서 다시 받아 덮고 [errors] 로 알린다(웹은 되돌리고 토스트).
  * 마지막 스냅샷은 [cacheFile] 에 둬 다음 실행 첫 화면과 예약 알림(화면 밖)에 쓴다.
+ * 예약은 받은 달만 든다(웹 '달 단위 불러오기', tas #355) — 보이는 달 ±1 + 오늘 달 + 예약 알림 7일 창. 이력은 상세를 열 때 따로 받는다.
  */
 class ServerStore(
     private val transport: suspend (path: String, method: String, body: String?) -> String,
     private val cacheFile: File,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     confirmed: LocalDbSnapshot? = null, // 테스트용 — 서버에서 이미 받은 상태로 시작
+    loadedMonths: Set<String> = emptySet(), // 테스트용 — confirmed 가 이미 든 달
+    private val today: () -> LocalDate = LocalDate::now,
 ) : TasStore {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val json = GuestStore.json // 웹 JSON.stringify 모양(없는 선택 값은 키 없음)
@@ -93,6 +106,22 @@ class ServerStore(
     private var loadedAt = 0L
 
     private class Abandoned : Exception()
+
+    override val partial: Boolean get() = true
+
+    /** 받은 달("YYYY-MM") — 스냅샷 예약은 이 달들만 맞다. 화면이 서버에서 따로 받은 목록을 덮을 때 쓴다(overlayLoaded). */
+    private val _loadedMonths = MutableStateFlow(loadedMonths)
+    val loadedMonths: StateFlow<Set<String>> = _loadedMonths.asStateFlow()
+
+    /** 화면이 보는 달 — 캘린더가 [showMonths] 로 알린다. 재조회는 이 달들(±1 등)만 다시 받는다. */
+    private var visible: List<String> = listOf(monthOf(today().toDateKey()))
+
+    /**
+     * 서버 데이터가 바뀐 차례 — 다시 받기(재조회)와 쓰기가 서버에 들어갈 때마다 +1. 달 받기는 세지 않는다.
+     * 고객별·매출 같은 서버 조회가 이 값이 바뀌면 다시 받는다(웹 reservationEditSeq).
+     */
+    private val _version = MutableStateFlow(0)
+    val version: StateFlow<Int> = _version.asStateFlow()
 
     init {
         scope.launch {
@@ -156,6 +185,8 @@ class ServerStore(
         _naverSyncing.value = false
         naverStatusAsked = false
         loadedAt = 0
+        _loadedMonths.value = emptySet()
+        visible = listOf(monthOf(today().toDateKey()))
         while (_errors.tryReceive().isSuccess) Unit // 지난 계정의 실패 문구를 다음 로그인에 띄우지 않게
         while (_notices.tryReceive().isSuccess) Unit
     }
@@ -261,7 +292,7 @@ class ServerStore(
             if (result.exceptionOrNull() is Abandoned) return
             ops.subList(0, minOf(sending.size, ops.size)).clear() // 보냈거나 실패한 것 — 실패는 웹처럼 버린다(되돌림)
             var reloaded = false
-            result.onSuccess { base = it }.onFailure { e ->
+            result.onSuccess { base = it; _version.value++ }.onFailure { e ->
                 report(e)
                 reloaded = runCatching { load() }.isSuccess // 서버 데이터로 다시 맞춘다. 오프라인이면 마지막 확인 상태로(= 실패한 변경 되돌림)
             }
@@ -292,12 +323,13 @@ class ServerStore(
         val services = get("api/services", ServicesBody.serializer())
         val assignees = get("api/assignees", AssigneesBody.serializer())
         val store = get("api/store", StoreBody.serializer())
-        val reservations = get("api/reservations", ReservationsBody.serializer())
+        // 받은 달을 비우고 보이는 달(±1·오늘·알림 창)만 — 무파라미터 전체 조회는 쓰지 않는다(서버가 곧 없앤다)
+        val months = monthsToLoad(visible, today())
+        val reservations = monthRuns(months).flatMap { get("api/reservations?${monthRunQuery(it)}", ReservationsBody.serializer()).reservations }
         val customers = get("api/customers", CustomersBody.serializer())
         val server = LocalDbSnapshot(
             customers = customers.customers,
-            reservations = reservations.reservations,
-            history = reservations.history,
+            reservations = reservations,
             services = services.services,
             categoryBaseColors = services.categoryBaseColors,
             assignees = assignees.assignees,
@@ -318,7 +350,9 @@ class ServerStore(
             messageTemplates = store.messageTemplates.orEmpty(),
         )
         base = server
+        _loadedMonths.value = months.toSet()
         set(ops.fold(server) { s, op -> op(s) }) // 받는 동안 생긴 변경은 새 데이터 위에 다시
+        _version.value++
         _ready.value = true
         _firstLoadError.value = null
         _requests.value = if (store.useOnlineBooking == true) loadRequests() else emptyList()
@@ -417,6 +451,130 @@ class ServerStore(
         }
     }
 
+    // ---- 달 단위 불러오기(웹 calendarStore ensureMonths·ensureDateMonths·reloadVisibleMonths) ----
+
+    /**
+     * 캘린더가 보는 달이 바뀔 때. 안 받은 달(보이는 달 ±1·오늘 달·알림 창)만 받는다 — 받은 달은 다시 안 받는다.
+     * 아직 서버에서 못 받았으면 기억만 해 둔다(처음 받기가 이 달들로 받는다). 실패하면 알리고 그 달은 안 받은 채로 — 다음에 보일 때 다시.
+     */
+    fun showMonths(months: List<String>) {
+        if (months.isEmpty() || months == visible) return
+        visible = months
+        val at = epoch
+        scope.launch {
+            lock.withLock {
+                runCatching { loadMonths(monthsToLoad(months, today())) }.onFailure { if (it !is Abandoned && at == epoch) report(it) }
+            }
+        }
+    }
+
+    override suspend fun ensureDates(dates: List<String>): Boolean = scope.async {
+        val months = dates.map(::monthOf).distinct()
+        try {
+            lock.withLock { loadMonths(months) }
+        } catch (_: Abandoned) {
+            throw CancellationException("로그아웃")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return@async false
+        }
+        months.all { it in _loadedMonths.value }
+    }.await()
+
+    // 잠금 안에서 — 보내기와 겹치지 않게(웹: 저장이 끝난 뒤 받는다). 받은 묶음마다 기준을 갈아끼우고 못 보낸 변경을 그 위에 다시.
+    private suspend fun loadMonths(months: Collection<String>) {
+        if (base == null) return // 처음 받기 전 — refresh 가 보이는 달로 받는다
+        for (run in monthRuns(months.filterNot { it in _loadedMonths.value })) {
+            val rows = get("api/reservations?${monthRunQuery(run)}", ReservationsBody.serializer()).reservations
+            val confirmed = base ?: return
+            base = confirmed.copy(reservations = replaceMonths(confirmed.reservations, run.toSet(), rows))
+            _loadedMonths.value = _loadedMonths.value + run
+            set(ops.fold(base!!) { s, op -> op(s) })
+        }
+    }
+
+    /**
+     * 예약 하나가 스냅샷에 있게 한다 — 알림·적립금 이력·요청에서 받은 달 밖 예약을 열 때. `?id=` 로 날짜를 알아 그 달을 받는다.
+     * 서버에 없으면(지워짐) false. 못 받으면 알리고 false.
+     */
+    suspend fun findReservation(id: Int): Boolean {
+        if (_snapshot.value.reservations.any { it.id == id }) return true
+        val found = try {
+            request("api/reservations?id=$id", "GET").let { json.decodeFromString(OneReservationBody.serializer(), it).reservation }
+        } catch (_: ApiError.NotFound) {
+            return false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            report(e)
+            return false
+        }
+        ensureDates(listOf(found.date))
+        return _snapshot.value.reservations.any { it.id == id }
+    }
+
+    /** 예약 상세의 변경 이력 — 열 때 그 예약 것만(웹 useReservationLookup). 못 받으면 예외. */
+    suspend fun reservationHistory(id: Int): List<ReservationHistoryEntry> =
+        json.decodeFromString(OneReservationBody.serializer(), request("api/reservations?id=$id", "GET")).history
+
+    /** `GET /api/reservations?<query>` — 고객별(`customerId=`)·기간(`from=&to=`) 조회. 화면 안에서만 든다(스냅샷에 섞지 않는다). */
+    suspend fun reservationList(query: String): List<Reservation> =
+        json.decodeFromString(ReservationsBody.serializer(), request("api/reservations?$query", "GET")).reservations
+
+    /** 연 보기 달별 건수·매출(12칸). [assigneeId] 0 = 미지정. */
+    suspend fun yearSummary(year: Int, assigneeId: Int?): List<YearMonthSummary> =
+        json.decodeFromString(YearBody.serializer(), request("api/reservations/summary?year=$year${assigneeId?.let { "&assigneeId=$it" } ?: ""}", "GET")).months
+
+    /** 매출 신규/재방문 — 기간에 예약이 있는 고객의 기간 전 마지막 매출 대상 방문일. */
+    suspend fun priorVisits(from: String, to: String, mode: RevenueFilterMode, assigneeId: Int?): Map<Int, String> {
+        val m = if (mode == RevenueFilterMode.Completed) "completed" else "booked"
+        val path = "api/reservations/summary?priorVisitsBefore=$from&to=$to&mode=$m${assigneeId?.let { "&assigneeId=$it" } ?: ""}"
+        return json.decodeFromString(PriorBody.serializer(), request(path, "GET")).priorVisits.mapKeys { it.key.toInt() }
+    }
+
+    /** 담당자 삭제 확인창의 예약 수(상태 무관 전 기간). */
+    suspend fun assigneeReservationCount(id: Int): Int =
+        json.decodeFromString(CountBody.serializer(), request("api/reservations/summary?assigneeReservationCount=$id", "GET")).count
+
+    /** 고객 목록 건수·최근 시술(고객 번호 → 집계). */
+    suspend fun customerSummaries(): Map<Int, CustomerAggregate> =
+        json.decodeFromString(CustomerSummaryBody.serializer(), request("api/customers/summary", "GET")).customers.associateBy { it.customerId }
+
+    /**
+     * 웹 updateService 서버 모드 — 서비스를 바꾸고, 오늘 이후 진행·미결제 예약 반영은 받은 달이 아니라 `from=오늘` 로 받아
+     * 같은 함수로 계산해 일괄 PUT 한 번. 못 보낸 변경(서비스 PUT 포함)을 먼저 보낸 뒤. 반영한 건수로 [onDone].
+     */
+    fun updateServiceEverywhere(originalName: String, updated: ServiceItem, onDone: (Int) -> Unit) {
+        val prevCatalog = _snapshot.value.services
+        update { s -> s.copy(services = s.services.map { if (it.name == originalName) updated else it }) }
+        val at = epoch
+        scope.launch {
+            lock.withLock {
+                if (ops.isNotEmpty()) drain()
+                if (at != epoch) return@launch
+                try {
+                    val todayKey = today().toDateKey()
+                    val rows = get("api/reservations?from=$todayKey", ReservationsBody.serializer()).reservations
+                    val after = updateService(emptyLocalDbSnapshot().copy(services = prevCatalog, reservations = rows), originalName, updated, todayKey).snapshot.reservations
+                    val changed = rows.zip(after).filter { (a, b) -> a != b }
+                    if (changed.isNotEmpty()) {
+                        send("api/reservations", "PUT", Updates(changed.map { (a, b) -> Update(a, b) }), Updates.serializer())
+                        val byId = changed.associate { (_, b) -> b.id to b }
+                        base = base?.let { b -> b.copy(reservations = b.reservations.map { byId[it.id] ?: it }) }
+                        base?.let { b -> set(ops.fold(b) { s, op -> op(s) }) }
+                        _version.value++
+                    }
+                    onDone(changed.size)
+                } catch (_: Abandoned) {
+                } catch (_: Exception) {
+                    _errors.trySend("서비스 변경을 예약에 반영하지 못했습니다. 새로고침 후 다시 확인해 주세요.") // 웹 문구
+                    onDone(0)
+                }
+            }
+        }
+    }
+
     // ---- 비교: 서버 상태(prev)와 화면 상태(next) → 웹이 동작마다 부르는 API. 서버 번호로 고친 next 를 돌려준다 ----
 
     /** [saved]: 새 예약의 [next0] 번호 → 서버가 준 번호(POST 성공한 것만). */
@@ -433,13 +591,7 @@ class ServerStore(
             send("api/assignees", "PUT", AssigneesBody(next.assignees), AssigneesBody.serializer())
         }
 
-        // 웹 syncCustomerFirstVisitDates — 예약이 바뀌면 첫 방문일이 달라진 고객도 서버에 적는다(앱은 그릴 때 계산하지만 웹은 저장값을 쓴다)
-        if (next.reservations != prev.reservations) {
-            val dates = firstVisitDates(next.reservations)
-            next = next.copy(customers = next.customers.map { c ->
-                if (c.deleted == true || dates[c.id] == c.firstVisitDate) c else c.copy(firstVisitDate = dates[c.id])
-            })
-        }
+        // 첫 방문일은 서버가 예약으로 계산한다(GET /api/customers) — 받은 달만으로 세어 써 넣으면 틀린 값이 남는다
 
         // 새 고객·예약 — 서버가 다른 번호를 주면 그 번호로. 그 번호를 아직 안 보낸 다른 새 항목이 쓰고 있으면 그것부터 비켜 둔다
         val prevCustomers = prev.customers.associateBy { it.id }
@@ -616,7 +768,12 @@ class ServerStore(
     @Serializable private data class ServicesBody(val services: List<ServiceItem> = emptyList(), val categoryBaseColors: Map<String, String> = emptyMap())
     @Serializable private data class AssigneesBody(val assignees: List<Assignee> = emptyList())
     @Serializable private data class CustomersBody(val customers: List<Customer> = emptyList())
-    @Serializable private data class ReservationsBody(val reservations: List<Reservation> = emptyList(), val history: List<ReservationHistoryEntry> = emptyList())
+    @Serializable private data class ReservationsBody(val reservations: List<Reservation> = emptyList())
+    @Serializable private data class OneReservationBody(val reservation: Reservation, val history: List<ReservationHistoryEntry> = emptyList())
+    @Serializable private data class YearBody(val months: List<YearMonthSummary> = emptyList())
+    @Serializable private data class PriorBody(val priorVisits: Map<String, String> = emptyMap())
+    @Serializable private data class CountBody(val count: Int = 0)
+    @Serializable private data class CustomerSummaryBody(val customers: List<CustomerAggregate> = emptyList())
     @Serializable private data class StoreBody(
         val businessHours: StoreBusinessHours = StoreBusinessHours(),
         val closedDates: List<String> = emptyList(),
