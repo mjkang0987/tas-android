@@ -7,7 +7,7 @@
 
 ---
 
-## 🟡 진행 · 예약을 달 단위로 불러오기 (`claude/android-month-load`, v0.17.0, 2026-12-14 PM 요청)
+## ✅ 완료(PR) · 예약을 달 단위로 불러오기 (`claude/android-month-load`, v0.17.0, 2026-12-14 PM 요청)
 - 왜: 웹 '달 단위 불러오기' 기획(tas `plan.md`) 10단계. 앱은 `ServerStore.load()` 가 무파라미터 `GET /api/reservations` 로 예약 전부+이력 전부를 받았다.
   11단계(서버 전체 응답 제거)가 "앱 어디에도 무파라미터 호출이 없다"를 전제로 한다. 이식 기준은 웹 9단계(tas #355 `calendarStore.ts`).
 - 서버(tas main, 운영 배포, 변경 없음): `GET /api/reservations?from=&to=`(이력 없음) · `?id=`(예약+이력, 없으면 404) · `?customerId=`,
@@ -30,6 +30,21 @@
   `ui/DetailStack.kt`, `ui/calendar/CalendarScreen.kt`·`YearView.kt`·`ReservationCreateSheet.kt`·`ReservationDetailSheet.kt`, `ui/customers/CustomersScreen.kt`·`CustomerDetailSheet.kt`·`CustomerMergeSheet.kt`,
   `ui/revenue/RevenueScreen.kt`, `ui/settings/AssigneeManageScreen.kt`·`ServiceManageScreen.kt`·`PointManageScreen.kt`, `domain/Revenue.kt`, `app/build.gradle.kts`, 테스트.
 - 완료 기준: 무파라미터 호출 grep 0, 단위 테스트·빌드, 에뮬레이터 + 로컬 웹 서버(`takeaseat_perf`)로 달 넘기기·주 경계·다른 달 겹침·고객 상세·매출·게스트 실제 탭, 첫 로드 요청 수·크기 전후, 코드리뷰·검증 3회, PR(머지는 PM).
+- 단위 테스트 289개·디버그 빌드 통과.
+- 측정(로컬 `next dev`, `takeaseat_perf` default-store 예약 30,074건·고객 3,020명, 데워진 뒤 중앙값):
+  예약 첫 로드 전 `GET /api/reservations` 9,856,167B(gzip 291KB)·약 1.1초 → 후 `?from=2026-11-01&to=2027-01-31`(1,555건) 419,968B(gzip 14KB)·약 0.18초.
+  첫 로드 요청 수는 전후 5개 그대로(11~1월이 이어져 한 요청). 고객 목록 1.73MB 는 그대로.
+- 에뮬레이터 실제 탭(Small_Phone + 로컬 서버, 로그는 서버 로그로 확인): 첫 로드에 무파라미터 호출 없음 · 월 보기 1→2→3월은 안 받은 2·3월만, 돌아가면 0 ·
+  주 11/29~12/5 경계 두 달 모두 보임(10월만 더 받음) · 11월 예약을 6월로 옮기면 6월을 먼저 받고 "…과 시간이 겹칩니다" · 상세 열 때 `?id=` ·
+  앱 복귀 재조회는 보이는 달만 한 요청 · 고객 목록 `/api/customers/summary`, 펼침 `?customerId=`(받은 달 밖 6·9월 완료 보임) ·
+  매출 `?from=&to=` + `priorVisitsBefore`(DB 합계와 같음) · 연 보기 `summary?year=`(DB 와 같음) · 게스트는 서버 호출 0, 게스트 파일에 서버 데이터 없음. DB 쓰기 없음.
+  스크린샷: side-session-notes `android-month-load-shots`.
+- 리뷰 3회에서 고친 것: 재조회가 못 보낸 변경의 달을 빼먹음 · 서비스 저장 실패 뒤 반영 · 임시 번호 충돌(음수로) · 받은 달인데 없는 예약 · 매출·연 보기 모자란 숫자(불러오는 중) ·
+  재조회에 열린 상세 닫힘 · 새 예약 저장 응답 전 한 수정·취소가 서버 번호로 바뀌며 버려지던 것(남은 변경을 번호 바꿔 적용, 그 사이 지운 뒤 다시 만든 예약은 옛 서버 번호를 물려받지 않게) · 임시 번호로 서버 조회.
+- 남은 것(웹과 같거나 드묾): 겹침 검사와 달 받기 사이 좁은 틈 · 오프라인으로 시작하면 생성·날짜 수정 불가 · 달 받기 실패 토스트 반복 ·
+  이력 조회 실패는 빈 이력 · 매출 조회 실패는 다음 차례까지 불러오는 중 · 가장 이른 예약을 취소해도 '신규' 판정은 다음 재조회까지 서버 첫 방문일 ·
+  삭제와 단건 조회가 겹치면 지운 예약이 다시 보일 수 있음 · 연 보기 진입 때 요약 요청이 두 번 갈 때가 있음(작은 응답) ·
+  새 예약 상세를 열어 둔 채 저장 응답이 오면 상세가 닫힘(전에도 닫혔다, 회귀 아님).
 
 ## ✅ 완료(PR) · 캘린더 위 네이버 예약 '지금 동기화' 버튼 + 머리 줄 아이콘 24dp (`claude/android-naver-sync`, v0.16.0, 2026-12-14 PM 요청)
 - 왜: 앱엔 네이버 동기화가 없어 앱만 쓰면 네이버 예약이 안 들어온다(웹은 로그인·정시 자동 + 설정 '지금 동기화'). iOS 도 같은 작업을 따로 한다.
