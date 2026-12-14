@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -26,7 +27,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -99,6 +102,9 @@ fun CalendarHeader(
     onAssigneeFilter: (Int?) -> Unit,
     assigneeLabel: String,
     modifier: Modifier = Modifier,
+    /** 네이버 예약 동기화 버튼. null 이면 없다(게스트·멤버·연동 안 한 매장), true 면 도는 중. */
+    naverSyncing: Boolean? = null,
+    onNaverSync: () -> Unit = {},
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
     if (picking) {
@@ -114,7 +120,9 @@ fun CalendarHeader(
     }
     // 웹 헤더의 알림 종(곧 시작하는 예약)
     // 웹은 종 오른쪽에 고객검색 돋보기
+    // 안드로이드 보완: 앱엔 자동 동기화가 없어 종 왼쪽에 '지금 동기화'(웹은 설정 화면에 있다)
     val notificationBell = @Composable {
+        naverSyncing?.let { NaverSyncButton(syncing = it, onClick = onNaverSync) }
         NotificationBell(count = bell.count, dot = bell.dot, onClick = onBell)
         CustomerSearchButton(onClick = onSearch)
     }
@@ -185,8 +193,8 @@ fun CalendarHeader(
     }
 }
 
-/** 한 줄에 '메뉴 · 오늘 · ‹ › · 날짜(최소 약 150) · 담당자(128~200) · 종'이 들어가는 헤더 폭. 모자라면 두 줄. */
-private val ONE_ROW_MIN = 600.dp
+/** 한 줄에 '메뉴 · 오늘 · ‹ › · 날짜(최소 약 150) · 담당자(128~200) · 동기화 · 종 · 돋보기'가 들어가는 헤더 폭. 모자라면 두 줄. */
+private val ONE_ROW_MIN = 640.dp
 
 /**
  * 웹 StyledAssigneeFilter — 알약 select. 전체보기 · 미지정(회색 점) · 재직(색 점) · '휴직자' · '퇴직자' 묶음.
@@ -349,6 +357,43 @@ private fun PillButton(
         contentAlignment = Alignment.Center,
     ) { content() }
 }
+
+/** 머리 오른쪽 아이콘 버튼(종·돋보기·네이버 동기화). 보이는 칸은 32, 누르는 자리는 48(접근성). */
+@Composable
+internal fun HeaderIconButton(
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        modifier
+            .minimumInteractiveComponentSize()
+            .size(32.dp)
+            .clip(TasShapes.RadiusMd)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
+}
+
+/** 도는 동안은 도는 표시로 바꾸고 다시 누르지 못하게 한다. */
+@Composable
+private fun NaverSyncButton(syncing: Boolean, onClick: () -> Unit) {
+    HeaderIconButton(if (syncing) "네이버 예약 동기화 중" else "네이버 예약 동기화", onClick, enabled = !syncing) {
+        if (syncing) CircularProgressIndicator(color = TasColors.DarkGray, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+        else Icon(syncIcon, contentDescription = null, tint = TasColors.DarkGray, modifier = Modifier.size(18.dp))
+    }
+}
+
+// 머티리얼 sync 아이콘(viewBox 24) 경로 그대로.
+private val syncIcon: ImageVector = svgLineIcon(
+    24f, emptyList(), strokeWidth = 0f,
+    fills = listOf("M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"),
+    name = "sync",
+)
 
 // 웹 DirectionIcon(viewBox 32) 경로 그대로.
 internal val arrowLeft: ImageVector = svgLineIcon(32f, listOf("M18.5 10.5L13 16L18.5 21.5"), strokeWidth = 2.2f)
