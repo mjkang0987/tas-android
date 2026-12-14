@@ -32,7 +32,9 @@ import kr.co.takeaseat.app.ui.components.LocalToast
 import kr.co.takeaseat.app.domain.buildAssigneeColorMap
 import kr.co.takeaseat.app.domain.upcomingReservations
 import kr.co.takeaseat.app.domain.buildServiceColorMap
-import kr.co.takeaseat.app.domain.firstVisitDates
+import kr.co.takeaseat.app.domain.knownFirstVisitDates
+import kr.co.takeaseat.app.domain.calendarVisibleMonths
+import kr.co.takeaseat.app.ui.rememberServerQuery
 import kr.co.takeaseat.app.domain.isNewCustomerVisit
 import kr.co.takeaseat.app.domain.listDateWithin
 import kr.co.takeaseat.app.domain.placeReservations
@@ -85,7 +87,7 @@ fun CalendarScreen(
         buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors)
     }
     val assigneeColors = remember(snapshot.assignees) { buildAssigneeColorMap(snapshot.assignees) }
-    val firstVisit = remember(snapshot.reservations) { firstVisitDates(snapshot.reservations) }
+    val firstVisit = remember(snapshot) { knownFirstVisitDates(snapshot, store.partial) }
     val customers = remember(snapshot.customers) { snapshot.customers.associateBy { it.id } }
     val customerNames = remember(customers) { customers.mapValues { it.value.name } }
     val scale = remember(snapshot.services) { timelineScaleFor(snapshot.services) }
@@ -166,6 +168,11 @@ fun CalendarScreen(
     LaunchedEffect(server, role) { if (role == "owner") server?.loadNaverStatus() }
     val naverConnected = server?.naverConnected?.collectAsState()?.value == true
     val naverSyncing = server?.naverSyncing?.collectAsState()?.value == true
+    // 서버 모드는 보는 달(±1·오늘 달)만 받는다 — 안 받은 달만 새로(웹 ensureVisibleMonths)
+    val visibleMonths = remember(view, dateKey, listDateKey, listMonth) { calendarVisibleMonths(view, date, LocalDate.parse(listDateKey), listMonth) }
+    LaunchedEffect(server, visibleMonths) { server?.showMonths(visibleMonths) }
+    // 연 보기 칸의 건수·매출은 서버 요약(그 해 예약을 다 받지 않게). 받기 전·실패면 받은 달로 센다
+    val yearTotals = rememberServerQuery(server.takeIf { view == CalendarView.Year }, date.year, filterId) { yearSummary(date.year, filterId) }
 
     Column(modifier.fillMaxSize()) {
         CalendarHeader(view = view, date = date, onDateChange = {
@@ -182,6 +189,7 @@ fun CalendarScreen(
                 today = today,
                 selectedMonth = listMonth,
                 snapshot = shown,
+                monthTotals = yearTotals?.map { it.count to it.revenue },
                 filterName = filterName,
                 customerNames = customerNames,
                 firstVisit = firstVisit,
@@ -251,7 +259,8 @@ fun CalendarScreen(
                 server?.decideBooking(req.id, null, decision, null).also { error ->
                     // 웹: 예약이 바뀌는 결정(수락, 신규 거절) 뒤 손님 안내를 권한다
                     val kind = messageKindForRequestDecision(req.kind, decision)
-                    if (error == null && kind != null && req.legacyId != null && server != null) {
+                    // 받은 달 밖 예약이면 그 달을 받은 뒤(안내 창은 스냅샷에서 예약을 찾는다)
+                    if (error == null && kind != null && req.legacyId != null && server != null && server.findReservation(req.legacyId)) {
                         toast.offerReservationMessage(messageSheet, server.snapshot.value, req.legacyId, kind)
                     }
                 }

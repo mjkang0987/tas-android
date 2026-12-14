@@ -11,7 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.buildServiceColorMap
-import kr.co.takeaseat.app.domain.firstVisitDates
+import kr.co.takeaseat.app.data.ServerStore
+import kr.co.takeaseat.app.domain.knownFirstVisitDates
 import kr.co.takeaseat.app.domain.isNewCustomerVisit
 import kr.co.takeaseat.app.domain.storeLabels
 import kr.co.takeaseat.app.ui.calendar.ReservationDetailSheet
@@ -46,7 +47,7 @@ fun DetailSheets(store: TasStore, stack: DetailStack) {
     val snapshot by store.snapshot.collectAsState()
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
     val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }
-    val firstVisits = remember(snapshot.reservations) { firstVisitDates(snapshot.reservations) }
+    val firstVisits = remember(snapshot) { knownFirstVisitDates(snapshot, store.partial) }
     stack.entries.forEach { entry ->
         key(entry) {
             val id = entry.drop(1).toInt()
@@ -55,7 +56,8 @@ fun DetailSheets(store: TasStore, stack: DetailStack) {
             } else {
                 val r = snapshot.reservations.firstOrNull { it.id == id }
                 if (r == null) {
-                    LaunchedEffect(entry) { stack.close(entry) }
+                    // 서버 모드는 받은 달 밖 예약일 수 있다 — 그 달을 받아 본 뒤에도 없으면(지워짐·못 받음) 닫는다
+                    LaunchedEffect(entry) { if ((store as? ServerStore)?.findReservation(id) != true) stack.close(entry) }
                 } else {
                     ReservationDetailSheet(
                         store = store,

@@ -11,6 +11,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.launch
+import kr.co.takeaseat.app.domain.MONTH_LOAD_FAILED
+import kr.co.takeaseat.app.ui.rememberServerQuery
 import kr.co.takeaseat.app.domain.canDeleteReservation
 import kr.co.takeaseat.app.domain.deleteReservation
 import kr.co.takeaseat.app.domain.sameBooking
@@ -102,7 +104,11 @@ internal fun ReservationDetailSheet(
     var mode by rememberSaveable(reservation.id) { mutableStateOf(DetailMode.View) }
     var restoring by rememberSaveable(reservation.id) { mutableStateOf(false) }
     var historyOpen by rememberSaveable(reservation.id) { mutableStateOf(false) }
-    val history = snapshot.history.filter { it.reservationId == reservation.id }
+    // 서버 모드는 이력을 상세를 열 때 그 예약 것만 받는다(쓰기가 서버에 들어가면 다시). 게스트는 스냅샷에 있다
+    val server = store as? ServerStore
+    val serverHistory = rememberServerQuery(server, reservation.id) { reservationHistory(reservation.id) }
+    val history = if (server != null) serverHistory.orEmpty() else snapshot.history.filter { it.reservationId == reservation.id }
+    var checking by remember { mutableStateOf(false) } // 서버 모드: 그 날의 달을 받는 중 — 저장을 두 번 누르지 않게
     var form by rememberSaveable(reservation.id, stateSaver = reservationFormSaver) { mutableStateOf(ReservationForm.fromReservation(reservation, knownNames, snapshot.services)) }
     var errorField by rememberSaveable(reservation.id) { mutableStateOf<FormField?>(null) }
     var errorMessage by rememberSaveable(reservation.id) { mutableStateOf("") }
@@ -124,7 +130,6 @@ internal fun ReservationDetailSheet(
     }
 
     val customerName = customer?.name ?: "-"
-    val server = store as? ServerStore
     val actions = detailActions(reservation, customerDeleted = customer?.deleted == true, canDelete = canDeleteReservation(currentRole(store)), canDecideBooking = server != null)
     // 확정·거절 사유(선택) — 웹: 확인 단계를 열 때마다 비운다. 고객 조회 페이지에 보인다
     var reason by rememberSaveable(reservation.id, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
@@ -198,17 +203,26 @@ internal fun ReservationDetailSheet(
                     DetailMode.Editing -> {
                         ActionButton("취소", onClick = { mode = DetailMode.View })
                         ActionButton("저장", tone = ActionTone.Primary, onClick = {
-                            val error = validateEdit(reservation, form, store.snapshot.value, labels)
-                            when {
-                                error != null -> {
-                                    errorField = error.field
-                                    errorMessage = error.message
-                                    errorSeq++
+                            fun check() {
+                                val error = validateEdit(reservation, form, store.snapshot.value, labels)
+                                when {
+                                    error != null -> {
+                                        errorField = error.field
+                                        errorMessage = error.message
+                                        errorSeq++
+                                    }
+                                    // 웹: 바뀐 게 없으면 확인 없이 보기로
+                                    changedFields(reservation, form, snapshot.assignees, labels, knownNames, snapshot.services).isEmpty() -> mode = DetailMode.View
+                                    isPastStart(form, LocalDateTime.now()) -> mode = DetailMode.PastConfirm
+                                    else -> mode = DetailMode.Confirming
                                 }
-                                // 웹: 바뀐 게 없으면 확인 없이 보기로
-                                changedFields(reservation, form, snapshot.assignees, labels, knownNames, snapshot.services).isEmpty() -> mode = DetailMode.View
-                                isPastStart(form, LocalDateTime.now()) -> mode = DetailMode.PastConfirm
-                                else -> mode = DetailMode.Confirming
+                            }
+                            // 서버 모드: 다른 달로 옮기면 그 달을 먼저 받은 뒤 겹침 검사(웹 findOverlapLoaded)
+                            if (!store.partial) check()
+                            else if (!checking) scope.launch {
+                                checking = true
+                                val loaded = try { store.ensureDates(listOf(form.date)) } finally { checking = false }
+                                if (loaded) check() else { errorField = FormField.Date; errorMessage = MONTH_LOAD_FAILED; errorSeq++ }
                             }
                         })
                     }
