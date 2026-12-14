@@ -143,10 +143,10 @@ fun CalendarHeader(
                     Text("오늘", color = TasColors.Black, fontSize = TasSizes.SmallFont, maxLines = 1, modifier = Modifier.lineBox(ButtonLine, TasSizes.SmallFont))
                 }
                 PillButton(onClick = { onDateChange(moveDate(date, view, forward = false)) }, description = "이전${view.a11y}") {
-                    Icon(arrowLeft, contentDescription = null, tint = TasColors.Icon, modifier = Modifier.size(18.dp))
+                    Icon(arrowLeft, contentDescription = null, tint = TasColors.Icon, modifier = Modifier.size(TasSizes.HeaderIcon))
                 }
                 PillButton(onClick = { onDateChange(moveDate(date, view, forward = true)) }, description = "다음${view.a11y}") {
-                    Icon(arrowRight, contentDescription = null, tint = TasColors.Icon, modifier = Modifier.size(18.dp))
+                    Icon(arrowRight, contentDescription = null, tint = TasColors.Icon, modifier = Modifier.size(TasSizes.HeaderIcon))
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Row(
@@ -383,8 +383,8 @@ internal fun HeaderIconButton(
 @Composable
 private fun NaverSyncButton(syncing: Boolean, onClick: () -> Unit) {
     HeaderIconButton(if (syncing) "네이버 예약 동기화 중" else "네이버 예약 동기화", onClick, enabled = !syncing) {
-        if (syncing) CircularProgressIndicator(color = TasColors.DarkGray, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-        else Icon(syncIcon, contentDescription = null, tint = TasColors.DarkGray, modifier = Modifier.size(18.dp))
+        if (syncing) CircularProgressIndicator(color = TasColors.DarkGray, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+        else Icon(syncIcon, contentDescription = null, tint = TasColors.DarkGray, modifier = Modifier.size(TasSizes.HeaderIcon))
     }
 }
 

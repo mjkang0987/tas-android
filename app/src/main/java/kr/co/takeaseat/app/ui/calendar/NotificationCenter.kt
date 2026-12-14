@@ -72,7 +72,7 @@ fun NotificationBell(count: Int, dot: Boolean, onClick: () -> Unit, modifier: Mo
         else -> "알림"
     }
     HeaderIconButton(label, onClick, modifier) {
-        Icon(bellIcon, contentDescription = null, tint = TasColors.DarkGray, modifier = Modifier.size(18.dp))
+        Icon(bellIcon, contentDescription = null, tint = TasColors.DarkGray, modifier = Modifier.size(TasSizes.HeaderIcon))
         if (count > 0) {
             Text(
                 if (count > 9) "9+" else "$count",

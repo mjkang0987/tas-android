@@ -47,7 +47,7 @@ import kr.co.takeaseat.app.ui.theme.TasSizes
 @Composable
 fun CustomerSearchButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     HeaderIconButton("고객검색", onClick, modifier) {
-        Icon(searchIcon, contentDescription = null, tint = TasColors.DarkGray, modifier = Modifier.size(18.dp))
+        Icon(searchIcon, contentDescription = null, tint = TasColors.DarkGray, modifier = Modifier.size(TasSizes.HeaderIcon))
     }
 }
 
