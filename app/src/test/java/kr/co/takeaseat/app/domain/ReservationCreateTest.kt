@@ -88,6 +88,13 @@ class ReservationCreateTest {
         assertNull(validateCreate(valid().changeEndTime("10:20"), withOther, labels))
     }
 
+    @Test fun `서버 모드 새 예약은 음수 임시 번호 — 안 받은 달의 진짜 번호와 겹치지 않게`() {
+        val snap = base.copy(customers = listOf(kim), reservations = listOf(Reservation(id = 4, date = "2026-10-01", startTime = "10:00", endTime = "10:30", service = "", customerId = 3)))
+        val first = applyCreate(valid(), snap, temporaryId = true)
+        assertEquals(-1, first.reservations.last().id)
+        assertEquals(-2, applyCreate(valid(), first, temporaryId = true).reservations.last().id)
+    }
+
     @Test fun `저장 - 새 고객은 최댓값+1(삭제 고객 포함), 같은 이름·연락처면 기존 고객`() {
         val deleted = Customer(id = 7, name = "삭제된 고객", tel = "", deleted = true)
         val snap = base.copy(customers = listOf(kim, deleted), reservations = listOf(Reservation(id = 4, date = "2026-10-01", startTime = "10:00", endTime = "10:30", service = "", customerId = 3)))

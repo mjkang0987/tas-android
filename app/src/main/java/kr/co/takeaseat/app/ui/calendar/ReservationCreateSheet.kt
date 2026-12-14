@@ -120,7 +120,7 @@ fun ReservationCreateSheet(store: TasStore, onDismiss: () -> Unit, initialDate: 
             val saving = form
             val today = LocalDate.now().toDateKey() // 웹처럼 저장한 때의 오늘로 판정
             // 웹 addReservation 끝 — 저장된(서버면 POST 성공한) 예약에 확정 안내를 권한다
-            store.addReservation({ applyCreate(saving, it) }) { id ->
+            store.addReservation({ applyCreate(saving, it, temporaryId = store.partial) }) { id ->
                 val now = store.snapshot.value
                 val saved = now.reservations.firstOrNull { it.id == id } ?: return@addReservation
                 if (shouldOfferConfirmOnCreate(saved, now.customers.firstOrNull { it.id == saved.customerId }, today)) {

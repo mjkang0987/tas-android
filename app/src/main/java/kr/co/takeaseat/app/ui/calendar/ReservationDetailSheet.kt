@@ -106,7 +106,7 @@ internal fun ReservationDetailSheet(
     var historyOpen by rememberSaveable(reservation.id) { mutableStateOf(false) }
     // 서버 모드는 이력을 상세를 열 때 그 예약 것만 받는다(쓰기가 서버에 들어가면 다시). 게스트는 스냅샷에 있다
     val server = store as? ServerStore
-    val serverHistory = rememberServerQuery(server, reservation.id) { reservationHistory(reservation.id) }
+    val serverHistory = rememberServerQuery(server.takeIf { reservation.id > 0 }, reservation.id) { reservationHistory(reservation.id) } // 음수 = 아직 못 보낸 새 예약
     val history = if (server != null) serverHistory.orEmpty() else snapshot.history.filter { it.reservationId == reservation.id }
     var checking by remember { mutableStateOf(false) } // 서버 모드: 그 날의 달을 받는 중 — 저장을 두 번 누르지 않게
     var form by rememberSaveable(reservation.id, stateSaver = reservationFormSaver) { mutableStateOf(ReservationForm.fromReservation(reservation, knownNames, snapshot.services)) }
