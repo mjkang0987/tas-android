@@ -81,12 +81,15 @@ fun rememberCustomerReservations(store: TasStore, snapshot: LocalDbSnapshot, cus
     }
 }
 
-/** 매출 화면 예약 — [snapshot] 은 계산에 넘길 스냅샷(서버 모드는 기간 예약만), [priorVisits] 는 고객별 기간 전 마지막 방문일(신규/재방문). */
-class RevenueData(val snapshot: LocalDbSnapshot, val priorVisits: Map<Int, String>)
+/**
+ * 매출 화면 예약 — [snapshot] 은 계산에 넘길 스냅샷(서버 모드는 기간 예약만), [priorVisits] 는 고객별 기간 전 마지막 방문일(신규/재방문).
+ * [loading]: 서버 모드에서 아직 못 받았다(받는 중·실패) — 모자란 숫자 대신 불러오는 중으로 보인다(웹과 같다).
+ */
+class RevenueData(val snapshot: LocalDbSnapshot, val priorVisits: Map<Int, String>, val loading: Boolean = false)
 
 /**
  * 웹 useRevenueReservations — 서버 모드는 `?from=&to=` 와 `summary?priorVisitsBefore=` 로 받아 화면 안에서만 든다(스냅샷에 섞지 않는다).
- * 받기 전엔 받은 달의 기간 예약만. 게스트는 스냅샷 전체(이전 방문도 스냅샷에서 센다).
+ * 게스트는 스냅샷 전체(이전 방문도 스냅샷에서 센다).
  */
 @Composable
 fun rememberRevenueData(store: TasStore, snapshot: LocalDbSnapshot, from: LocalDate, to: LocalDate, assigneeId: Int?, mode: RevenueFilterMode): RevenueData {
@@ -101,6 +104,7 @@ fun rememberRevenueData(store: TasStore, snapshot: LocalDbSnapshot, from: LocalD
         else RevenueData(
             snapshot.copy(reservations = overlayLoaded(rows.orEmpty(), snapshot.reservations, loadedMonths) { it.date in fromKey..toKey }),
             prior.orEmpty(),
+            loading = rows == null || prior == null,
         )
     }
 }

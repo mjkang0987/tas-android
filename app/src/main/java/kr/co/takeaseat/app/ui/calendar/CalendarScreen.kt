@@ -171,7 +171,7 @@ fun CalendarScreen(
     // 서버 모드는 보는 달(±1·오늘 달)만 받는다 — 안 받은 달만 새로(웹 ensureVisibleMonths)
     val visibleMonths = remember(view, dateKey, listDateKey, listMonth) { calendarVisibleMonths(view, date, LocalDate.parse(listDateKey), listMonth) }
     LaunchedEffect(server, visibleMonths) { server?.showMonths(visibleMonths) }
-    // 연 보기 칸의 건수·매출은 서버 요약(그 해 예약을 다 받지 않게). 받기 전·실패면 받은 달로 센다
+    // 연 보기 칸의 건수·매출은 서버 요약(그 해 예약을 다 받지 않게)
     val yearTotals = rememberServerQuery(server.takeIf { view == CalendarView.Year }, date.year, filterId) { yearSummary(date.year, filterId) }
 
     Column(modifier.fillMaxSize()) {
@@ -189,7 +189,8 @@ fun CalendarScreen(
                 today = today,
                 selectedMonth = listMonth,
                 snapshot = shown,
-                monthTotals = yearTotals?.map { it.count to it.revenue },
+                // 서버 모드는 받은 달만 있어 세면 틀린다 — 받기 전엔 빈 칸
+                monthTotals = yearTotals?.map { it.count to it.revenue } ?: if (server != null) List(12) { 0 to 0 } else null,
                 filterName = filterName,
                 customerNames = customerNames,
                 firstVisit = firstVisit,

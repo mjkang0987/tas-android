@@ -232,13 +232,18 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
                         onMode = { mode = it },
                         showHint = showHint,
                         onToggleHint = { showHint = !showHint },
-                        onExport = { exportLauncher.launch(revenueExportFileName(range)) },
+                        // 다 받기 전엔 모자란 파일이 되므로 내려받지 않는다
+                        onExport = { if (data.loading) toast.show("매출을 불러오는 중입니다. 잠시 후 다시 시도해 주세요.") else exportLauncher.launch(revenueExportFileName(range)) },
                     )
                 }
-                if (shownView != RevenueView.List) {
+                if (data.loading) item {
+                    Text("불러오는 중...", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp))
+                }
+                if (shownView != RevenueView.List && !data.loading) {
                     item { KpiGrid(summary) { metric = it } }
                 }
-                if (shownView != RevenueView.List && charts != null) {
+                if (shownView != RevenueView.List && charts != null && !data.loading) {
                     item {
                         RevenueChartGrid(
                             charts = charts,
@@ -253,7 +258,7 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
                         )
                     }
                 }
-                if (shownView != RevenueView.Chart) item {
+                if (shownView != RevenueView.Chart && !data.loading) item {
                     DailyCard(
                         summary = summary,
                         openDates = openDates,
