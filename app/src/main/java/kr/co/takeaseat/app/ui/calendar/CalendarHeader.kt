@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
@@ -282,7 +283,7 @@ fun CalendarViewTabs(selected: CalendarView, onSelect: (CalendarView) -> Unit, m
 /**
  * 회색 캡슐 트랙 안의 고르기 탭(웹 `MobileViewTabs` · `NotificationCenter` StyledTabs 같은 모양). 고른 칸은 흰 캡슐 + 브랜드색 + 그림자 sm.
  * [role] — 보기 탭은 Tab, 하나 고르기(안내 종류, 웹 라디오)는 RadioButton.
- * [wrap] — 칸이 좁으면(큰 글씨) 두 줄로 내린다. 끄면 웹 줄 높이에 맞춘 한 줄.
+ * [wrap]: 칸이 좁으면(큰 글씨) 두 줄로 내린다. 끄면 웹 줄 높이에 맞춘 한 줄.
  */
 @Composable
 internal fun SegmentedTabs(
@@ -299,6 +300,7 @@ internal fun SegmentedTabs(
     Row(
         modifier
             .fillMaxWidth()
+            .then(if (wrap) Modifier.height(IntrinsicSize.Min) else Modifier) // 한 칸만 두 줄이어도 칸 높이를 맞춘다
             .then(if (groupLabel != null) Modifier.semantics { contentDescription = groupLabel } else Modifier)
             .clip(TasShapes.Chip)
             .background(TasColors.Gray2)
@@ -311,6 +313,7 @@ internal fun SegmentedTabs(
             Box(
                 Modifier
                     .weight(1f)
+                    .then(if (wrap) Modifier.fillMaxHeight() else Modifier)
                     .then(
                         if (active) Modifier.dropShadow(TasShapes.Chip, Shadow(radius = TasSizes.ShadowSmBlur, color = TasColors.ShadowSm, offset = DpOffset(0.dp, TasSizes.ShadowSmOffsetY)))
                         else Modifier,
