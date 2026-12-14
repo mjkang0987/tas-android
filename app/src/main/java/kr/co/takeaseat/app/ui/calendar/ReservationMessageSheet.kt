@@ -172,6 +172,7 @@ private fun ReservationMessageSheet(snapshot: LocalDbSnapshot, reservationId: In
                 fontSize = TasSizes.SmallFont,
                 minHeight = 30.dp,
                 groupLabel = "안내 종류",
+                wrap = true, // 네 칸이라 큰 글씨에선 좁다
             )
             TasTextArea(label = "보낼 글 (여기서 고쳐도 문구 틀은 그대로예요)", value = text, onValueChange = { text = it }, minLines = 9)
             // 웹 휴대폰 안내 + '문구 틀 바꾸기' 링크(게스트 = 오너)
