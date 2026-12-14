@@ -313,8 +313,10 @@ class ServerStore(
         if (moved.isEmpty() || ops.isEmpty()) return
         ops.replaceAll { op ->
             val wrapped: (LocalDbSnapshot) -> LocalDbSnapshot = { s ->
-                val back = moved.fold(s) { a, (local, id) -> renameReservation(a, id, local) }
-                moved.fold(op(back)) { a, (local, id) -> renameReservation(a, local, id) }
+                // 되돌린 번호만 다시 — 그 예약이 이미 지워졌으면 같은 임시 번호를 받은 다른 새 예약을 서버 번호로 바꾸지 않는다
+                val present = moved.filter { (_, id) -> s.reservations.any { it.id == id } }
+                val back = present.fold(s) { a, (local, id) -> renameReservation(a, id, local) }
+                present.fold(op(back)) { a, (local, id) -> renameReservation(a, local, id) }
             }
             onCreated.remove(op)?.let { onCreated[wrapped] = it }
             wrapped
