@@ -18,7 +18,7 @@
 - 머리 줄 아이콘(PM 12-14, 사용자 "종 같은 버튼 이미지가 작다"): 종·돋보기·동기화·‹ ›·넓은 화면 메뉴 펼치기 그림을 `TasSizes.HeaderIcon`(24) 하나로. 누르는 자리 48 그대로.
   날짜 옆 펼침 화살표(16)·탭바·'+ 예약' 알약은 그대로. 고객·설정·매출 머리(폰)엔 아이콘 버튼이 없어 바뀐 게 없다.
 - 종 배지·점(PM 12-14, 사용자 "알림 개수 배지 크기도 조정"): 숫자 배지 원 18·글자 11 굵게, 넓어지면 알약. '곧 시작' 점 8 → 10. 종 전용(다른 곳에서 안 씀).
-  상한은 웹(`NotificationCenter.tsx` `count > 9 ? '9+'`)과 같게 9+ 로 두었다. 99+ 로 바꿀지는 PM 에 물었다(웹·iOS 도 같이 바꿀 일).
+  상한은 웹(`NotificationCenter.tsx` `count > 9 ? '9+'`)과 같게 9+ 로 두었다. PM 확인(12-14): 9+ 그대로, 99+ 는 브리프 실수. 20 까지 허용됐지만 18 도 이미 종 오른쪽 어깨를 덮어 18 로 두었다.
 - 부품: 종·돋보기·동기화가 같은 겉모양이라 `HeaderIconButton`(CalendarHeader.kt) 하나로 모았다. 동기화 버튼은 그 위에 도는 표시만 더한 얇은 래퍼.
   넓은 화면 한 줄 기준 `ONE_ROW_MIN` 600 → 640(동기화 버튼 48 몫).
 - 영향 파일: `domain/NaverSync.kt`(새), `data/ServerStore.kt`, `ui/calendar/CalendarHeader.kt`·`CalendarScreen.kt`·`CustomerSearch.kt`·`NotificationCenter.kt`, `ui/nav/AsideMenu.kt`, `ui/theme/TasTokens.kt`, `app/build.gradle.kts`, 테스트.
