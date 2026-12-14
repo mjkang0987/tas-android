@@ -123,6 +123,7 @@ data class RevenueSummary(
 /**
  * 웹 RevenueSection 의 요약 카드·일별 목록 몫. 담당자를 고르면 충전(담당자 없는 매출)은 뺀다.
  * 신규 = 집계 대상 예약 중 첫 방문(전체 기간 기준)이 이 기간 안인 고객, 나머지는 재방문.
+ * [priorVisits]: 서버 모드 — 스냅샷엔 기간 예약만 있어 고객별 기간 전 마지막 방문일을 서버(summary?priorVisitsBefore)에서 받아 넘긴다.
  */
 fun revenueSummary(
     snapshot: LocalDbSnapshot,
@@ -130,10 +131,12 @@ fun revenueSummary(
     assigneeId: Int?,
     mode: RevenueFilterMode,
     zone: ZoneId = ZoneId.systemDefault(),
+    priorVisits: Map<Int, String> = emptyMap(),
 ): RevenueSummary {
     val catalog = snapshot.services
     val targets = snapshot.reservations.filter { isRevenueTarget(it, assigneeId, mode) }
-    val firstVisit = targets.groupBy { it.customerId }.mapValues { (_, list) -> list.minOf { it.date } }
+    val firstVisit = HashMap<Int, String>()
+    (targets.map { it.customerId to it.date } + priorVisits.toList()).forEach { (id, d) -> firstVisit.merge(id, d) { x, y -> minOf(x, y) } }
     val byDate = targets.groupBy { it.date }
     val sales = if (assigneeId == null) storeSales(snapshot.customers, zone).filter { it.date in range.from..range.to } else emptyList()
     val salesByDate = sales.groupBy { it.date }
@@ -198,12 +201,15 @@ fun revenueMetricDetail(
     mode: RevenueFilterMode,
     metric: RevenueMetric,
     summary: RevenueSummary,
+    priorVisits: Map<Int, String> = emptyMap(),
 ): RevenueMetricDetail {
     val targets = snapshot.reservations.filter { isRevenueTarget(it, assigneeId, mode) }
     val fromKey = range.from.toDateKey()
     val toKey = range.to.toDateKey()
     val inRange = targets.filter { it.date in fromKey..toKey }.sortedWith(compareBy({ it.date }, { it.startTime }))
-    val visitDates = targets.groupBy { it.customerId }.mapValues { (_, list) -> list.map { it.date }.distinct() }
+    // 서버 모드는 기간 전 방문을 [priorVisits] 로만 안다 — 재방문의 '이전 방문일'은 기간 첫 예약 전 가장 최근 방문이라 이 값이 그대로 맞다
+    val visitDates = (targets.map { it.customerId to it.date } + priorVisits.toList())
+        .groupBy({ it.first }, { it.second }).mapValues { (_, dates) -> dates.distinct() }
     val firstVisit = visitDates.mapValues { (_, dates) -> dates.min() }
     val firstInRange = inRange.distinctBy { it.customerId }
     val customers = snapshot.customers.associateBy { it.id }
