@@ -179,4 +179,33 @@ class ServerStoreMonthTest {
         assertFalse(calls.contains("PUT api/reservations"))
         assertFalse(calls.contains("GET api/reservations?from=2026-12-14"))
     }
+    @Test fun `새 예약 저장 응답을 기다리는 사이 고친 것은 서버 번호가 와도 버려지지 않는다`() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val sent = mutableListOf<String>()
+        val s = ServerStore(
+            transport = { path, method, body ->
+                calls += "$method $path"
+                if (method == "POST" && path == "api/reservations") { gate.await(); """{"reservation":${GuestStore.json.encodeToString(Reservation.serializer(), r(123, "2026-12-20"))}}""" }
+                else { if (method == "PUT" && path == "api/reservations") sent += body.orEmpty(); "{}" }
+            },
+            cacheFile = File.createTempFile("account", ".json").apply { deleteOnExit(); delete() },
+            dispatcher = Dispatchers.Unconfined,
+            confirmed = LocalDbSnapshot(customers = listOf(Customer(id = 1, name = "가", tel = "010"))), loadedMonths = setOf("2026-12"), today = { today },
+        )
+        var serverId = 0
+        s.addReservation({ it.copy(reservations = it.reservations + r(-1, "2026-12-20")) }) { serverId = it } // POST 에서 멈춘다
+        s.update { it.copy(reservations = it.reservations.map { x -> if (x.id == -1) x.copy(memo = "고침") else x }) }
+        gate.complete(Unit)
+        assertEquals(123, serverId)
+        assertEquals("고침", s.snapshot.value.reservations.single().memo)
+        assertEquals(123, s.snapshot.value.reservations.single().id)
+        assertTrue(sent.single().contains("고침"))
+    }
+
+    @Test fun `임시 번호(음수)는 서버에 묻지 않는다`() {
+        store.refresh(force = true)
+        calls.clear()
+        assertFalse(runBlocking { store.findReservation(-1) })
+        assertTrue(reservationGets().isEmpty())
+    }
 }
