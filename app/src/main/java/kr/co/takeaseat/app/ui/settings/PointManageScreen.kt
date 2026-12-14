@@ -153,7 +153,8 @@ fun PointManageScreen(store: TasStore, modifier: Modifier = Modifier) {
                 when (tab) {
                     PointTab.History -> item {
                         HistoryTab(withPoints, onCustomer = { details.openCustomer(it) }) { entry ->
-                            entry.relatedReservationId?.takeIf { id -> snapshot.reservations.any { it.id == id } }?.let { details.openReservation(it) }
+                            // 서버 모드는 받은 달 밖 예약도 연다(상세가 단건 조회 뒤 그 달을 받는다, 지워졌으면 닫힌다)
+                            entry.relatedReservationId?.takeIf { id -> store.partial || snapshot.reservations.any { it.id == id } }?.let { details.openReservation(it) }
                         }
                     }
                     PointTab.Adjust -> {

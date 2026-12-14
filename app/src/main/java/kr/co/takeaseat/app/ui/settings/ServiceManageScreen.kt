@@ -1,5 +1,6 @@
 package kr.co.takeaseat.app.ui.settings
 
+import kr.co.takeaseat.app.data.ServerStore
 import androidx.compose.foundation.layout.BoxWithConstraints
 import kr.co.takeaseat.app.ui.components.readablePadding
 import androidx.compose.foundation.border
@@ -178,10 +179,16 @@ fun ServiceManageScreen(store: TasStore, modifier: Modifier = Modifier) {
                 catalog = snapshot.services,
                 onDismiss = { editingName = null },
                 onSave = { updated ->
-                    var applied = 0
-                    store.update { s -> updateService(s, item.name, updated, LocalDate.now().toDateKey()).also { applied = it.appliedCount }.snapshot }
+                    fun saved(applied: Int) = toast(if (applied > 0) "${labels.service}가 저장되었습니다. 예정된 예약 ${applied}건에 반영했습니다." else "${labels.service}가 저장되었습니다.")
                     editingName = null
-                    toast(if (applied > 0) "${labels.service}가 저장되었습니다. 예정된 예약 ${applied}건에 반영했습니다." else "${labels.service}가 저장되었습니다.")
+                    val server = store as? ServerStore
+                    // 서버 모드: 예정 예약 반영은 받은 달이 아니라 서버의 오늘 이후 전부로(웹 8단계) — 건수는 반영이 끝난 뒤
+                    if (server != null) server.updateServiceEverywhere(item.name, updated, ::saved)
+                    else {
+                        var applied = 0
+                        store.update { s -> updateService(s, item.name, updated, LocalDate.now().toDateKey()).also { applied = it.appliedCount }.snapshot }
+                        saved(applied)
+                    }
                 },
                 onDelete = {
                     store.update { deleteService(it, item.name) }

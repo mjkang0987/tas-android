@@ -80,7 +80,8 @@ import kr.co.takeaseat.app.domain.buildAssigneeColorMap
 import kr.co.takeaseat.app.domain.buildServiceColorMap
 import kr.co.takeaseat.app.domain.clampRevenueRange
 import kr.co.takeaseat.app.domain.defaultRevenueRange
-import kr.co.takeaseat.app.domain.firstVisitDates
+import kr.co.takeaseat.app.domain.knownFirstVisitDates
+import kr.co.takeaseat.app.ui.rememberRevenueData
 import kr.co.takeaseat.app.domain.formatPrice
 import kr.co.takeaseat.app.domain.isNewCustomerVisit
 import kr.co.takeaseat.app.domain.metricSubtitle
@@ -160,8 +161,11 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
     val shownView = if (!wide && view == RevenueView.Chart) RevenueView.All else view
 
     val zone = remember { ZoneId.systemDefault() }
-    val summary = remember(snapshot, range, assigneeId, mode) { revenueSummary(snapshot, range, assigneeId, mode, zone) }
-    val charts = remember(snapshot, range, assigneeId, mode, wide) { if (wide) revenueCharts(snapshot, range, assigneeId, mode, zone) else null }
+    // 서버 모드는 기간 예약·이전 방문을 서버에서(웹 useRevenueReservations) — 스냅샷은 받은 달만이라 계산에 쓰지 않는다
+    val data = rememberRevenueData(store, snapshot, range.from, range.to, assigneeId, mode)
+    val inRange = data.snapshot
+    val summary = remember(inRange, range, assigneeId, mode, data.priorVisits) { revenueSummary(inRange, range, assigneeId, mode, zone, data.priorVisits) }
+    val charts = remember(inRange, range, assigneeId, mode, wide) { if (wide) revenueCharts(inRange, range, assigneeId, mode, zone) else null }
     val assignees = remember(snapshot.assignees) { sortAssignees(snapshot.assignees) }
     val assigneeNames = remember(snapshot.assignees) { snapshot.assignees.associate { it.id to it.name } }
     val assigneeColors = remember(snapshot.assignees) { buildAssigneeColorMap(snapshot.assignees) }
@@ -170,7 +174,7 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
     val customersById = remember(snapshot.customers) { snapshot.customers.associateBy { it.id } }
     val rawAssigneeColors = remember(snapshot.assignees) { snapshot.assignees.associate { it.id to it.color } }
     val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }
-    val firstVisits = remember(snapshot.reservations) { firstVisitDates(snapshot.reservations) }
+    val firstVisits = remember(snapshot) { knownFirstVisitDates(snapshot, store.partial) }
 
     // 웹 RevenueReservationList — 일별 목록(날짜 줄 아래라 날짜 숨김)과 지표 창(날짜가 위)이 같은 카드를 쓴다
     val reservationCard: @Composable (Reservation, Boolean) -> Unit = { r, inMetric ->
@@ -197,7 +201,7 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
         if (uri == null) return@rememberLauncherForActivityResult // 사용자가 닫음
         val ok = runCatching {
             // BOM — 엑셀이 한글을 UTF-8 로 읽게
-            context.contentResolver.openOutputStream(uri)!!.use { it.write(("\uFEFF" + revenueCsv(snapshot, range, assigneeId, mode)).toByteArray(Charsets.UTF_8)) }
+            context.contentResolver.openOutputStream(uri)!!.use { it.write(("\uFEFF" + revenueCsv(inRange, range, assigneeId, mode)).toByteArray(Charsets.UTF_8)) }
         }.isSuccess
         if (ok) toast.show("매출 파일을 저장했습니다.") else toast.show("저장하지 못했습니다. 다시 시도해주세요.", ToastType.Error)
     }
@@ -228,13 +232,18 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
                         onMode = { mode = it },
                         showHint = showHint,
                         onToggleHint = { showHint = !showHint },
-                        onExport = { exportLauncher.launch(revenueExportFileName(range)) },
+                        // 다 받기 전엔 모자란 파일이 되므로 내려받지 않는다
+                        onExport = { if (data.loading) toast.show("매출을 불러오는 중입니다. 잠시 후 다시 시도해 주세요.") else exportLauncher.launch(revenueExportFileName(range)) },
                     )
                 }
-                if (shownView != RevenueView.List) {
+                if (data.loading) item {
+                    Text("불러오는 중...", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp))
+                }
+                if (shownView != RevenueView.List && !data.loading) {
                     item { KpiGrid(summary) { metric = it } }
                 }
-                if (shownView != RevenueView.List && charts != null) {
+                if (shownView != RevenueView.List && charts != null && !data.loading) {
                     item {
                         RevenueChartGrid(
                             charts = charts,
@@ -249,7 +258,7 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
                         )
                     }
                 }
-                if (shownView != RevenueView.Chart) item {
+                if (shownView != RevenueView.Chart && !data.loading) item {
                     DailyCard(
                         summary = summary,
                         openDates = openDates,
@@ -266,12 +275,12 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
 
     // 웹 RevenueMetricModal — 요약 카드를 누르면
     metric?.let { m ->
-        val detail = remember(snapshot, range, assigneeId, mode, m, summary) { revenueMetricDetail(snapshot, range, assigneeId, mode, m, summary) }
+        val detail = remember(inRange, range, assigneeId, mode, m, summary, data.priorVisits) { revenueMetricDetail(inRange, range, assigneeId, mode, m, summary, data.priorVisits) }
         RevenueMetricSheet(m.title, metricSubtitle(m, mode), detail, onCustomerClick = { details.openCustomer(it) }, onDismiss = { metric = null }, customerMetric = m) { reservationCard(it, true) }
     }
     // 웹 chartDetailLayer — 넓은 화면 차트를 누르면(같은 상세 창)
     chartDetailKey?.let { key ->
-        val detail = remember(snapshot, range, assigneeId, mode, key) { chartDetail(snapshot, range, assigneeId, mode, key) }
+        val detail = remember(inRange, range, assigneeId, mode, key) { chartDetail(inRange, range, assigneeId, mode, key) }
         RevenueMetricSheet(detail.title, null, RevenueMetricDetail(detail.summary, detail.reservations, emptyList()),
             onCustomerClick = { details.openCustomer(it) }, onDismiss = { chartDetailText = null }) { reservationCard(it, true) }
     }

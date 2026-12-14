@@ -121,7 +121,8 @@ fun validateCreate(form: ReservationForm, snapshot: LocalDbSnapshot, labels: Sto
  * 추천에서 안 골랐어도 이름·연락처가 같은 기존 고객이 있으면 그 고객에 붙인다(중복 고객 방지).
  * 새 번호는 최댓값 + 1 — 삭제(익명)된 고객도 세야 그 번호를 새 고객이 덮어쓰지 않는다.
  */
-fun applyCreate(form: ReservationForm, snapshot: LocalDbSnapshot, now: Instant = Instant.now()): LocalDbSnapshot {
+/** [temporaryId]: 서버 모드 — 스냅샷은 받은 달만이라 '가장 큰 번호 + 1' 이 안 받은 달의 진짜 번호와 겹친다. 음수 임시 번호로 두고 서버가 번호를 준다(웹 8단계). */
+fun applyCreate(form: ReservationForm, snapshot: LocalDbSnapshot, now: Instant = Instant.now(), temporaryId: Boolean = false): LocalDbSnapshot {
     var customers = snapshot.customers
     val customerId = if (form.customerId != 0) {
         form.customerId
@@ -133,7 +134,8 @@ fun applyCreate(form: ReservationForm, snapshot: LocalDbSnapshot, now: Instant =
         }
     }
     val reservation = Reservation(
-        id = (snapshot.reservations.maxOfOrNull { it.id } ?: 0).coerceAtLeast(0) + 1,
+        id = if (temporaryId) (snapshot.reservations.minOfOrNull { it.id } ?: 0).coerceAtMost(0) - 1
+        else (snapshot.reservations.maxOfOrNull { it.id } ?: 0).coerceAtLeast(0) + 1,
         date = form.date,
         startTime = form.startTime,
         endTime = form.endTime,

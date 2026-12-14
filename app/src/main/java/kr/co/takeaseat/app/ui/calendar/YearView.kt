@@ -49,6 +49,8 @@ fun YearView(
     today: LocalDate,
     selectedMonth: Int,
     snapshot: LocalDbSnapshot,
+    /** 서버 요약의 달별 (건수, 매출) 12칸 — 서버 모드. null 이면 스냅샷으로 센다(게스트·받기 전). */
+    monthTotals: List<Pair<Int, Int>>?,
     filterName: String?,
     customerNames: Map<Int, String>,
     firstVisit: Map<Int, String>,
@@ -61,7 +63,7 @@ fun YearView(
     modifier: Modifier = Modifier,
 ) {
     val byMonth = remember(snapshot.reservations, year) { reservationsByMonth(snapshot.reservations, year) }
-    val revenue = remember(byMonth, snapshot.services) { byMonth.map { bookedRevenueTotal(it, snapshot.services) } }
+    val totals = remember(byMonth, snapshot.services, monthTotals) { monthTotals ?: byMonth.map { it.size to bookedRevenueTotal(it, snapshot.services) } }
     CalendarGridWithList(
         modifier = modifier,
         grid = { gridModifier, stretchTo ->
@@ -75,8 +77,8 @@ fun YearView(
                                 month = month,
                                 isCurrent = year == today.year && month == today.monthValue,
                                 isSelected = month == selectedMonth,
-                                reservations = byMonth[month - 1],
-                                revenue = revenue[month - 1],
+                                count = totals[month - 1].first,
+                                revenue = totals[month - 1].second,
                                 onSelect = { onSelectMonth(month) },
                                 onOpen = { onOpenMonth(month) },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -118,7 +120,7 @@ private fun MonthCell(
     month: Int,
     isCurrent: Boolean,
     isSelected: Boolean,
-    reservations: List<Reservation>,
+    count: Int,
     revenue: Int,
     onSelect: () -> Unit,
     onOpen: () -> Unit,
@@ -141,20 +143,20 @@ private fun MonthCell(
             faded = false,
             onClick = onSelect,
         )
-        if (reservations.isNotEmpty()) {
+        if (count > 0) {
             // 웹 StyledMonthSummary — 건수(브랜드) 위, 매출(회색) 아래
             Column(
                 Modifier
                     .clickable(role = Role.Button, onClick = onSelect)
                     .clearAndSetSemantics {
-                        contentDescription = "${month}월 예약 ${reservations.size}건, ${formatPrice(revenue)} 보기"
+                        contentDescription = "${month}월 예약 ${count}건, ${formatPrice(revenue)} 보기"
                         role = Role.Button
                         onClick { onSelect(); true }
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
-                Text("${reservations.size}건", color = TasColors.Brand, fontSize = TasSizes.TinyFont, fontWeight = FontWeight.SemiBold)
+                Text("${count}건", color = TasColors.Brand, fontSize = TasSizes.TinyFont, fontWeight = FontWeight.SemiBold)
                 Text(formatPrice(revenue), color = TasColors.DarkGray2, fontSize = TasSizes.TinyFont)
             }
         }

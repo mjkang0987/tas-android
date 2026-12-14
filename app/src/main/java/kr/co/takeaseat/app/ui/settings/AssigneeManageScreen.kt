@@ -1,5 +1,7 @@
 package kr.co.takeaseat.app.ui.settings
 
+import kr.co.takeaseat.app.data.ServerStore
+import kr.co.takeaseat.app.ui.rememberServerQuery
 import kr.co.takeaseat.app.ui.components.readableWidth
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.material3.LocalTextStyle
@@ -154,7 +156,10 @@ fun AssigneeManageScreen(store: TasStore, modifier: Modifier = Modifier) {
     }
     deleteTarget?.let { id -> snapshot.assignees.firstOrNull { it.id == id } }?.let { a ->
         val id = a.id
-        val count = snapshot.reservations.count { it.assigneeId == id }
+        // 서버 모드는 서버 건수(전 기간) — 받기 전·실패면 건수 문구 없이(웹과 같다)
+        val server = store as? ServerStore
+        val serverCount = rememberServerQuery(server, id) { assigneeReservationCount(id) }
+        val count = if (server != null) serverCount ?: 0 else snapshot.reservations.count { it.assigneeId == id }
         ConfirmSheet(
             title = "${a.name} 삭제할까요?",
             message = (if (count > 0) "이 ${labels.assignee}의 예약 ${count}건은 미지정으로 남고, " else "") +

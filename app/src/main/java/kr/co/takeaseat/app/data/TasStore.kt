@@ -30,6 +30,12 @@ interface TasStore {
     /** 저장 실패 문구 — 화면이 토스트로 띄운다. 게스트는 없다. */
     val errors: Flow<String> get() = emptyFlow()
 
+    /** 스냅샷의 예약이 받은 달만인가(서버). 게스트는 기기 파일 전체라 false. */
+    val partial: Boolean get() = false
+
+    /** 그 날짜들의 달 예약이 스냅샷에 있게 한다(겹침 검사 직전). 못 받으면 false. 게스트는 늘 있다. */
+    suspend fun ensureDates(dates: List<String>): Boolean = true
+
     companion object {
         /** 지금 쓰는 매장 — 알림 수신기처럼 화면 밖에서 부를 때. 토큰이 있으면 계정 매장(마지막으로 받은 캐시). */
         fun active(context: Context): TasStore =

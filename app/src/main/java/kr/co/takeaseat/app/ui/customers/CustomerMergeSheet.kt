@@ -1,5 +1,6 @@
 package kr.co.takeaseat.app.ui.customers
 
+import kr.co.takeaseat.app.ui.rememberCustomerReservations
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,7 +69,8 @@ internal fun CustomerMergeSheet(
     onReservationClick: ((Reservation) -> Unit)? = null,
 ) {
     val snapshot by store.snapshot.collectAsState()
-    val summary = remember(snapshot.reservations, source.id, target.id) { summarizeCustomerReservations(listOf(source.id, target.id), snapshot.reservations) }
+    val both = rememberCustomerReservations(store, snapshot, listOf(source.id, target.id))
+    val summary = remember(both, source.id, target.id) { summarizeCustomerReservations(listOf(source.id, target.id), both.values.flatten()) }
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
     val assigneeColors = remember(snapshot.assignees) { buildAssigneeColorMap(snapshot.assignees) }
     val assigneeNames = remember(snapshot.assignees) { snapshot.assignees.associate { it.id to it.name } }

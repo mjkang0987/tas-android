@@ -20,6 +20,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kr.co.takeaseat.app.domain.MONTH_LOAD_FAILED
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -105,31 +108,45 @@ fun ReservationCreateSheet(store: TasStore, onDismiss: () -> Unit, initialDate: 
     }
     fun errorFor(field: FormField) = errorMessage.takeIf { errorField == field }
 
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) } // 서버 모드: 그 날의 달을 받는 중
+    fun commit() {
+        val error: FormError? = validateCreate(form, store.snapshot.value, labels)
+        if (error != null) {
+            errorField = error.field
+            errorMessage = error.message
+            errorSeq++
+        } else {
+            val saving = form
+            val today = LocalDate.now().toDateKey() // 웹처럼 저장한 때의 오늘로 판정
+            // 웹 addReservation 끝 — 저장된(서버면 POST 성공한) 예약에 확정 안내를 권한다
+            store.addReservation({ applyCreate(saving, it, temporaryId = store.partial) }) { id ->
+                val now = store.snapshot.value
+                val saved = now.reservations.firstOrNull { it.id == id } ?: return@addReservation
+                if (shouldOfferConfirmOnCreate(saved, now.customers.firstOrNull { it.id == saved.customerId }, today)) {
+                    toast.offerReservationMessage(messageSheet, now, id, MessageKind.CONFIRM, "예약을 저장했어요")
+                }
+            }
+            onDismiss()
+        }
+    }
+    // 서버 모드: 그 날의 달을 먼저 받은 뒤 겹침 검사(웹 findOverlapLoaded). 받는 동안 다시 누르면 무시
+    fun save() {
+        if (!store.partial) return commit()
+        if (checking) return
+        scope.launch {
+            checking = true
+            val loaded = try { store.ensureDates(listOf(form.date)) } finally { checking = false }
+            if (loaded) commit() else { errorField = FormField.Date; errorMessage = MONTH_LOAD_FAILED; errorSeq++ }
+        }
+    }
+
     DetailSheet(
         title = "예약 추가",
         onDismiss = onDismiss,
         footer = {
             ActionButton("취소", onClick = onDismiss)
-            ActionButton("저장", tone = ActionTone.Primary, onClick = {
-                val error: FormError? = validateCreate(form, store.snapshot.value, labels)
-                if (error != null) {
-                    errorField = error.field
-                    errorMessage = error.message
-                    errorSeq++
-                } else {
-                    val saving = form
-                    val today = LocalDate.now().toDateKey() // 웹처럼 저장한 때의 오늘로 판정
-                    // 웹 addReservation 끝 — 저장된(서버면 POST 성공한) 예약에 확정 안내를 권한다
-                    store.addReservation({ applyCreate(saving, it) }) { id ->
-                        val now = store.snapshot.value
-                        val saved = now.reservations.firstOrNull { it.id == id } ?: return@addReservation
-                        if (shouldOfferConfirmOnCreate(saved, now.customers.firstOrNull { it.id == saved.customerId }, today)) {
-                            toast.offerReservationMessage(messageSheet, now, id, MessageKind.CONFIRM, "예약을 저장했어요")
-                        }
-                    }
-                    onDismiss()
-                }
-            })
+            ActionButton("저장", tone = ActionTone.Primary, onClick = ::save)
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -9,9 +9,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import kr.co.takeaseat.app.domain.Reservation
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.buildServiceColorMap
-import kr.co.takeaseat.app.domain.firstVisitDates
+import kr.co.takeaseat.app.data.ServerStore
+import kr.co.takeaseat.app.domain.knownFirstVisitDates
 import kr.co.takeaseat.app.domain.isNewCustomerVisit
 import kr.co.takeaseat.app.domain.storeLabels
 import kr.co.takeaseat.app.ui.calendar.ReservationDetailSheet
@@ -46,17 +48,23 @@ fun DetailSheets(store: TasStore, stack: DetailStack) {
     val snapshot by store.snapshot.collectAsState()
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
     val labels = remember(snapshot.shopType) { storeLabels(snapshot.shopType) }
-    val firstVisits = remember(snapshot.reservations) { firstVisitDates(snapshot.reservations) }
+    val firstVisits = remember(snapshot) { knownFirstVisitDates(snapshot, store.partial) }
     stack.entries.forEach { entry ->
         key(entry) {
             val id = entry.drop(1).toInt()
             if (entry.startsWith("c")) {
                 CustomerDetailSheet(store, id, onReservationClick = { stack.openReservation(it.id) }, onDismiss = { stack.close(entry) })
             } else {
-                val r = snapshot.reservations.firstOrNull { it.id == id }
-                if (r == null) {
-                    LaunchedEffect(entry) { stack.close(entry) }
-                } else {
+                val found = snapshot.reservations.firstOrNull { it.id == id }
+                // 서버 모드: 재조회로 그 달이 빠져도 다시 찾는 동안 마지막 모습을 그대로 둔다(고치던 칸이 날아가지 않게)
+                val lastSeen = remember { arrayOfNulls<Reservation>(1) } // 그리기용 상태가 아니라 기억만
+                if (found != null) lastSeen[0] = found
+                val r = found ?: lastSeen[0].takeIf { store.partial }
+                if (found == null) {
+                    // 서버 모드는 받은 달 밖 예약일 수 있다 — 그 달을 받아 본 뒤에도 없으면(지워짐·못 받음) 닫는다
+                    LaunchedEffect(entry) { if ((store as? ServerStore)?.findReservation(id) != true) stack.close(entry) }
+                }
+                if (r != null) {
                     ReservationDetailSheet(
                         store = store,
                         reservation = r,
