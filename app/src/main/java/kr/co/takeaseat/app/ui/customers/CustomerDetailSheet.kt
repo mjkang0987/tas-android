@@ -1,5 +1,6 @@
 package kr.co.takeaseat.app.ui.customers
 
+import kr.co.takeaseat.app.ui.rememberCustomerReservations
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.border
@@ -93,7 +94,9 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
     val snapshot by store.snapshot.collectAsState()
     val customer = snapshot.customers.firstOrNull { it.id == customerId }
     if (customer == null) { LaunchedEffect(customerId) { onDismiss() }; return }
-    val reservations = remember(snapshot.reservations, customerId) { customerReservationsNewestFirst(snapshot.reservations, customerId) }
+    // 서버 모드는 고객 전 기간을 `?customerId=` 로(받은 달은 화면 값) — 웹 useCustomerReservations
+    val own = rememberCustomerReservations(store, snapshot, listOf(customerId))[customerId].orEmpty()
+    val reservations = remember(own, customerId) { customerReservationsNewestFirst(own, customerId) }
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
     val assigneeColors = remember(snapshot.assignees) { buildAssigneeColorMap(snapshot.assignees) }
     val assigneeNames = remember(snapshot.assignees) { snapshot.assignees.associate { it.id to it.name } }
@@ -115,7 +118,9 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
     val similar = remember(editing, server, snapshot.customers, form.name, form.tel) {
         if (editing && server != null) findSimilarCustomers(snapshot.customers, customerId, form.name, form.tel) else emptyList()
     }
-    val similarSummary = remember(similar, snapshot.reservations) { summarizeCustomerReservations(similar.map { it.customer.id }, snapshot.reservations) }
+    val similarIds = similar.map { it.customer.id }
+    val similarReservations = rememberCustomerReservations(store, snapshot, similarIds)
+    val similarSummary = remember(similarIds, similarReservations) { summarizeCustomerReservations(similarIds, similarReservations.values.flatten()) }
 
     fun startEdit() { form = CustomerEditForm.of(customer); newTag = ""; error = null; editing = true }
     fun commit() { store.update { applyCustomerEdit(it, customerId, form) }; dupWith = null; error = null; editing = false }

@@ -1,5 +1,7 @@
 package kr.co.takeaseat.app.ui.customers
 
+import kr.co.takeaseat.app.ui.rememberCustomerReservations
+import kr.co.takeaseat.app.ui.rememberServerQuery
 import androidx.compose.foundation.layout.BoxWithConstraints
 import kr.co.takeaseat.app.ui.components.readablePadding
 import kr.co.takeaseat.app.ui.nav.LocalAsideToggle
@@ -75,6 +77,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
+import kr.co.takeaseat.app.data.ServerStore
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.Customer
 import kr.co.takeaseat.app.domain.CustomerMemoTag
@@ -132,9 +135,15 @@ fun CustomersScreen(store: TasStore, modifier: Modifier = Modifier, addRequested
 
     val ordered = remember(snapshot.customers) { customerListOrder(snapshot.customers) }
     val matches = remember(ordered, query) { searchCustomers(ordered, query) }
-    val byCustomer = remember(snapshot.reservations) { snapshot.reservations.groupBy { it.customerId } }
-    // 고객별 통계는 예약이 바뀔 때만 — 검색어를 칠 때마다 행마다 다시 세지 않게
-    val statsById = remember(byCustomer, today) { byCustomer.mapValues { (_, list) -> customerStats(list, today) } }
+    // 펼친 행의 예약 — 서버 모드는 고객별 조회(받은 달은 화면 값), 게스트는 스냅샷
+    val byCustomer = rememberCustomerReservations(store, snapshot, openIds)
+    // 고객별 통계: 서버 모드는 서버 집계(웹 useServerCustomerSummaries — 받은 달만 세면 틀린다), 받기 전엔 비움
+    val server = store as? ServerStore
+    val serverStats = rememberServerQuery(server) { customerSummaries().mapValues { it.value.stats() } }
+    // 게스트 통계는 예약이 바뀔 때만 — 검색어를 칠 때마다 행마다 다시 세지 않게
+    val statsById = remember(snapshot.reservations, today, server, serverStats) {
+        if (server != null) serverStats.orEmpty() else snapshot.reservations.groupBy { it.customerId }.mapValues { (_, list) -> customerStats(list, today) }
+    }
     val assigneeNames = remember(snapshot.assignees) { snapshot.assignees.associate { it.id to it.name } }
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
     val assigneeColors = remember(snapshot.assignees) { buildAssigneeColorMap(snapshot.assignees) }
