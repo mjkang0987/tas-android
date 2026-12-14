@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,6 +34,9 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -279,6 +283,7 @@ fun CalendarViewTabs(selected: CalendarView, onSelect: (CalendarView) -> Unit, m
 /**
  * 회색 캡슐 트랙 안의 고르기 탭(웹 `MobileViewTabs` · `NotificationCenter` StyledTabs 같은 모양). 고른 칸은 흰 캡슐 + 브랜드색 + 그림자 sm.
  * [role] — 보기 탭은 Tab, 하나 고르기(안내 종류, 웹 라디오)는 RadioButton.
+ * [wrap]: 칸이 좁으면(큰 글씨) 두 줄로 내린다. 끄면 웹 줄 높이에 맞춘 한 줄.
  */
 @Composable
 internal fun SegmentedTabs(
@@ -290,10 +295,12 @@ internal fun SegmentedTabs(
     fontSize: TextUnit = TasSizes.TinyFont,
     minHeight: Dp = 0.dp,
     groupLabel: String? = null,
+    wrap: Boolean = false,
 ) {
     Row(
         modifier
             .fillMaxWidth()
+            .then(if (wrap) Modifier.height(IntrinsicSize.Min) else Modifier) // 한 칸만 두 줄이어도 칸 높이를 맞춘다
             .then(if (groupLabel != null) Modifier.semantics { contentDescription = groupLabel } else Modifier)
             .clip(TasShapes.Chip)
             .background(TasColors.Gray2)
@@ -306,6 +313,7 @@ internal fun SegmentedTabs(
             Box(
                 Modifier
                     .weight(1f)
+                    .then(if (wrap) Modifier.fillMaxHeight() else Modifier)
                     .then(
                         if (active) Modifier.dropShadow(TasShapes.Chip, Shadow(radius = TasSizes.ShadowSmBlur, color = TasColors.ShadowSm, offset = DpOffset(0.dp, TasSizes.ShadowSmOffsetY)))
                         else Modifier,
@@ -322,8 +330,13 @@ internal fun SegmentedTabs(
                     color = if (active) TasColors.Brand else TasColors.DarkGray,
                     fontSize = fontSize,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    modifier = Modifier.lineBox(fontSize * 1.2f, fontSize), // 웹 line-height normal(1.2)
+                    maxLines = if (wrap) 2 else 1,
+                    textAlign = if (wrap) TextAlign.Center else TextAlign.Unspecified,
+                    lineHeight = if (wrap) fontSize * 1.2f else TextUnit.Unspecified,
+                    // 내릴 땐 글자 중간 말고 띄어쓰기에서("예약/확정")
+                    style = if (wrap) LocalTextStyle.current.copy(lineBreak = LineBreak.Heading.copy(wordBreak = LineBreak.WordBreak.Phrase)) else LocalTextStyle.current,
+                    // 웹 line-height normal(1.2). lineBox 는 한 줄 높이로 고정해 두 줄이면 잘린다
+                    modifier = if (wrap) Modifier else Modifier.lineBox(fontSize * 1.2f, fontSize),
                 )
             }
         }

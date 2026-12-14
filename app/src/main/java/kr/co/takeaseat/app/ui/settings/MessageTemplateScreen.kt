@@ -49,7 +49,7 @@ import kr.co.takeaseat.app.ui.theme.TasColors
 import kr.co.takeaseat.app.ui.theme.TasSizes
 
 /**
- * 웹 `/settings/message`(MessageTemplateSection) — 손님에게 보낼 예약 확정·변경·취소 안내의 문구 틀.
+ * 웹 `/settings/message`(MessageTemplateSection) — 손님에게 보낼 예약 확정·변경·취소·전날 안내의 문구 틀.
  * 보내는 일은 사장님이 한다(예약 상세 '손님에게 안내 보내기' → 복사·문자·카카오톡). 규칙은 `domain/MessageTemplate.kt`.
  */
 @Composable

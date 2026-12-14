@@ -69,6 +69,7 @@ fun ToastState.offerReservationMessage(sheet: MessageSheetState, snapshot: Local
         MessageKind.CONFIRM -> "예약을 확정했어요"
         MessageKind.CANCEL -> "예약을 취소했어요"
         MessageKind.CHANGE -> "예약을 바꿨어요"
+        MessageKind.REMIND -> return // 전날 안내는 권하지 않는다(웹과 같다). 보내기 창에서 고를 때만
     }
     show(done, ToastType.Success, ToastAction("안내 보내기", key = "message-$reservationId-${kind.key}") { sheet.open(reservationId, kind) })
 }
@@ -171,6 +172,7 @@ private fun ReservationMessageSheet(snapshot: LocalDbSnapshot, reservationId: In
                 fontSize = TasSizes.SmallFont,
                 minHeight = 30.dp,
                 groupLabel = "안내 종류",
+                wrap = true, // 네 칸이라 큰 글씨에선 좁다
             )
             TasTextArea(label = "보낼 글 (여기서 고쳐도 문구 틀은 그대로예요)", value = text, onValueChange = { text = it }, minLines = 9)
             // 웹 휴대폰 안내 + '문구 틀 바꾸기' 링크(게스트 = 오너)
