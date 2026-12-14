@@ -7,7 +7,7 @@
 
 ---
 
-## 🟡 진행 · 안내 문구 '전날 안내'(remind) (`claude/android-message-remind`, v0.18.0, 2026-12-14 PM 요청)
+## ✅ 완료(PR) · 안내 문구 '전날 안내'(remind) (`claude/android-message-remind`, v0.18.0, 2026-12-14 PM 요청)
 - 왜: 무료 예약 안내 계획 6단계. 웹 0.75.0(tas #357)이 '전날 안내'(remind) 종류를 더했다. 두 앱 설정·보내기 창에 같은 종류.
 - 규칙(웹 `features/messages/template.ts` 그대로): `MessageKind.REMIND("remind", "전날 안내")` 맨 끝, 기본 문구 웹과 글자까지 같다. 값 빈 줄 빼기는 다른 종류와 같다.
   자동 제안 없음(`offerReservationMessage` 에서 REMIND 는 그냥 돌아간다, 자동으로 고르는 곳은 확정·변경·취소만 돌려준다). 보내기 창 종류 탭에서 고를 때만.
@@ -16,6 +16,10 @@
 - 보내기 창 탭 4칸: 360dp 기본·1.3·1.5배 글씨는 한 줄로 맞고, 2배에선 잘려서 `SegmentedTabs(wrap = true)` 로 띄어쓰기에서 두 줄로 내린다(보내기 창만, 다른 탭은 그대로).
 - 영향 파일: `domain/MessageTemplate.kt`·`Models.kt`(주석), `ui/calendar/ReservationMessageSheet.kt`·`CalendarHeader.kt`, `ui/settings/MessageTemplateScreen.kt`(주석), 테스트, `app/build.gradle.kts`.
 - 완료 기준: 단위 테스트·빌드, 에뮬레이터에서 설정 고쳐 저장 → 보내기 창 반영, 되돌리기, 게스트 저장, 서버 저장 실제 탭, 코드리뷰·검증 3회, PR(머지는 PM).
+- 단위 테스트 290개·디버그 빌드 통과. 코드리뷰 3회(별도 리뷰 지적: 두 줄일 때 칸 높이 어긋남 → `IntrinsicSize.Min` 으로 맞춤).
+- 에뮬레이터 실제 탭(Small_Phone 360dp): 게스트 저장 → 앱 다시 켠 뒤 보내기 창 반영 → 되돌리기(게스트 파일 `{}`).
+  로컬 `next dev`(tas main 0.75.0, `takeaseat_perf`) 로그인 뒤 저장 `PATCH /api/store` → DB `remind` 들어감 → 보내기 창 반영 → 되돌리기 뒤 DB `null`(원래 값).
+- 남은 것(별건): 글씨 1.3배 이상에서 보내기 창 '카카오톡으로 보내기' 버튼 글자 잘림(이번 변경 전부터).
 
 ## ✅ 완료(PR) · 예약을 달 단위로 불러오기 (`claude/android-month-load`, v0.17.0, 2026-12-14 PM 요청)
 - 왜: 웹 '달 단위 불러오기' 기획(tas `plan.md`) 10단계. 앱은 `ServerStore.load()` 가 무파라미터 `GET /api/reservations` 로 예약 전부+이력 전부를 받았다.
