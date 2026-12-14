@@ -7,6 +7,30 @@
 
 ---
 
+## 🟡 진행 · 예약을 달 단위로 불러오기 (`claude/android-month-load`, v0.17.0, 2026-12-14 PM 요청)
+- 왜: 웹 '달 단위 불러오기' 기획(tas `plan.md`) 10단계. 앱은 `ServerStore.load()` 가 무파라미터 `GET /api/reservations` 로 예약 전부+이력 전부를 받았다.
+  11단계(서버 전체 응답 제거)가 "앱 어디에도 무파라미터 호출이 없다"를 전제로 한다. 이식 기준은 웹 9단계(tas #355 `calendarStore.ts`).
+- 서버(tas main, 운영 배포, 변경 없음): `GET /api/reservations?from=&to=`(이력 없음) · `?id=`(예약+이력, 없으면 404) · `?customerId=`,
+  `GET /api/reservations/summary?year=[&assigneeId=]` · `?priorVisitsBefore=&to=&mode=[&assigneeId=]` · `?assigneeReservationCount=`,
+  `GET /api/customers/summary`(고객별 건수·최근 시술). `GET /api/customers` 의 `firstVisitDate` 는 서버가 예약으로 계산한다.
+- 규칙(웹과 같다):
+  - 서버 모드 스냅샷의 예약은 받은 달만. 받은 달은 그 달 예약을 서버 값으로 통째로 갈아끼우고, 아직 못 보낸 변경은 그 위에 다시(지금 `ServerStore` 방식).
+  - 달력: 보이는 달(일·월=그 달, 주·3일=걸친 달, 월·연 아래 목록의 달) ±1 + 오늘 달. 받은 달은 다시 안 받는다. 이어진 달은 한 요청.
+    앱만 더하는 것: 오늘~7일 뒤가 걸친 달도 늘 받는다(예약 알림이 7일 창을 스냅샷에서 고른다 — `ReminderScheduler` 는 그대로).
+  - 재조회(앱 복귀·동기화 뒤·병합 뒤·요청 처리 뒤): 받은 달을 비우고 보이는 달만.
+  - 새 예약 저장·예약 날짜 수정은 그 날의 달을 먼저 받은 뒤 겹침 검사. 못 받으면 저장하지 않고 "그 날 예약을 불러오지 못했습니다…"(웹 문구).
+  - 맵에 없는 예약을 열면(알림·적립금 이력·요청) `?id=` 로 날짜를 알아 그 달을 받은 뒤 연다. 상세의 변경 이력은 열 때 `?id=` 로.
+  - 고객 상세·펼친 고객 행·병합 창: `?customerId=` 로 받아 받은 달 값으로 덮어 보인다. 고객 목록 건수·최근 시술: `/api/customers/summary`.
+  - 매출: `?from=&to=` + `priorVisitsBefore`(신규/재방문), 화면 안에서만 들고 있다. 연 보기 달별 건수·매출: `summary?year=`. 담당자 삭제 확인 건수: 서버 건수.
+  - 서비스 수정의 '예정 예약 반영': 서버 모드는 `from=오늘` 로 받아 같은 함수로 계산해 일괄 PUT(웹 8단계와 같다).
+  - "신규" 배지 첫 방문일: 서버 값과 받은 달로 센 값 중 이른 것. 예약을 바꿀 때 첫 방문일을 고객 PUT 으로 써 넣던 것은 뺀다(서버가 계산).
+  - 서버 조회 결과는 쓰기가 서버에 들어간 뒤·재조회 뒤 다시 받는다(`ServerStore.version`).
+  - 게스트는 그대로 전체(기기 파일). 서버 스냅샷은 계정 캐시 파일에만 쓰고 게스트 파일로 가는 길이 없다 — 테스트로 고정.
+- 영향 파일: `data/ServerStore.kt`·`TasStore.kt`, `domain/MonthLoad.kt`(새, 순수 함수), `ui/ServerQueries.kt`(새, 서버 조회를 화면에 묶는 remember 함수 — 그림 부품 아님),
+  `ui/DetailStack.kt`, `ui/calendar/CalendarScreen.kt`·`YearView.kt`·`ReservationCreateSheet.kt`·`ReservationDetailSheet.kt`, `ui/customers/CustomersScreen.kt`·`CustomerDetailSheet.kt`·`CustomerMergeSheet.kt`,
+  `ui/revenue/RevenueScreen.kt`, `ui/settings/AssigneeManageScreen.kt`·`ServiceManageScreen.kt`·`PointManageScreen.kt`, `domain/Revenue.kt`, `app/build.gradle.kts`, 테스트.
+- 완료 기준: 무파라미터 호출 grep 0, 단위 테스트·빌드, 에뮬레이터 + 로컬 웹 서버(`takeaseat_perf`)로 달 넘기기·주 경계·다른 달 겹침·고객 상세·매출·게스트 실제 탭, 첫 로드 요청 수·크기 전후, 코드리뷰·검증 3회, PR(머지는 PM).
+
 ## ✅ 완료(PR) · 캘린더 위 네이버 예약 '지금 동기화' 버튼 + 머리 줄 아이콘 24dp (`claude/android-naver-sync`, v0.16.0, 2026-12-14 PM 요청)
 - 왜: 앱엔 네이버 동기화가 없어 앱만 쓰면 네이버 예약이 안 들어온다(웹은 로그인·정시 자동 + 설정 '지금 동기화'). iOS 도 같은 작업을 따로 한다.
 - 자리(사용자 결정 12-14): 캘린더 머리 알림 종 왼쪽. 네이버(Gmail) 연동한 매장의 오너에게만 보인다. 게스트·멤버는 상태도 안 부른다. 웹엔 머리에 없는 버튼이다(사용자가 정한 예외).
