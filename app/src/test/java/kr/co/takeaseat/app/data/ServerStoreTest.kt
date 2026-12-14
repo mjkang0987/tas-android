@@ -20,6 +20,7 @@ import kr.co.takeaseat.app.domain.deleteReservation
 import kr.co.takeaseat.app.domain.restoreReservation
 import kr.co.takeaseat.app.domain.saveMessageTemplate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -370,5 +371,69 @@ class ServerStoreTest {
         }
         assertEquals(listOf(7), run(loadFails = false))
         assertEquals(emptyList<Int>(), run(loadFails = true))
+    }
+
+    @Test fun `네이버 연동 상태는 한 번만 묻고, 받은 게 있으면 다시 받은 뒤 알리고, 끊겼으면 숨긴다`() {
+        replies["GET api/gmail/status"] = """{"connected":true,"email":"a@b.c"}"""
+        store.loadNaverStatus()
+        store.loadNaverStatus()
+        assertEquals(listOf("GET api/gmail/status"), sent())
+        assertTrue(store.naverConnected.value)
+
+        calls.clear()
+        replies["POST api/naver-booking-sync"] = """{"synced":[],"cancelled":[],"skipped":[],"errors":[]}"""
+        store.syncNaver()
+        assertEquals("새 예약이 없어요.", runBlocking { store.notices.first() })
+        assertEquals(listOf("POST api/naver-booking-sync"), sent()) // 바뀐 게 없으면 다시 받지 않는다
+        assertFalse(store.naverSyncing.value)
+
+        calls.clear()
+        replies["POST api/naver-booking-sync"] = """{"synced":[{"bookingId":"1"}],"cancelled":[],"skipped":[],"errors":[]}"""
+        store.syncNaver()
+        assertEquals("새 예약 1건 받았어요.", runBlocking { store.notices.first() })
+        assertEquals("POST api/naver-booking-sync", sent().first())
+        assertTrue(sent().toString(), sent().any { it.startsWith("GET api/reservations") })
+
+        replies["POST api/naver-booking-sync"] = """{"error":"gmail_not_connected","synced":[],"cancelled":[],"skipped":[],"errors":[]}"""
+        store.syncNaver()
+        assertEquals("Gmail 연동이 끊겼어요. 웹 설정에서 다시 연결해 주세요.", runBlocking { store.errors.first() })
+        assertFalse(store.naverConnected.value)
+
+        store.clear()
+        calls.clear()
+        store.loadNaverStatus()
+        assertEquals(listOf("GET api/gmail/status"), sent()) // 로그아웃 뒤엔 다시 묻는다
+    }
+
+    @Test fun `동기화 중에는 다시 보내지 않고, 로그아웃하면 결과를 버린다`() {
+        val gate = kotlinx.coroutines.CompletableDeferred<String>()
+        val s = ServerStore(
+            transport = { path, method, body -> calls += Triple(path, method, body); if (path == "api/naver-booking-sync") gate.await() else "{}" },
+            cacheFile = tempFile(), dispatcher = Dispatchers.Unconfined, confirmed = base,
+        )
+        s.syncNaver()
+        s.syncNaver()
+        assertEquals(listOf("POST api/naver-booking-sync"), sent())
+        assertTrue(s.naverSyncing.value)
+        s.clear()
+        assertFalse(s.naverSyncing.value)
+        gate.complete("""{"synced":[{"bookingId":"1"}],"cancelled":[],"skipped":[],"errors":[]}""")
+        assertEquals(listOf("POST api/naver-booking-sync"), sent()) // 지난 계정 결과로 다시 받지 않는다
+        assertTrue(s.notices.let { ch -> runBlocking { kotlinx.coroutines.withTimeoutOrNull(100) { ch.first() } } } == null)
+    }
+
+    @Test fun `동기화 네트워크 실패는 실패 문구로, 상태 받기 실패는 다음에 다시 묻는다`() {
+        val offline = ServerStore(
+            transport = { path, method, body -> calls += Triple(path, method, body); throw ApiError.Transport(java.io.IOException("offline")) },
+            cacheFile = tempFile(), dispatcher = Dispatchers.Unconfined, confirmed = base,
+        )
+        offline.syncNaver()
+        assertEquals("네트워크 오류가 발생했습니다.", runBlocking { offline.errors.first() })
+        assertFalse(offline.naverSyncing.value)
+        calls.clear()
+        offline.loadNaverStatus()
+        offline.loadNaverStatus()
+        assertEquals(listOf("GET api/gmail/status", "GET api/gmail/status"), sent())
+        assertFalse(offline.naverConnected.value)
     }
 }
