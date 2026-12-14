@@ -7,6 +7,27 @@
 
 ---
 
+## ✅ 완료(PR) · 캘린더 위 네이버 예약 '지금 동기화' 버튼 + 머리 줄 아이콘 24dp (`claude/android-naver-sync`, v0.16.0, 2026-12-14 PM 요청)
+- 왜: 앱엔 네이버 동기화가 없어 앱만 쓰면 네이버 예약이 안 들어온다(웹은 로그인·정시 자동 + 설정 '지금 동기화'). iOS 도 같은 작업을 따로 한다.
+- 자리(사용자 결정 12-14): 캘린더 머리 알림 종 왼쪽. 네이버(Gmail) 연동한 매장의 오너에게만 보인다. 게스트·멤버는 상태도 안 부른다. 웹엔 머리에 없는 버튼이다(사용자가 정한 예외).
+- 서버(tas main, 변경 없음, 둘 다 오너만·Bearer): `GET /api/gmail/status` → `{connected, email}`, `POST /api/naver-booking-sync` → `{error?, synced[], cancelled[], skipped[], errors[]}`.
+- 연결 상태는 캘린더에 들어올 때(로그인 직후 첫 화면 포함) 한 번 받아 `ServerStore` 에 둔다. 못 받으면 다음에 들어올 때 다시, 로그아웃하면 지운다. 동기화가 `gmail_not_connected` 면 버튼을 숨긴다.
+- 누르면 버튼 자리에 도는 표시 → 결과 토스트. 도는 중 표시는 `ServerStore.naverSyncing` 이라 회전·탭 이동으로 화면이 다시 만들어져도 두 번 보내지 않는다(서버는 겹쳐 돌면 번호가 부딪친다).
+  바뀐 게 있으면 매장 잠금 안에서 다시 받은 뒤 알린다. 결과는 `notices`(성공)·`errors`(실패) 로 보내 화면이 다시 만들어져도 토스트가 남는다. 로그아웃하면 그 전 결과는 버린다.
+  문구: "새 예약 N건·취소 N건 받았어요." / "새 예약이 없어요." / "Gmail 연동이 만료됐어요. 웹 설정에서 다시 연결해 주세요." / 끊김 / 메일 일부 못 읽음 / 네트워크·서버 실패.
+- 머리 줄 아이콘(PM 12-14, 사용자 "종 같은 버튼 이미지가 작다"): 종·돋보기·동기화·‹ ›·넓은 화면 메뉴 펼치기 그림을 `TasSizes.HeaderIcon`(24) 하나로. 누르는 자리 48 그대로.
+  날짜 옆 펼침 화살표(16)·탭바·'+ 예약' 알약은 그대로. 고객·설정·매출 머리(폰)엔 아이콘 버튼이 없어 바뀐 게 없다.
+- 부품: 종·돋보기·동기화가 같은 겉모양이라 `HeaderIconButton`(CalendarHeader.kt) 하나로 모았다. 동기화 버튼은 그 위에 도는 표시만 더한 얇은 래퍼.
+  넓은 화면 한 줄 기준 `ONE_ROW_MIN` 600 → 640(동기화 버튼 48 몫).
+- 영향 파일: `domain/NaverSync.kt`(새), `data/ServerStore.kt`, `ui/calendar/CalendarHeader.kt`·`CalendarScreen.kt`·`CustomerSearch.kt`·`NotificationCenter.kt`, `ui/nav/AsideMenu.kt`, `ui/theme/TasTokens.kt`, `app/build.gradle.kts`, 테스트.
+- 검증: 코드리뷰 3회(독립 에이전트) · 단위 테스트(결과 → 문구, 노출 조건, 한 번만 묻기, 다시 받기, 중복 누름, 로그아웃 뒤 결과 버림, 네트워크 실패) ·
+  에뮬레이터 Small_Phone + 목 서버(로컬, 운영 호출 없음) 실제 탭: 오너 버튼 보임 → 누름 → 도는 표시·두 번 눌러도 POST 한 번 → "새 예약 1건·취소 1건 받았어요" → 다시 받아 14:00 예약 생김 ·
+  "새 예약이 없어요" · 만료 · 서버 500 · 끊김 → 버튼 사라짐 · 멤버(staff) 버튼 없고 상태 호출도 없음 · 게스트 버튼 없음 · 24dp 전후·어두운 화면·넓은 화면.
+  스크린샷: side-session-notes `android-naver-sync-shots`.
+- 못 본 것: 진짜 서버·Gmail 로 동기화(운영 호출 금지라 목 응답만), TalkBack 낭독, 회전 중 동기화(코드·리뷰로만).
+  '전' 캡처는 에뮬레이터 화면 밀도가 '후'와 다르다(중간에 밀도를 기본값으로 되돌렸다).
+- 남은 것: 같은 계정으로 로그아웃·재로그인을 동기화 도중에 하면 서버에서 두 번 돌 수 있다(드묾). 동기화가 30초(앱 읽기 제한)를 넘기면 네트워크 오류로 보이지만 서버는 끝까지 한다.
+
 ## ✅ 완료(PR) · 새 예약 저장 직후 '안내 보내기' 제안 (`claude/android-create-confirm-offer`, v0.15.0, 2026-12-10 PM 요청)
 - '예약 안내 무료 유지' 기획(tas PR #338 plan.md) 3단계. 웹 #346(v0.70.0)과 같은 규칙: 새 예약을 저장하면 "예약을 저장했어요 [안내 보내기]" 토스트(8초), 버튼은 확정 문구가 채워진 보내기 창.
 - 판정 `domain/MessageTemplate.kt` `shouldOfferConfirmOnCreate` — 번호 없음·지난 날짜(오늘 기준, 저장한 때의 오늘)·네이버 예약·확정 전 상태·지운 고객은 권하지 않는다.
@@ -85,7 +106,7 @@
 | SNS 연동 | ✅ | ❌ | ❌ | 계정·사장. ⏸ 서버 Bearer 대기. 서버 tas #329 에서 PKCE 로 바뀜: 앱이 verifier → `POST /api/account/link {provider, app, challenge=base64url(sha256(verifier))}` → 받은 주소를 웹 로그인 창으로 → 콜백 `…://auth/callback?link_result=…`(실패 `error=link_failed·link_expired`) → `POST /api/account/link-confirm {result, verifier}`(Bearer) 200 연결·409 다른 계정에 연결됨. 자세히는 hair_reservations plan.md 맨 위 |
 | 닉네임 수정 | ✅ | ❌ | ❌ | 계정. ⏸ 서버 Bearer 대기 |
 | 매장 바꾸기(여러 매장) | ✅ | ❌ | ❌ | 서버 수정 필요(`user/stores` 쿠키 전용) |
-| 네이버 예약 연동 | ✅ | - | - | 하지 않음 |
+| 네이버 예약 연동(연결·해제) | ✅ | - | - | 웹 설정에서. 앱은 캘린더 머리 '지금 동기화'만(v0.16.0, 2026-12-14) |
 | 계정 관리: 정보·로그아웃·탈퇴 | ✅ | ✅ | ✅ | 계정 |
 | 로그인(구글·카카오·네이버·초대 코드)·게스트 시작 | ✅ | ✅ | ✅ | |
 | **게스트 약관 동의 화면** | ✅ | ✅ | 🟡 PR | G |
