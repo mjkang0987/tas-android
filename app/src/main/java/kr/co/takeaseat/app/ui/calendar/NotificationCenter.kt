@@ -57,12 +57,13 @@ import kr.co.takeaseat.app.ui.components.hexColor
 import kr.co.takeaseat.app.ui.components.svgLineIcon
 import kr.co.takeaseat.app.ui.settings.ConfirmSheet
 import kr.co.takeaseat.app.ui.theme.TasColors
+import kr.co.takeaseat.app.ui.components.lineBox
 import kr.co.takeaseat.app.ui.theme.TasShapes
 import kr.co.takeaseat.app.ui.theme.TasSizes
 
 /**
  * 웹 헤더 알림 종(`NotificationCenter` 버튼) — 32 투명 버튼, 진회색 종.
- * 처리할 일은 빨간 숫자(9 넘으면 9+), 곧 시작하는 예약만 있으면 보라 점.
+ * 처리할 일은 빨간 숫자 배지(9 넘으면 9+), 곧 시작하는 예약만 있으면 보라 점.
  */
 @Composable
 fun NotificationBell(count: Int, dot: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -74,20 +75,28 @@ fun NotificationBell(count: Int, dot: Boolean, onClick: () -> Unit, modifier: Mo
     HeaderIconButton(label, onClick, modifier) {
         Icon(bellIcon, contentDescription = null, tint = TasColors.DarkGray, modifier = Modifier.size(TasSizes.HeaderIcon))
         if (count > 0) {
-            Text(
-                if (count > 9) "9+" else "$count",
-                color = TasColors.White,
-                fontSize = TasSizes.TinyFont,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
+            // 24 종에 맞춘 배지(사용자 2026-12-14): 원 18, 글자 11 굵게. '9+'처럼 넓어지면 알약으로 늘어난다(웹 상한 9+ 그대로)
+            Box(
+                Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = (-2).dp, y = 2.dp)
-                    .background(TasColors.DangerFill, CircleShape)
+                    .heightIn(min = 18.dp)
+                    .widthIn(min = 18.dp)
+                    .background(TasColors.DangerFill, TasShapes.Chip)
                     .padding(horizontal = 4.dp),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (count > 9) "9+" else "$count",
+                    color = TasColors.White,
+                    fontSize = TasSizes.XSmallFont,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier.lineBox(TasSizes.XSmallFont * 1.2f, TasSizes.XSmallFont),
+                )
+            }
         } else if (dot) {
-            // 웹은 --brand-fill. 어두운 화면에선 진한 보라가 바탕에 묻혀 '곧 시작' 태그 글자색(밝아짐)을 쓴다 — iOS 와 같다.
-            Box(Modifier.align(Alignment.TopEnd).offset(x = (-6).dp, y = 6.dp).size(8.dp).background(TasColors.Brand, CircleShape))
+            // 웹은 --brand-fill. 어두운 화면에선 진한 보라가 바탕에 묻혀 '곧 시작' 태그 글자색(밝아짐)을 쓴다. iOS 와 같다.
+            Box(Modifier.align(Alignment.TopEnd).offset(x = (-3).dp, y = 3.dp).size(10.dp).background(TasColors.Brand, CircleShape))
         }
     }
 }
