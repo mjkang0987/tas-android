@@ -9,6 +9,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import kr.co.takeaseat.app.domain.Reservation
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.buildServiceColorMap
 import kr.co.takeaseat.app.data.ServerStore
@@ -54,11 +55,16 @@ fun DetailSheets(store: TasStore, stack: DetailStack) {
             if (entry.startsWith("c")) {
                 CustomerDetailSheet(store, id, onReservationClick = { stack.openReservation(it.id) }, onDismiss = { stack.close(entry) })
             } else {
-                val r = snapshot.reservations.firstOrNull { it.id == id }
-                if (r == null) {
+                val found = snapshot.reservations.firstOrNull { it.id == id }
+                // 서버 모드: 재조회로 그 달이 빠져도 다시 찾는 동안 마지막 모습을 그대로 둔다(고치던 칸이 날아가지 않게)
+                val lastSeen = remember { arrayOfNulls<Reservation>(1) } // 그리기용 상태가 아니라 기억만
+                if (found != null) lastSeen[0] = found
+                val r = found ?: lastSeen[0].takeIf { store.partial }
+                if (found == null) {
                     // 서버 모드는 받은 달 밖 예약일 수 있다 — 그 달을 받아 본 뒤에도 없으면(지워짐·못 받음) 닫는다
                     LaunchedEffect(entry) { if ((store as? ServerStore)?.findReservation(id) != true) stack.close(entry) }
-                } else {
+                }
+                if (r != null) {
                     ReservationDetailSheet(
                         store = store,
                         reservation = r,
