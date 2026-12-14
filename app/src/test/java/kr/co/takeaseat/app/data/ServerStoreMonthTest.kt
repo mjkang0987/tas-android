@@ -137,4 +137,46 @@ class ServerStoreMonthTest {
         val cached = GuestStore.json.decodeFromString(LocalDbSnapshot.serializer(), cache.readText())
         assertEquals(listOf(1), cached.reservations.map { it.id }) // 계정 캐시엔 받은 달만
     }
+
+    @Test fun `재조회가 못 보낸 변경보다 먼저 잠금을 잡아도 그 변경이 기댄 달은 다시 받아 변경을 보낸다`() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var hold = false
+        val far = r(9, "2027-06-10")
+        val s = ServerStore(
+            transport = { path, method, _ ->
+                calls += "$method $path"
+                if (hold && path == "api/services") gate.await()
+                if (path == "api/reservations?from=2027-06-01&to=2027-06-30") body(far) else "{}"
+            },
+            cacheFile = File.createTempFile("account", ".json").apply { deleteOnExit(); delete() },
+            dispatcher = Dispatchers.Unconfined,
+            confirmed = LocalDbSnapshot(reservations = listOf(far)), loadedMonths = setOf("2027-06"), today = { today },
+        )
+        hold = true
+        s.refresh(force = true) // 서버 읽기에서 멈춘 채 잠금을 쥐고 있다
+        s.update { it.copy(reservations = it.reservations.map { x -> x.copy(memo = "고침") }) } // 보내기는 잠금 뒤에 줄 선다
+        calls.clear()
+        gate.complete(Unit)
+        assertTrue(calls.contains("GET api/reservations?from=2027-06-01&to=2027-06-30"))
+        assertTrue(calls.contains("PUT api/reservations"))
+        assertEquals("고침", s.snapshot.value.reservations.single { it.id == 9 }.memo)
+    }
+
+    @Test fun `받은 달인데 스냅샷에 없는 예약(다른 기기가 넣음)은 단건 응답을 바로 넣는다`() {
+        store.refresh(force = true)
+        replies["GET api/reservations?id=8"] = """{"reservation":${GuestStore.json.encodeToString(Reservation.serializer(), r(8, "2026-12-20"))},"history":[]}"""
+        calls.clear()
+        assertTrue(runBlocking { store.findReservation(8) })
+        assertEquals(listOf("GET api/reservations?id=8"), reservationGets()) // 12월은 다시 받지 않는다
+    }
+
+    @Test fun `서비스 저장이 실패하면 예약에 퍼뜨리지 않는다`() {
+        store.refresh(force = true)
+        fail = true
+        var applied = -1
+        store.updateServiceEverywhere("커트", ServiceItem("커트2", 60, "커트", 20000)) { applied = it }
+        assertEquals(0, applied)
+        assertFalse(calls.contains("PUT api/reservations"))
+        assertFalse(calls.contains("GET api/reservations?from=2026-12-14"))
+    }
 }

@@ -187,6 +187,7 @@ class ServerStore(
         loadedAt = 0
         _loadedMonths.value = emptySet()
         visible = listOf(monthOf(today().toDateKey()))
+        _version.value++ // 화면이 들고 있던 서버 조회를 버리게
         while (_errors.tryReceive().isSuccess) Unit // 지난 계정의 실패 문구를 다음 로그인에 띄우지 않게
         while (_notices.tryReceive().isSuccess) Unit
     }
@@ -324,7 +325,8 @@ class ServerStore(
         val assignees = get("api/assignees", AssigneesBody.serializer())
         val store = get("api/store", StoreBody.serializer())
         // 받은 달을 비우고 보이는 달(±1·오늘·알림 창)만 — 무파라미터 전체 조회는 쓰지 않는다(서버가 곧 없앤다)
-        val months = monthsToLoad(visible, today())
+        // 아직 못 보낸 변경이 건드린 예약의 달도 — 빠지면 그 변경이 기댈 예약이 없어 소리 없이 버려진다
+        val months = (monthsToLoad(visible, today()) + pendingMonths()).distinct().sorted()
         val reservations = monthRuns(months).flatMap { get("api/reservations?${monthRunQuery(it)}", ReservationsBody.serializer()).reservations }
         val customers = get("api/customers", CustomersBody.serializer())
         val server = LocalDbSnapshot(
@@ -451,6 +453,18 @@ class ServerStore(
         }
     }
 
+    /** 못 보낸 변경이 바꾼·넣은·지운 예약의 달(기준과 화면을 비교). */
+    private fun pendingMonths(): List<String> {
+        val confirmed = base ?: return emptyList()
+        if (ops.isEmpty()) return emptyList()
+        val before = confirmed.reservations.associateBy { it.id }
+        val now = _snapshot.value.reservations
+        val nowIds = now.mapTo(HashSet()) { it.id }
+        return (now.filter { before[it.id] != it } + confirmed.reservations.filter { it.id !in nowIds } +
+            now.mapNotNull { r -> before[r.id]?.takeIf { it != r } })
+            .map { monthOf(it.date) }.distinct()
+    }
+
     // ---- 달 단위 불러오기(웹 calendarStore ensureMonths·ensureDateMonths·reloadVisibleMonths) ----
 
     /**
@@ -510,7 +524,17 @@ class ServerStore(
             report(e)
             return false
         }
-        ensureDates(listOf(found.date))
+        if (!ensureDates(listOf(found.date))) return false
+        // 그 달을 이미 받았는데 없다 — 받은 뒤 다른 기기·온라인 예약·네이버 동기화가 넣은 것. 기준에 바로 넣는다
+        if (_snapshot.value.reservations.none { it.id == id }) scope.async {
+            lock.withLock {
+                val confirmed = base ?: return@withLock
+                if (confirmed.reservations.none { it.id == id } && monthOf(found.date) in _loadedMonths.value) {
+                    base = confirmed.copy(reservations = confirmed.reservations + found)
+                    set(ops.fold(base!!) { s, op -> op(s) })
+                }
+            }
+        }.await()
         return _snapshot.value.reservations.any { it.id == id }
     }
 
@@ -553,6 +577,8 @@ class ServerStore(
             lock.withLock {
                 if (ops.isNotEmpty()) drain()
                 if (at != epoch) return@launch
+                // 서비스 저장이 실패했으면(drain 이 알리고 되돌렸다) 예약에 퍼뜨리지 않는다 — 카탈로그에 없는 이름이 남는다
+                if (base?.services?.contains(updated) != true) { onDone(0); return@launch }
                 try {
                     val todayKey = today().toDateKey()
                     val rows = get("api/reservations?from=$todayKey", ReservationsBody.serializer()).reservations
