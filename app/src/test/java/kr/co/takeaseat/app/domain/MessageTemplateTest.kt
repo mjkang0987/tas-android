@@ -75,11 +75,21 @@ class MessageTemplateTest {
     }
 
     @Test fun `저장 - 앱이 모르는 종류는 값 그대로 남긴다`() {
-        val server = LocalDbSnapshot(messageTemplates = mapOf("remind" to "  내일 {고객명}님 예약  ", "change" to "변경"))
+        val server = LocalDbSnapshot(messageTemplates = mapOf("thanks" to "  {고객명}님 감사해요  ", "change" to "변경"))
         val saved = saveMessageTemplate(server, MessageKind.CONFIRM, "확정")
-        assertEquals(mapOf("remind" to "  내일 {고객명}님 예약  ", "change" to "변경", "confirm" to "확정"), saved.messageTemplates)
+        assertEquals(mapOf("thanks" to "  {고객명}님 감사해요  ", "change" to "변경", "confirm" to "확정"), saved.messageTemplates)
         val reset = saveMessageTemplate(saved, MessageKind.CHANGE, DEFAULT_MESSAGE_TEMPLATES.getValue(MessageKind.CHANGE))
-        assertEquals(mapOf("remind" to "  내일 {고객명}님 예약  ", "confirm" to "확정"), reset.messageTemplates)
+        assertEquals(mapOf("thanks" to "  {고객명}님 감사해요  ", "confirm" to "확정"), reset.messageTemplates)
+    }
+
+    @Test fun `전날 안내 - 종류 끝에 있고 고치기·되돌리기가 다른 종류와 같다`() {
+        assertEquals(listOf("confirm", "change", "cancel", "remind"), MessageKind.entries.map { it.key })
+        assertEquals("전날 안내", MessageKind.REMIND.label)
+        val text = fillMessageTemplate(templateFor(emptyMap(), MessageKind.REMIND), mapOf("매장명" to "피카헤어", "고객명" to "김민지", "날짜" to "12월 5일(토)", "시간" to "14:00", "서비스" to "커트"))
+        assertEquals("[피카헤어] 김민지님, 내일 예약을 알려 드려요.\n일시: 12월 5일(토) 14:00\n서비스: 커트\n일정이 바뀌면 미리 알려 주세요. 내일 뵐게요.", text)
+        val saved = saveMessageTemplate(LocalDbSnapshot(messageTemplates = mapOf("thanks" to "t")), MessageKind.REMIND, "내일 {시간}")
+        assertEquals(mapOf("thanks" to "t", "remind" to "내일 {시간}"), saved.messageTemplates)
+        assertEquals(mapOf("thanks" to "t"), saveMessageTemplate(saved, MessageKind.REMIND, DEFAULT_MESSAGE_TEMPLATES.getValue(MessageKind.REMIND)).messageTemplates)
     }
 
     // 웹 template.test.ts `shouldOfferConfirmOnCreate`

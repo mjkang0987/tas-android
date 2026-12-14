@@ -10,6 +10,7 @@ enum class MessageKind(val key: String, val label: String) {
     CONFIRM("confirm", "예약 확정"),
     CHANGE("change", "예약 변경"),
     CANCEL("cancel", "예약 취소"),
+    REMIND("remind", "전날 안내"),
 }
 
 const val MESSAGE_TEMPLATE_MAX_LENGTH = 1000
@@ -18,13 +19,14 @@ val DEFAULT_MESSAGE_TEMPLATES: Map<MessageKind, String> = mapOf(
     MessageKind.CONFIRM to "[{매장명}] {고객명}님, 예약이 확정되었어요.\n일시: {날짜} {시간}\n서비스: {서비스}\n담당: {담당자}\n예약 조회: {예약 조회 링크}\n방문을 기다릴게요. 감사합니다.",
     MessageKind.CHANGE to "[{매장명}] {고객명}님, 예약이 변경되었어요.\n바뀐 일시: {날짜} {시간}\n서비스: {서비스}\n담당: {담당자}\n예약 조회: {예약 조회 링크}\n확인 부탁드려요. 감사합니다.",
     MessageKind.CANCEL to "[{매장명}] {고객명}님, {날짜} {시간} 예약이 취소되었어요.\n다음에 또 찾아 주세요. 감사합니다.",
+    MessageKind.REMIND to "[{매장명}] {고객명}님, 내일 예약을 알려 드려요.\n일시: {날짜} {시간}\n서비스: {서비스}\n담당: {담당자}\n예약 조회: {예약 조회 링크}\n일정이 바뀌면 미리 알려 주세요. 내일 뵐게요.",
 )
 
 val MESSAGE_VARIABLES = listOf("고객명", "날짜", "시간", "서비스", "담당자", "매장명", "예약 조회 링크")
 
 private val VARIABLE_PATTERN = Regex("\\{(" + MESSAGE_VARIABLES.joinToString("|") { Regex.escape(it) } + ")\\}")
 
-/** 사장님이 고친 종류만 담긴다(키는 웹과 같은 confirm·change·cancel). 없으면 기본 문구 */
+/** 사장님이 고친 종류만 담긴다(키는 웹과 같은 confirm·change·cancel·remind). 없으면 기본 문구 */
 fun templateFor(templates: Map<String, String>, kind: MessageKind): String =
     templates[kind.key] ?: DEFAULT_MESSAGE_TEMPLATES.getValue(kind)
 

@@ -69,6 +69,7 @@ fun ToastState.offerReservationMessage(sheet: MessageSheetState, snapshot: Local
         MessageKind.CONFIRM -> "예약을 확정했어요"
         MessageKind.CANCEL -> "예약을 취소했어요"
         MessageKind.CHANGE -> "예약을 바꿨어요"
+        MessageKind.REMIND -> return // 전날 안내는 권하지 않는다(웹과 같다). 보내기 창에서 고를 때만
     }
     show(done, ToastType.Success, ToastAction("안내 보내기", key = "message-$reservationId-${kind.key}") { sheet.open(reservationId, kind) })
 }

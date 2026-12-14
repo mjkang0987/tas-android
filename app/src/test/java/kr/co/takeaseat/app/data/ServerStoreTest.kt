@@ -235,9 +235,9 @@ class ServerStoreTest {
     }
 
     @Test fun `안내 문구 PATCH 에 앱이 모르는 종류도 실어 보낸다`() {
-        val prev = base.copy(messageTemplates = mapOf("remind" to "내일 예약"))
+        val prev = base.copy(messageTemplates = mapOf("thanks" to "감사해요"))
         push(prev, saveMessageTemplate(prev, MessageKind.CONFIRM, "확정됐어요"))
-        assertEquals("{\"messageTemplates\":{\"remind\":\"내일 예약\",\"confirm\":\"확정됐어요\"}}", calls[0].third)
+        assertEquals("{\"messageTemplates\":{\"thanks\":\"감사해요\",\"confirm\":\"확정됐어요\"}}", calls[0].third)
     }
 
     @Test fun `안내 문구는 PATCH, 지각 알림 기준은 서버에 안 보낸다`() {
