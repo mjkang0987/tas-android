@@ -37,6 +37,8 @@ data class Reservation(
     val naverBookingUrl: String? = null,
     val naverDeposit: Int? = null,
     val channel: String? = null,
+    /** 손님 안내 보냄 표시(웹 noticeSent, `domain/NoticeSent.kt`). 키는 안내 종류 — 앱이 모르는 종류도 지우지 않고 남긴다 */
+    val noticeSent: Map<String, NoticeSentEntry>? = null,
 )
 
 @Serializable

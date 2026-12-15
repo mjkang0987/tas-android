@@ -7,6 +7,27 @@
 
 ---
 
+## ✅ 완료(PR) · 안내 보냄 표시(noticeSent) (`claude/android-notice-sent`, v0.19.0, 2026-12-15 PM 요청)
+- 왜: 무료 예약 안내 계획 8단계. 웹 0.77.0(tas #361)이 보내기 창 버튼 누른 기록을 `Reservation.noticeSentJson` 에 남기고 상세에 보인다. 두 앱도 같은 API로 기록·표시. 9단계 이후 '아직 안 보낸 손님' 거르기에 쓰인다.
+- 계약(웹 `features/messages/noticeSent.ts`·`server/api/reservations-notice.ts`, 읽기만): 예약 `noticeSent?: {confirm|change|cancel|remind: {at, via: sms|kakao|copy}}`, 없으면 키 없음.
+  `POST /api/reservations/notice {id, kind, via}` · `DELETE {id, kind}` → `{noticeSent}`(남은 전체, 없으면 null). 예약 PUT 은 이 칸을 쓰지 않는다.
+- 규칙:
+  - 모델: `Reservation.noticeSent: Map<String, NoticeSentEntry>?`(키·via 모두 문자열) — 앱이 모르는 종류·길도 그대로 남는다(5단계 원칙).
+  - 기록: 보내기 창 복사(copy)·문자(sms, 문자 앱이 없어 복사하면 copy)·카카오톡(kakao, 실패해 복사하면 copy). 토스트에 "… {확정 안내} 보냄 표시를 남겼어요." 를 붙인다.
+    서버: `TasStore.setNoticeSent` → 보내기 잠금 안에서 POST/DELETE, 응답값으로 그 예약 `noticeSent` 를 바꾼다(확인 상태·화면 둘 다). 실패는 "보냄 표시를 저장하지 못했어요. 다시 시도해 주세요." 토스트만, 보내기는 막지 않는다.
+    게스트: 기기 시각으로 스냅샷에 바로 쓴다(웹 게스트와 같은 모양, migrate-local 이 옮긴다).
+  - 상세: 웹 `noticeLines` 이식. 기록된 종류는 모두, 기록이 없어도 다가오는 활성·비네이버 예약은 확정·전날 안내 "아직 안 보냄". '손님에게 안내 보내기' 버튼 아래. 줄이 좁으면 '보냄 취소'가 다음 줄로.
+  - 되돌리기: '보냄 취소' → 확인 창(기존 `ConfirmSheet`) "보냄 표시를 지울까요?" → DELETE → "… 보냄 표시를 지웠어요." / 실패 토스트.
+  - 날짜·시간을 바꿔도 표시는 남는다(수정은 `copy()` 라 그대로). 예약 diff 비교에서 `noticeSent` 는 빼서 예약 PUT 이 나가지 않게.
+- 영향 파일: `domain/Models.kt`, `domain/NoticeSent.kt`(새, 순수 함수), `data/TasStore.kt`·`ServerStore.kt`, `ui/calendar/ReservationMessageSheet.kt`·`ReservationDetailView.kt`·`ReservationDetailSheet.kt`, 테스트, `app/build.gradle.kts`.
+- 완료 기준: 단위 테스트·빌드, 에뮬레이터(게스트 + 로컬 서버) 기록·표시·되돌리기, 다크·글씨 1.3/2.0배, 코드리뷰·검증 3회, PR(머지는 PM).
+- 단위 테스트 304개·디버그 빌드 통과. 리뷰 3회에서 고친 것: 저장 전 새 예약(음수 번호)은 먼저 보내 서버 번호로(다시 쓰이는 임시 번호는 누른 뒤 처음 저장된 것만) · 로그아웃 뒤엔 보내지 않기 · 목록 TalkBack 멈춤 빼기.
+- 에뮬레이터 실제 탭(Small_Phone 360dp, 로컬 `next dev` tas main 0.77.0 + `takeaseat_perf`, 서명 code 딥링크 로그인): 복사·문자·카카오톡 → DB copy/sms/kakao, 재시작 뒤 서버 값,
+  보냄 취소 DELETE, 시간 10:00→19:00 변경은 PUT 한 번·표시 유지, 다크·1.3/2.0배(2.0에서 보냄 취소 다음 줄), 게스트 기록·재시작 유지·되돌리기, 완료·취소 예약 빈 줄 없음.
+  DB 는 되돌림(표시 0건, 시간·이력 원래대로). 스크린샷 side-session-notes `android-notice-sent-shots`.
+- 웹과 다르게 둔 것: 표시는 서버 응답 뒤에 바뀐다(웹은 먼저 바꾸고 실패면 되돌림) · 카카오톡이 없어 공유 창이 열리면 무엇을 골랐는지 몰라 kakao 로 남긴다.
+- 남은 것: 저장 실패 때 "…남겼어요." 토스트 뒤에 실패 토스트가 따로 뜬다(웹과 같다).
+
 ## ✅ 완료(PR) · 안내 문구 '전날 안내'(remind) (`claude/android-message-remind`, v0.18.0, 2026-12-14 PM 요청)
 - 왜: 무료 예약 안내 계획 6단계. 웹 0.75.0(tas #357)이 '전날 안내'(remind) 종류를 더했다. 두 앱 설정·보내기 창에 같은 종류.
 - 규칙(웹 `features/messages/template.ts` 그대로): `MessageKind.REMIND("remind", "전날 안내")` 맨 끝, 기본 문구 웹과 글자까지 같다. 값 빈 줄 빼기는 다른 종류와 같다.

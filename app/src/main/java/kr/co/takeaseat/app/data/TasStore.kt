@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kr.co.takeaseat.app.BuildConfig
 import kr.co.takeaseat.app.domain.LocalDbSnapshot
+import kr.co.takeaseat.app.domain.MessageKind
+import kr.co.takeaseat.app.domain.markNoticeLocally
 
 /**
  * 화면이 읽고 쓰는 매장 데이터 — 게스트는 기기 파일([GuestStore]), 계정은 서버([ServerStore]).
@@ -25,6 +27,15 @@ interface TasStore {
         val before = snapshot.value.reservations.mapTo(HashSet()) { it.id }
         update(transform)
         snapshot.value.reservations.firstOrNull { it.id !in before }?.let { onSaved(it.id) }
+    }
+
+    /**
+     * 안내 보냄 표시 — [via](sms·kakao·copy)로 그 종류를 기록하거나, null 이면 지운다. 저장됐으면 true.
+     * 게스트는 기기 시각으로 바로, 서버는 `/api/reservations/notice` 응답값으로 바꾼다(실패 문구는 [errors]).
+     */
+    suspend fun setNoticeSent(reservationId: Int, kind: MessageKind, via: String?): Boolean {
+        update { markNoticeLocally(it, reservationId, kind, via) }
+        return true
     }
 
     /** 저장 실패 문구 — 화면이 토스트로 띄운다. 게스트는 없다. */
