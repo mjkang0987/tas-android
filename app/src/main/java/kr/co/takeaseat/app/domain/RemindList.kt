@@ -91,3 +91,24 @@ fun noticeListTitle(date: String, today: LocalDate): String = when (date) {
     today.toString() -> "오늘 예약 안내"
     else -> "예약 안내"
 }
+
+/** 안내 알림 두 가지(앱 기기 알림): 전날 저녁은 내일 예약, 당일 아침은 오늘 예약 */
+enum class NoticeAlertSlot(val daysAhead: Long) { EVE(1), MORNING(0) }
+
+fun NoticeAlerts.of(slot: NoticeAlertSlot): NoticeAlert = if (slot == NoticeAlertSlot.EVE) eve else morning
+
+/** 당일 아침 알림 대상(12단계): 그 날 대상 중 전날 안내를 안 보냈고 아직 시작 전인 것 */
+fun morningPending(targets: List<Reservation>, now: LocalDateTime): List<Reservation> {
+    val today = now.toLocalDate().toString()
+    val hm = "%02d:%02d".format(Locale.ROOT, now.hour, now.minute)
+    return targets.filter {
+        it.noticeSent?.get(MessageKind.REMIND.key) == null && (it.date > today || (it.date == today && it.startTime > hm))
+    }
+}
+
+/** 알림이 울릴 때 띄울 제목. 꺼져 있거나 시각 전이거나 보낼 것이 없으면 null(안 띄움) */
+fun noticeAlertTitle(slot: NoticeAlertSlot, alert: NoticeAlert, targets: List<Reservation>, now: LocalDateTime): String? = when (slot) {
+    NoticeAlertSlot.EVE -> remindProgress(targets).takeIf { shouldAlertRemind(alert, now, it) }?.let { remindAlertLabel(it).removeSuffix(" ›") }
+    NoticeAlertSlot.MORNING -> morningPending(targets, now).size.takeIf { shouldAlertRemind(alert, now, RemindProgress(it, 0)) }
+        ?.let { "오늘 예약 중 안내 안 한 ${it}건" }
+}

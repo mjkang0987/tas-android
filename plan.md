@@ -7,7 +7,7 @@
 
 ---
 
-## 🟡 진행 · 전날 안내 알림(안내 10단계) (`claude/android-eve-alert`, v0.20.0, 2026-12-15 PM 요청)
+## 🟡 진행 · 전날 안내 알림(안내 10단계) + 당일 아침 알림(12단계) (`claude/android-eve-alert`, v0.20.0, 2026-12-15 PM 요청)
 - 왜: 무료 예약 안내 기획(tas `plan.md` 안 2·위험 5·7·결정 3·4) 10단계. 웹 9단계(tas #363 v0.78.0)가 전날 목록·배너·설정을 넣었다. 안드로이드는 기기 알림으로 띄운다.
 - 기준(웹 읽기만): `features/messages/remindList.ts`(규칙·테스트), `NoticeListLayer.tsx`(목록), `MessageTemplateSection.tsx` `NoticeAlertsCard`(설정), `RemindBanner.tsx`·`NotificationCenter.tsx`(배너·종), `server/api/store.ts`(`noticeAlerts`).
 - 규칙(웹 그대로 이식, `domain/RemindList.kt` 새 순수 파일):
@@ -25,6 +25,9 @@
 - 배너·종(4번 판단): 웹과 같게 넣는다. 앱에도 달력 머리 알림 종 시트가 있어 구조가 같다. 달력 위 한 줄 "내일 예약 N건, 안내 보내기 ›"(설정 시각 이후, 안 보낸 것 있을 때, ✕ 는 그날 안 뜸, 처음 한 번 "설정에서 끌 수 있어요"),
   종 시트 '전체'에 "전날 안내" 칸(숫자·점엔 안 넣음). 기기 알림을 놓쳐도 앱을 열면 보인다.
 - 영향 파일: `domain/RemindList.kt`(새)·`Models.kt`, `data/ServerStore.kt`·`SessionStore.kt`, `notify/ReminderScheduler.kt`, `MainActivity.kt`, `ui/calendar/NoticeListSheet.kt`(새)·`MessageSend.kt`·`ReservationMessageSheet.kt`·`CalendarScreen.kt`·`NotificationCenter.kt`, `ui/settings/MessageTemplateScreen.kt`, 테스트, `app/build.gradle.kts`.
+- **범위 추가(2026-12-15 PM, 사용자 승인): 12단계 당일 아침 알림도 이 PR.** 설정 `morning` 시각에 매일 한 번 알람(전날과 같은 길, `NoticeAlertSlot`).
+  대상: 오늘 `remindTargets` 중 전날 안내(remind) 안 보냈고 아직 시작 전인 예약(`morningPending`). 0건이면 안 띄움. 알림 "오늘 예약 중 안내 안 한 N건", 누르면 같은 목록을 오늘 날짜로.
+  문구 종류는 일단 remind(웹 12단계 PR 이 나오면 PM 이 규칙·종류를 전해 준다). 채널은 "손님 안내 알림" 하나(`notice_alert`). 배너·종은 전날만(웹 9단계 그대로).
 - 완료 기준: 단위 테스트(규칙·설정 읽기·다음 알람 시각)·빌드, 에뮬레이터에서 설정 저장(게스트·로컬 서버 `takeaseat_perf`), 시각을 가까이 바꿔 알림이 실제로 뜨고 누르면 목록, 문자·카톡·보냄 취소, 리뷰·검증 3회, PR(머지는 PM).
 
 ## ✅ 완료(PR) · 안내 보냄 표시(noticeSent) (`claude/android-notice-sent`, v0.19.0, 2026-12-15 PM 요청)

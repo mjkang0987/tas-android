@@ -186,7 +186,7 @@ private data class AlertRow(val label: String, val hint: String, val get: (Notic
 
 private val ALERT_ROWS = listOf(
     AlertRow("전날 안내 알림", "이 시각에 휴대폰 알림이 오고, 달력 위·알림 종에 \"내일 예약 N건, 안내 보내기\"가 떠요.", { it.eve }, { a, v -> a.copy(eve = v) }),
-    AlertRow("당일 아침 알림", "전날 못 보낸 오늘 예약을 이 시각에 알려 드려요.", { it.morning }, { a, v -> a.copy(morning = v) }),
+    AlertRow("당일 아침 알림", "전날 안내를 못 보낸 오늘 예약이 남아 있으면 이 시각에 휴대폰 알림으로 알려 드려요.", { it.morning }, { a, v -> a.copy(morning = v) }),
 )
 
 /**
@@ -197,13 +197,13 @@ private val ALERT_ROWS = listOf(
 private fun NoticeAlertsCard(alerts: NoticeAlerts, onSave: (NoticeAlerts) -> Unit) {
     val context = LocalContext.current
     val toast = LocalToast.current
-    var blocked by remember { mutableStateOf(ReminderScheduler.eveNotificationsBlocked(context)) }
+    var blocked by remember { mutableStateOf(ReminderScheduler.noticeNotificationsBlocked(context)) }
     LifecycleResumeEffect(Unit) {
-        blocked = ReminderScheduler.eveNotificationsBlocked(context)
+        blocked = ReminderScheduler.noticeNotificationsBlocked(context)
         onPauseOrDispose {}
     }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        blocked = ReminderScheduler.eveNotificationsBlocked(context)
+        blocked = ReminderScheduler.noticeNotificationsBlocked(context)
     }
     StoreCard("안내 알림") {
         ALERT_ROWS.forEach { row ->

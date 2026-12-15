@@ -105,4 +105,20 @@ class RemindListTest {
         assertEquals("오늘 예약 안내", noticeListTitle("2026-12-31", today))
         assertEquals("예약 안내", noticeListTitle("2027-01-02", today))
     }
+
+    @Test fun `noticeAlertTitle - 전날은 안 보낸 것이 있을 때, 아침은 전날 안내 안 보낸 시작 전 예약만`() {
+        val list = listOf(r(1, "09:00"), r(2, "10:30"), r(3, "11:00").copy(noticeSent = mapOf("remind" to sent)), r(4, "12:00"))
+        val now = LocalDateTime.of(2026, 12, 16, 10, 0) // day = 오늘
+        val morning = NoticeAlert(true, "09:00")
+        assertEquals(listOf(2, 4), morningPending(list, now).map { it.id })
+        assertEquals("오늘 예약 중 안내 안 한 2건", noticeAlertTitle(NoticeAlertSlot.MORNING, morning, list, now))
+        assertEquals(null, noticeAlertTitle(NoticeAlertSlot.MORNING, morning, list, LocalDateTime.of(2026, 12, 16, 12, 0)))
+        assertEquals(null, noticeAlertTitle(NoticeAlertSlot.MORNING, morning.copy(enabled = false), list, now))
+        assertEquals(null, noticeAlertTitle(NoticeAlertSlot.MORNING, morning, list, LocalDateTime.of(2026, 12, 16, 8, 59)))
+        val eveNow = LocalDateTime.of(2026, 12, 15, 18, 0)
+        assertEquals("내일 예약 4건 (1건 보냄), 안내 보내기", noticeAlertTitle(NoticeAlertSlot.EVE, NoticeAlert(true, "18:00"), list, eveNow))
+        val allSent = list.map { it.copy(noticeSent = mapOf("remind" to sent)) }
+        assertEquals(null, noticeAlertTitle(NoticeAlertSlot.EVE, NoticeAlert(true, "18:00"), allSent, eveNow))
+        assertEquals(NoticeAlert(true, "09:00"), DEFAULT_NOTICE_ALERTS.of(NoticeAlertSlot.MORNING))
+    }
 }
