@@ -18,6 +18,11 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.storeLabels
+import kr.co.takeaseat.app.domain.noticeAlertsOf
+import kr.co.takeaseat.app.domain.remindAlertLabel
+import kr.co.takeaseat.app.domain.remindProgress
+import kr.co.takeaseat.app.domain.remindTargets
+import kr.co.takeaseat.app.domain.shouldAlertRemind
 import kr.co.takeaseat.app.domain.UNASSIGNED_FILTER
 import kr.co.takeaseat.app.domain.matchesCalendarAssignee
 import kr.co.takeaseat.app.domain.effectiveCalendarAssignee
@@ -90,6 +95,11 @@ fun CalendarScreen(
     val firstVisit = remember(snapshot) { knownFirstVisitDates(snapshot, store.partial) }
     val customers = remember(snapshot.customers) { snapshot.customers.associateBy { it.id } }
     val customerNames = remember(customers) { customers.mapValues { it.value.name } }
+    // 전날 안내(웹 useRemindAlert): 설정 시각 이후 안 보낸 내일 예약이 있으면 배너·종 칸. 내일 달은 알림 창이라 늘 받아 둔다(monthsToLoad)
+    val noticeList = LocalNoticeList.current
+    val remindDate = today.plusDays(1).toDateKey()
+    val remind = remember(snapshot.reservations, customers, remindDate) { remindProgress(remindTargets(snapshot.reservations, customers, remindDate)) }
+    val remindLabel = remindAlertLabel(remind).takeIf { shouldAlertRemind(noticeAlertsOf(snapshot).eve, now, remind) }
     val scale = remember(snapshot.services) { timelineScaleFor(snapshot.services) }
 
     // 담당자 필터로 거른 예약 — 타임라인·월·연·아래 목록이 모두 이걸 본다. 알림 종·신규 배지(첫 방문)는 거르지 않는다(웹과 같다).
@@ -183,6 +193,7 @@ fun CalendarScreen(
             naverSyncing = naverSyncing.takeIf { showNaverSyncButton(server != null, role, naverConnected) }, onNaverSync = { server?.syncNaver() })
         // 넓은 화면은 왼쪽 메뉴가 보기를 고른다(웹 MobileViewTabs 는 640px 이하만)
         if (LocalAsideToggle.current == null) CalendarViewTabs(selected = view, onSelect = ::selectView)
+        if (remindLabel != null) RemindBanner(remindLabel, today.toDateKey()) { noticeList.open(remindDate) }
         if (view == CalendarView.Year) {
             YearView(
                 year = date.year,
@@ -256,6 +267,8 @@ fun CalendarScreen(
             onOpenReservation = { details.openReservation(it) },
             onDismiss = { notifying = false },
             requests = requests,
+            remind = remindLabel,
+            onOpenRemind = { noticeList.open(remindDate) },
             decide = { req, decision ->
                 server?.decideBooking(req.id, null, decision, null).also { error ->
                     // 웹: 예약이 바뀌는 결정(수락, 신규 거절) 뒤 손님 안내를 권한다

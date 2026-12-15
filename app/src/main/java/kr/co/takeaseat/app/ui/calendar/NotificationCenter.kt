@@ -116,6 +116,8 @@ fun NotificationCenterSheet(
     onDismiss: () -> Unit,
     requests: List<BookingRequest>? = null,
     decide: suspend (BookingRequest, String) -> String? = { _, _ -> null },
+    remind: String? = null,
+    onOpenRemind: () -> Unit = {},
 ) {
     val shown = if (upcoming.soon.isEmpty()) listOfNotNull(upcoming.next) else upcoming.soon.take(UPCOMING_MAX_SHOWN)
     // 웹 tabs — 전체 · 요청 · 곧 시작. 요청 칸 수만 숫자를 붙인다
@@ -126,6 +128,23 @@ fun NotificationCenterSheet(
     DetailSheet(title = "알림", onDismiss = onDismiss) {
         if (tabs.isNotEmpty()) {
             SegmentedTabs(tabs, tab, { tab = it }, Modifier.padding(bottom = 10.dp), role = Role.RadioButton, groupLabel = "알림 종류")
+        }
+        // 웹 '전날 안내' 칸: 전체 탭에서만, 설정 시각 이후 안 보낸 내일 예약이 있을 때([remind] 는 그 한 줄). 숫자·점엔 넣지 않는다
+        if (remind != null && (tabs.isEmpty() || tab == 0)) {
+            SectionHead("전날 안내")
+            Text(
+                remind,
+                color = TasColors.Black,
+                fontSize = TasSizes.SmallFont,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .padding(top = 6.dp, bottom = 14.dp)
+                    .fillMaxWidth()
+                    .clip(TasShapes.RadiusMd)
+                    .background(TasColors.NotificationUnreadBg)
+                    .clickable(role = Role.Button) { onDismiss(); onOpenRemind() }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            )
         }
         if (showRequests && requests != null) {
             SectionHead(if (requests.isEmpty()) "고객 예약 요청" else "고객 예약 요청 ${requests.size}")
