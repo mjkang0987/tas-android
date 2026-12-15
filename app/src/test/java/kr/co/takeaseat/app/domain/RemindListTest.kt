@@ -40,16 +40,22 @@ class RemindListTest {
 
     @Test fun `noticeAlertsOf - 스냅샷에 없으면 처음 값, 틀린 시각 칸만 처음 값`() {
         assertEquals(DEFAULT_NOTICE_ALERTS, noticeAlertsOf(LocalDbSnapshot()))
-        val s = LocalDbSnapshot(noticeAlerts = NoticeAlerts(NoticeAlert(false, "25:00"), NoticeAlert(false, "08:30")))
+        val s = LocalDbSnapshot(noticeAlerts = Json.parseToJsonElement("""{"eve":{"enabled":false,"time":"25:00"},"morning":{"enabled":false,"time":"08:30"}}"""))
         assertEquals(NoticeAlerts(DEFAULT_NOTICE_ALERTS.eve, NoticeAlert(false, "08:30")), noticeAlertsOf(s))
+        val written = withNoticeAlerts(LocalDbSnapshot(), NoticeAlerts(NoticeAlert(false, "19:00"), DEFAULT_NOTICE_ALERTS.morning))
+        assertEquals(NoticeAlert(false, "19:00"), noticeAlertsOf(written).eve)
     }
 
     @Test fun `게스트 파일에 웹과 같은 모양으로 남고 없으면 키도 없다`() {
-        val s = LocalDbSnapshot(noticeAlerts = NoticeAlerts(NoticeAlert(false, "19:00"), NoticeAlert(true, "09:00")))
+        val s = withNoticeAlerts(LocalDbSnapshot(), NoticeAlerts(NoticeAlert(false, "19:00"), NoticeAlert(true, "09:00")))
         val text = GuestStore.json.encodeToString(LocalDbSnapshot.serializer(), s)
         assertTrue(text.contains(""""noticeAlerts":{"eve":{"enabled":false,"time":"19:00"},"morning":{"enabled":true,"time":"09:00"}}"""))
         assertEquals(s, GuestStore.json.decodeFromString(LocalDbSnapshot.serializer(), text))
         assertFalse(GuestStore.json.encodeToString(LocalDbSnapshot.serializer(), LocalDbSnapshot()).contains("noticeAlerts"))
+        // 틀린 모양이어도 파일 전체는 읽힌다(그 칸만 처음 값)
+        val broken = GuestStore.json.decodeFromString(LocalDbSnapshot.serializer(), """{"noticeAlerts":{"eve":{"time":null}},"storeName":"가게"}""")
+        assertEquals("가게", broken.storeName)
+        assertEquals(DEFAULT_NOTICE_ALERTS, noticeAlertsOf(broken))
     }
 
     @Test fun `remindTargets - 그 날 활성·전화번호·네이버 아님·지운 고객 아님, 시간순`() {

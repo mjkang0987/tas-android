@@ -48,6 +48,7 @@ import kr.co.takeaseat.app.domain.NoticeAlert
 import kr.co.takeaseat.app.domain.NoticeAlerts
 import kr.co.takeaseat.app.domain.isAlertTime
 import kr.co.takeaseat.app.domain.noticeAlertsOf
+import kr.co.takeaseat.app.domain.withNoticeAlerts
 import kr.co.takeaseat.app.notify.ReminderScheduler
 import kr.co.takeaseat.app.domain.DEFAULT_MESSAGE_TEMPLATES
 import kr.co.takeaseat.app.domain.MESSAGE_TEMPLATE_MAX_LENGTH
@@ -82,7 +83,7 @@ fun MessageTemplateScreen(store: TasStore, modifier: Modifier = Modifier) {
                 PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 18.dp),
             )
             Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                NoticeAlertsCard(noticeAlertsOf(snapshot)) { next -> store.update { it.copy(noticeAlerts = next) } }
+                NoticeAlertsCard(noticeAlertsOf(snapshot)) { next -> store.update { withNoticeAlerts(it, next) } }
                 MessageKind.entries.forEach { kind ->
                     MessageTemplateCard(kind, templateFor(snapshot.messageTemplates, kind)) { text ->
                         store.update { saveMessageTemplate(it, kind, text) }

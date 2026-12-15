@@ -23,6 +23,7 @@ import kotlinx.serialization.json.JsonElement
 import kr.co.takeaseat.app.domain.NoticeAlerts
 import kr.co.takeaseat.app.domain.noticeAlertsOf
 import kr.co.takeaseat.app.domain.parseNoticeAlerts
+import kr.co.takeaseat.app.domain.withNoticeAlerts
 import kr.co.takeaseat.app.domain.Assignee
 import kr.co.takeaseat.app.domain.BookingRequest
 import kr.co.takeaseat.app.domain.Customer
@@ -416,7 +417,7 @@ class ServerStore(
             useCouponSystem = store.useCouponSystem,
             useOnlineBooking = store.useOnlineBooking,
             messageTemplates = store.messageTemplates.orEmpty(),
-            noticeAlerts = parseNoticeAlerts(store.noticeAlerts),
+            noticeAlerts = withNoticeAlerts(LocalDbSnapshot(), parseNoticeAlerts(store.noticeAlerts)).noticeAlerts,
         )
         base = server
         _loadedMonths.value = months.toSet()

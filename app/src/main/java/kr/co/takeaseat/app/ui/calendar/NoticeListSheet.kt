@@ -135,7 +135,7 @@ private fun NoticeListSheet(store: TasStore, date: String, onDismiss: () -> Unit
                 } else {
                     targets.forEachIndexed { index, r ->
                         if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(TasColors.LightGray))
-                        NoticeRow(store, snapshot, r, customers[r.customerId], focus[index]) { focus.getOrNull(index + 1)?.requestFocus() }
+                        key(r.id) { NoticeRow(store, snapshot, r, customers[r.customerId], focus[index]) { focus.getOrNull(index + 1)?.requestFocus() } }
                     }
                 }
             }
@@ -249,7 +249,7 @@ fun RemindBanner(label: String, today: String, onOpen: () -> Unit) {
             Modifier
                 .weight(1f)
                 .clickable(role = Role.Button) { markHintSeen(); onOpen() }
-                .heightIn(min = 40.dp)
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.Center,
         ) {

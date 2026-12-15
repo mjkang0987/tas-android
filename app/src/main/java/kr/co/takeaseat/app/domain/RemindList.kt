@@ -5,6 +5,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.Locale
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -28,14 +29,14 @@ private val ALERT_TIME = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 /** 'HH:mm'(00:00~23:59) */
 fun isAlertTime(value: String?): Boolean = value != null && ALERT_TIME.matches(value)
 
-private fun NoticeAlert?.orDefault(default: NoticeAlert) = this?.takeIf { isAlertTime(it.time) } ?: default
+/** 스냅샷의 설정 읽기: 없거나 칸마다 올바르지 않으면 처음 값 */
+fun noticeAlertsOf(snapshot: LocalDbSnapshot): NoticeAlerts = parseNoticeAlerts(snapshot.noticeAlerts)
 
-/** 저장된 값 읽기(게스트 스냅샷): 칸마다 올바르지 않으면 처음 값 */
-fun noticeAlertsOf(snapshot: LocalDbSnapshot): NoticeAlerts = snapshot.noticeAlerts.let {
-    NoticeAlerts(it?.eve.orDefault(DEFAULT_NOTICE_ALERTS.eve), it?.morning.orDefault(DEFAULT_NOTICE_ALERTS.morning))
-}
+/** 스냅샷에 설정 쓰기(두 칸 통째) */
+fun withNoticeAlerts(snapshot: LocalDbSnapshot, alerts: NoticeAlerts): LocalDbSnapshot =
+    snapshot.copy(noticeAlerts = Json.encodeToJsonElement(NoticeAlerts.serializer(), alerts))
 
-/** 서버 응답 읽기(웹 parseNoticeAlerts): 모양이 틀린 칸은 처음 값 — 한 칸이 틀려도 매장 받기가 실패하지 않게 JSON 그대로 받는다 */
+/** 웹 parseNoticeAlerts: 모양이 틀린 칸은 처음 값. 서버 응답·게스트 파일 모두 JSON 그대로 받아 이걸로 읽는다 */
 fun parseNoticeAlerts(raw: JsonElement?): NoticeAlerts {
     fun alert(key: String): NoticeAlert? {
         val obj = (raw as? JsonObject)?.get(key) as? JsonObject ?: return null

@@ -34,6 +34,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -140,10 +141,12 @@ fun NotificationCenterSheet(
                 modifier = Modifier
                     .padding(top = 6.dp, bottom = 14.dp)
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .clip(TasShapes.RadiusMd)
                     .background(TasColors.NotificationUnreadBg)
                     .clickable(role = Role.Button) { onDismiss(); onOpenRemind() }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .wrapContentHeight(Alignment.CenterVertically),
             )
         }
         if (showRequests && requests != null) {

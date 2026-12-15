@@ -244,6 +244,8 @@ object ReminderScheduler {
 
     private const val EVE_TAG = "eve"
 
+    fun cancelEveNotification(context: Context) = NotificationManagerCompat.from(context).cancel(EVE_TAG, 0)
+
     private fun alarmIntent(context: Context, reservationId: Int, kind: ReminderKind): PendingIntent = PendingIntent.getBroadcast(
         context,
         reservationId,
