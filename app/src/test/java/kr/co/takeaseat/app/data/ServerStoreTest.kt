@@ -2,6 +2,7 @@ package kr.co.takeaseat.app.data
 
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kr.co.takeaseat.app.domain.Assignee
@@ -492,13 +493,12 @@ class ServerStoreTest {
         assertEquals(marked.noticeSent, moved.reservations.single().noticeSent)
     }
 
-    @Test fun `저장 전 임시 번호 예약의 보냄 표시는 서버 번호로 보낸다`() {
+    @Test fun `이미 저장돼 화면에서 사라진 임시 번호는 짐작해 보내지 않는다`() {
         replies["POST api/reservations"] = """{"reservation":${GuestStore.json.encodeToString(Reservation.serializer(), paid.copy(id = 501))}}"""
-        replies["POST api/reservations/notice"] = """{"noticeSent":{"confirm":{"at":"2026-12-15T05:02:00.000Z","via":"copy"}}}"""
-        store.update { it.copy(reservations = it.reservations + paid.copy(id = -1)) }
-        assertTrue(runBlocking { store.setNoticeSent(-1, MessageKind.CONFIRM, "copy") })
-        assertEquals("""{"id":501,"kind":"confirm","via":"copy"}""", calls.last().third)
-        assertEquals("copy", store.snapshot.value.reservations.single { it.id == 501 }.noticeSent!!.getValue("confirm").via)
+        store.update { it.copy(reservations = it.reservations + paid.copy(id = -1)) } // 바로 501 로 저장된다
+        calls.clear()
+        assertFalse(runBlocking { store.setNoticeSent(-1, MessageKind.CONFIRM, "copy") })
+        assertTrue(sent().none { it.endsWith("notice") })
     }
 
     @Test fun `저장 못 한 임시 번호는 notice 를 보내지 않고 실패로 알린다`() {
@@ -510,5 +510,32 @@ class ServerStoreTest {
         calls.clear()
         assertFalse(runBlocking { failing.setNoticeSent(-1, MessageKind.CONFIRM, "copy") })
         assertTrue(sent().none { it.endsWith("notice") })
+    }
+
+    @Test fun `다시 쓰인 임시 번호는 누른 뒤 저장된 예약으로 보낸다 - 앞서 저장된 같은 번호 예약이 아니라`() = runBlocking {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var created = 500
+        val s = ServerStore(
+            transport = { path, method, body ->
+                calls += Triple(path, method, body)
+                when ("$method $path") {
+                    "POST api/reservations" -> {
+                        created++
+                        if (created == 502) gate.await() // B 는 저장 응답을 기다리는 중
+                        """{"reservation":${GuestStore.json.encodeToString(Reservation.serializer(), paid.copy(id = created))}}"""
+                    }
+                    "POST api/reservations/notice" -> """{"noticeSent":{"confirm":{"at":"2026-12-15T05:02:00.000Z","via":"copy"}}}"""
+                    else -> "{}"
+                }
+            },
+            cacheFile = tempFile(), dispatcher = Dispatchers.Unconfined, confirmed = base,
+        )
+        s.update { it.copy(reservations = it.reservations + paid.copy(id = -1, date = "2026-12-04")) } // A → 501
+        s.update { it.copy(reservations = it.reservations + paid.copy(id = -1, date = "2026-12-05")) } // B 도 -1, 저장 중
+        val result = async(Dispatchers.Unconfined) { s.setNoticeSent(-1, MessageKind.CONFIRM, "copy") }
+        gate.complete(Unit)
+        assertTrue(result.await())
+        assertEquals("""{"id":502,"kind":"confirm","via":"copy"}""", calls.last().third)
+        assertEquals(null, s.snapshot.value.reservations.single { it.id == 501 }.noticeSent)
     }
 }

@@ -80,8 +80,11 @@ class ServerStore(
     /** 새 예약을 넣는 변경 → 서버가 받은 뒤 부를 곳([addReservation]). 보내면(성공·실패) 뺀다. */
     private val onCreated = HashMap<(LocalDbSnapshot) -> LocalDbSnapshot, (Int) -> Unit>()
 
-    /** 새 예약 임시 번호(음수) → 서버 번호. 보냄 표시가 저장 전에 연 예약을 가리킬 때 쓴다(웹 serverReservationId). */
-    private val savedIds = HashMap<Int, Int>()
+    /**
+     * 저장된 새 예약 (임시 번호 → 서버 번호), 저장된 차례대로. 보냄 표시가 저장 전에 연 예약을 가리킬 때 쓴다(웹 serverReservationId).
+     * 임시 번호는 저장된 뒤 다음 새 예약이 다시 받으니 맵이 아니라 차례로 — 누른 뒤 처음 저장된 그 번호가 누른 예약이다.
+     */
+    private val savedLog = mutableListOf<Pair<Int, Int>>()
 
     private val _snapshot = MutableStateFlow(confirmed ?: loadCache() ?: emptyAccount())
     override val snapshot: StateFlow<LocalDbSnapshot> = _snapshot.asStateFlow()
@@ -182,16 +185,17 @@ class ServerStore(
      */
     override suspend fun setNoticeSent(reservationId: Int, kind: MessageKind, via: String?): Boolean = scope.async {
         val at = epoch
+        val from = savedLog.size // 누른 때 — 그 뒤 처음 저장된 같은 임시 번호가 누른 예약이다
+        fun savedId() = savedLog.drop(from).firstOrNull { it.first == reservationId }?.second
         try {
             lock.withLock {
                 if (at != epoch) throw Abandoned() // 기다리는 사이 로그아웃 — 다른 계정으로 보내지 않는다
                 // 아직 서버에 못 보낸 새 예약이면 먼저 보내 서버 번호를 받는다(못 받으면 실패로 알린다)
-                // 임시 번호는 다음 새 예약이 다시 받는다 — 아직 화면에 있으면 옛 짝을 버리고 이번 저장의 짝만 쓴다
-                if (reservationId < 0 && _snapshot.value.reservations.any { it.id == reservationId }) {
-                    savedIds.remove(reservationId)
+                if (reservationId < 0 && savedId() == null) {
                     drain()
+                    if (at != epoch) throw Abandoned()
                 }
-                val id = if (reservationId < 0) savedIds[reservationId] ?: error("새 예약이 아직 저장되지 않았다") else reservationId
+                val id = if (reservationId < 0) savedId() ?: error("새 예약이 아직 저장되지 않았다") else reservationId
                 val body = json.encodeToString(NoticeBody.serializer(), NoticeBody(id, kind.key, via))
                 val noticeSent = json.decodeFromString(NoticeResult.serializer(), call("api/reservations/notice", if (via != null) "POST" else "DELETE", body)).noticeSent
                 base = base?.let { withReservationNotice(it, id, noticeSent) }
@@ -213,7 +217,7 @@ class ServerStore(
         base = null
         ops.clear()
         onCreated.clear()
-        savedIds.clear()
+        savedLog.clear()
         cacheWriter.discardThen { cacheFile.delete() }
         _snapshot.value = emptyAccount()
         _ready.value = false
@@ -328,8 +332,8 @@ class ServerStore(
             }
             val saved = HashMap<Int, Int>()
             val result = runCatching { push(confirmed, target, saved) }
-            savedIds.putAll(saved) // POST 가 성공한 것만 들어 있다(뒤 단계가 실패해도 서버엔 있다)
             if (result.exceptionOrNull() is Abandoned) return
+            saved.forEach { (local, id) -> if (local < 0) savedLog += local to id } // POST 가 성공한 것만(뒤 단계가 실패해도 서버엔 있다)
             ops.subList(0, minOf(sending.size, ops.size)).clear() // 보냈거나 실패한 것 — 실패는 웹처럼 버린다(되돌림)
             var reloaded = false
             result.onSuccess { base = it; _version.value++; remapPending(saved) }.onFailure { e ->
