@@ -7,6 +7,26 @@
 
 ---
 
+## 🟡 진행 · 전날 안내 알림(안내 10단계) (`claude/android-eve-alert`, v0.20.0, 2026-12-15 PM 요청)
+- 왜: 무료 예약 안내 기획(tas `plan.md` 안 2·위험 5·7·결정 3·4) 10단계. 웹 9단계(tas #363 v0.78.0)가 전날 목록·배너·설정을 넣었다. 안드로이드는 기기 알림으로 띄운다.
+- 기준(웹 읽기만): `features/messages/remindList.ts`(규칙·테스트), `NoticeListLayer.tsx`(목록), `MessageTemplateSection.tsx` `NoticeAlertsCard`(설정), `RemindBanner.tsx`·`NotificationCenter.tsx`(배너·종), `server/api/store.ts`(`noticeAlerts`).
+- 규칙(웹 그대로 이식, `domain/RemindList.kt` 새 순수 파일):
+  - 설정 `{eve:{enabled,time:"HH:mm"}, morning:{…}}`, 칸마다 틀리면 처음 값(켜짐 18:00 / 09:00). 서버 `GET/PATCH /api/store` `noticeAlerts`(PATCH 는 두 칸 통째), 게스트는 스냅샷 `noticeAlerts`(웹 게스트와 같은 키, 이관은 웹처럼 안 옮김).
+  - 대상: 그 날 `active`, 전화번호 숫자 있음, 네이버 아님, 지운 고객 아님, 시간순(보낸 것도 남는다). 진행 "N건 중 M건 보냄"(remind 표시 수). 알림 조건: 켜짐·설정 시각 이후·안 보낸 것 있음.
+- 설정: 설정 > 안내 메시지 맨 위 "안내 알림" 카드(웹 카드와 같은 두 줄: 체크박스 + 시각 + 도움말). 시각은 기존 `TimeField`(시스템 시간 고르기), 체크박스는 기존 설정 화면과 같은 머티리얼 Checkbox 줄. 누른 결과 토스트(웹 문구).
+  기기 알림이 꺼져 있으면 카드 안에 "알림이 꺼져 있어요 [기기 설정 열기]"(앱 알림 설정 화면). 돌아오면 다시 확인. 당일 아침은 저장만(12단계에서 울림).
+- 목록 화면 `ui/calendar/NoticeListSheet.kt`(새): 웹 `NoticeListLayer` 를 기존 `DetailSheet` 로. 앱에 하나(`ReservationMessageLayer` 옆), 날짜를 받는다(12단계 오늘). 열 때 그 날 달을 `ensureDates`.
+  줄: 시간·손님·서비스, "보냄 ✓ 12/15 18:42 [보냄 취소]"(확인 창 `ConfirmSheet` → DELETE) 또는 "확정 안내도 안 보냄", 오른쪽 [문자][카톡]. 맨 위 "N건 중 M건 보냄" + 문자 한도·스팸 한 줄.
+  보내기는 보내기 창의 문자·카톡 처리(토스트 문구·복사 대체·보냄 표시)를 `MessageSend.kt` 의 함수로 빼서 둘이 같이 쓴다(복붙하지 않게). 보낸 뒤 다음 줄 첫 버튼으로 포커스.
+- 알림: `ReminderScheduler` 에 매일 설정 시각 한 번 정확한 알람(별도 액션, 서명에 시각 포함 → 설정·데이터 바뀌면 다시 걸고, 끄면 취소). 울릴 때 계정 매장은 서버에서 내일 예약을 다시 받아(못 받으면 캐시) 세고, 0건·모두 보냄이면 안 띄움.
+  알림 채널은 "전날 안내 알림" 따로(기기 설정에서 이것만 끌 수 있게). 누르면 앱이 그 날 목록을 연다. 첫 알림 글에 "설정에서 끌 수 있어요". 울린 뒤 다음 날 것을 건다.
+  재부팅·업데이트·시각 변경은 기존 `ReminderRestoreReceiver` → `sync(force)` 가 같이 건다. 로그아웃 때 `sync(force)` 로 지금 매장(게스트) 기준으로 다시 건다.
+  권한 요청: 기존 첫 실행 한 번(`permissionAsked`) 그대로, 예약 알림을 꺼 둔 사람도 전날 알림이 기본 켜짐이라 묻는다.
+- 배너·종(4번 판단): 웹과 같게 넣는다. 앱에도 달력 머리 알림 종 시트가 있어 구조가 같다. 달력 위 한 줄 "내일 예약 N건, 안내 보내기 ›"(설정 시각 이후, 안 보낸 것 있을 때, ✕ 는 그날 안 뜸, 처음 한 번 "설정에서 끌 수 있어요"),
+  종 시트 '전체'에 "전날 안내" 칸(숫자·점엔 안 넣음). 기기 알림을 놓쳐도 앱을 열면 보인다.
+- 영향 파일: `domain/RemindList.kt`(새)·`Models.kt`, `data/ServerStore.kt`·`SessionStore.kt`, `notify/ReminderScheduler.kt`, `MainActivity.kt`, `ui/calendar/NoticeListSheet.kt`(새)·`MessageSend.kt`·`ReservationMessageSheet.kt`·`CalendarScreen.kt`·`NotificationCenter.kt`, `ui/settings/MessageTemplateScreen.kt`, 테스트, `app/build.gradle.kts`.
+- 완료 기준: 단위 테스트(규칙·설정 읽기·다음 알람 시각)·빌드, 에뮬레이터에서 설정 저장(게스트·로컬 서버 `takeaseat_perf`), 시각을 가까이 바꿔 알림이 실제로 뜨고 누르면 목록, 문자·카톡·보냄 취소, 리뷰·검증 3회, PR(머지는 PM).
+
 ## ✅ 완료(PR) · 안내 보냄 표시(noticeSent) (`claude/android-notice-sent`, v0.19.0, 2026-12-15 PM 요청)
 - 왜: 무료 예약 안내 계획 8단계. 웹 0.77.0(tas #361)이 보내기 창 버튼 누른 기록을 `Reservation.noticeSentJson` 에 남기고 상세에 보인다. 두 앱도 같은 API로 기록·표시. 9단계 이후 '아직 안 보낸 손님' 거르기에 쓰인다.
 - 계약(웹 `features/messages/noticeSent.ts`·`server/api/reservations-notice.ts`, 읽기만): 예약 `noticeSent?: {confirm|change|cancel|remind: {at, via: sms|kakao|copy}}`, 없으면 키 없음.
