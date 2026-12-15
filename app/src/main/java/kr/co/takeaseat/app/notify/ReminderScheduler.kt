@@ -134,8 +134,8 @@ object ReminderScheduler {
         val late = lateAlertMinutesOf(snapshot.storeSettings)
         val reminders = upcomingReminders(snapshot.reservations, customers, lead, LocalDateTime.now(), lateMinutes = late)
         val alerts = noticeAlertsOf(snapshot)
-        // 빈 게스트(로그인 화면·막 시작한 게스트)는 알릴 예약이 없고 다른 곳에서 생기지도 않는다: 안내 알람을 걸지 않는다
-        val noticeOff = store is GuestStore && snapshot.reservations.isEmpty()
+        // 빈 게스트(로그인 화면·막 시작한 게스트)는 알릴 예약이 없고 다른 곳에서 생기지도 않는다. 계정 매장을 아직 못 받았으면(첫 로드 실패) 설정을 모른다: 둘 다 안내 알람을 걸지 않는다
+        val noticeOff = (store is GuestStore && snapshot.reservations.isEmpty()) || (store is ServerStore && !store.ready.value)
         val noticeAt = NoticeAlertSlot.entries.associateWith { slot -> alerts.of(slot).takeIf { it.enabled && !noticeOff }?.let { nextAlertAt(it.time, LocalDateTime.now()) } }
         val signature = "$lead|$late|notice@$noticeAt|" + reminders.joinToString(",") { "${it.kind}${it.reservationId}@${it.triggerAt}" }
         if (!force && syncedInProcess && signature == prefs(app).getString(KEY_SIGNATURE, null)) return
