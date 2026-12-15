@@ -127,7 +127,6 @@ private fun ReservationMessageSheet(store: TasStore, snapshot: LocalDbSnapshot, 
 
     // 버튼을 누른 기록일 뿐 실제로 갔는지는 모른다 — "보냈어요" 라고 단정하지 않는다. 저장 실패는 따로 알린다(보내기는 막지 않는다)
     val scope = rememberCoroutineScope()
-    val marked = " ${kind.noticeLabel} 보냄 표시를 남겼어요."
     fun markSent(via: String) {
         val markKind = kind
         // 바로 시작 — 창을 곧 닫아도 기록은 끝까지 간다(서버는 스토어 범위에서 돈다)
@@ -145,43 +144,10 @@ private fun ReservationMessageSheet(store: TasStore, snapshot: LocalDbSnapshot, 
         subtitle = if (tel.isNotEmpty()) "$name · ${formatTel(tel)}" else name,
         onDismiss = onDismiss,
         footer = {
-            ActionButton("복사하기", onClick = {
-                if (ensureText()) {
-                    copyMessage(context, text.text)
-                    toast.show("복사했어요.$marked")
-                    markSent(NoticeVia.COPY)
-                }
-            })
-            ActionButton("문자 보내기", onClick = {
-                if (ensureText()) {
-                    if (openSmsApp(context, tel, text.text)) {
-                        toast.show((if (tel.isNotEmpty()) "문자 앱을 열었어요." else "문자 앱을 열었어요. 받는 사람을 골라 주세요.") + marked, ToastType.Info)
-                        markSent(NoticeVia.SMS)
-                    } else {
-                        copyMessage(context, text.text)
-                        toast.show("문자 앱이 없어 복사했어요. 붙여 넣어 주세요.$marked", ToastType.Info)
-                        markSent(NoticeVia.COPY)
-                    }
-                }
-            })
+            ActionButton("복사하기", onClick = { if (ensureText()) markSent(sendMessage(context, toast, NoticeVia.COPY, tel, text.text, kind.noticeLabel)) })
+            ActionButton("문자 보내기", onClick = { if (ensureText()) markSent(sendMessage(context, toast, NoticeVia.SMS, tel, text.text, kind.noticeLabel)) })
             ActionButton("카카오톡으로 보내기", tone = ActionTone.Primary, onClick = {
-                if (ensureText()) {
-                    when (shareToKakao(context, text.text)) {
-                        KakaoShareResult.Kakao -> {
-                            toast.show("카카오톡을 열었어요. 손님을 골라 주세요.$marked", ToastType.Info)
-                            markSent(NoticeVia.KAKAO)
-                        }
-                        KakaoShareResult.Chooser -> {
-                            toast.show("카카오톡이 없어 공유 창을 열었어요.$marked", ToastType.Info)
-                            markSent(NoticeVia.KAKAO)
-                        }
-                        KakaoShareResult.Failed -> {
-                            copyMessage(context, text.text)
-                            toast.show("복사했어요. 카카오톡에 붙여 넣어 주세요.$marked", ToastType.Info)
-                            markSent(NoticeVia.COPY)
-                        }
-                    }
-                }
+                if (ensureText()) markSent(sendMessage(context, toast, NoticeVia.KAKAO, tel, text.text, kind.noticeLabel))
             })
         },
     ) {
