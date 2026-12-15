@@ -30,7 +30,25 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kr.co.takeaseat.app.data.TasStore
+import kr.co.takeaseat.app.domain.NoticeAlert
+import kr.co.takeaseat.app.domain.NoticeAlerts
+import kr.co.takeaseat.app.domain.isAlertTime
+import kr.co.takeaseat.app.domain.noticeAlertsOf
+import kr.co.takeaseat.app.notify.ReminderScheduler
 import kr.co.takeaseat.app.domain.DEFAULT_MESSAGE_TEMPLATES
 import kr.co.takeaseat.app.domain.MESSAGE_TEMPLATE_MAX_LENGTH
 import kr.co.takeaseat.app.domain.MESSAGE_VARIABLES
@@ -64,6 +82,7 @@ fun MessageTemplateScreen(store: TasStore, modifier: Modifier = Modifier) {
                 PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 18.dp),
             )
             Column(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                NoticeAlertsCard(noticeAlertsOf(snapshot)) { next -> store.update { it.copy(noticeAlerts = next) } }
                 MessageKind.entries.forEach { kind ->
                     MessageTemplateCard(kind, templateFor(snapshot.messageTemplates, kind)) { text ->
                         store.update { saveMessageTemplate(it, kind, text) }
@@ -161,3 +180,65 @@ private fun MessageTemplateCard(kind: MessageKind, saved: String, onSave: (Strin
 
 /** 웹 aria-disabled — 흐린 버튼도 누르면 까닭을 알리지만, 낭독기엔 지금 쓸 수 없다고 먼저 읽힌다 */
 private fun Modifier.dimmedState(dimmed: Boolean) = if (dimmed) semantics { stateDescription = "사용 중지됨" } else this
+
+private data class AlertRow(val label: String, val hint: String, val get: (NoticeAlerts) -> NoticeAlert, val set: (NoticeAlerts, NoticeAlert) -> NoticeAlerts)
+
+private val ALERT_ROWS = listOf(
+    AlertRow("전날 안내 알림", "이 시각에 휴대폰 알림이 오고, 달력 위·알림 종에 \"내일 예약 N건, 안내 보내기\"가 떠요.", { it.eve }, { a, v -> a.copy(eve = v) }),
+    AlertRow("당일 아침 알림", "전날 못 보낸 오늘 예약을 이 시각에 알려 드려요.", { it.morning }, { a, v -> a.copy(morning = v) }),
+)
+
+/**
+ * 웹 NoticeAlertsCard: 전날·당일 아침 안내 알림 켜기·시각(매장 단위, 웹과 같은 값). 시각은 시스템 시간 고르기에서 고르면 바로 저장.
+ * 켜 둔 알림이 기기에서 막혀 있으면(권한 거절·앱 알림 끔·채널 끔) "알림이 꺼져 있어요 [기기 설정 열기]". 돌아오면 다시 본다.
+ */
+@Composable
+private fun NoticeAlertsCard(alerts: NoticeAlerts, onSave: (NoticeAlerts) -> Unit) {
+    val context = LocalContext.current
+    val toast = LocalToast.current
+    var blocked by remember { mutableStateOf(ReminderScheduler.eveNotificationsBlocked(context)) }
+    LifecycleResumeEffect(Unit) {
+        blocked = ReminderScheduler.eveNotificationsBlocked(context)
+        onPauseOrDispose {}
+    }
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        blocked = ReminderScheduler.eveNotificationsBlocked(context)
+    }
+    StoreCard("안내 알림") {
+        ALERT_ROWS.forEach { row ->
+            val alert = row.get(alerts)
+            Column {
+                CheckRow(alert.enabled, row.label) { on ->
+                    onSave(row.set(alerts, alert.copy(enabled = on)))
+                    toast.show("${row.label}을 ${if (on) "켰어요" else "껐어요"}.")
+                    if (on && Build.VERSION.SDK_INT >= 33 && !ReminderScheduler.hasNotificationPermission(context)) {
+                        askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("시각", color = TasColors.DarkGray, fontSize = TasSizes.MediumFont, modifier = Modifier.clearAndSetSemantics {})
+                    TimeField("${row.label} 시각", alert.time, alert.enabled, Modifier.width(130.dp), showLabel = false) { time ->
+                        if (time != alert.time && isAlertTime(time)) {
+                            onSave(row.set(alerts, alert.copy(time = time)))
+                            toast.show("${row.label} 시각을 ${time}로 바꿨어요.")
+                        }
+                    }
+                }
+                Text(row.hint, color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        if (blocked && (alerts.eve.enabled || alerts.morning.enabled)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("알림이 꺼져 있어요", color = TasColors.Danger, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                ActionButton("기기 설정 열기", onClick = {
+                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    try {
+                        context.startActivity(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        toast.show("휴대폰 설정 > 앱 > TAS > 알림에서 켜 주세요.", ToastType.Info)
+                    }
+                })
+            }
+        }
+    }
+}
