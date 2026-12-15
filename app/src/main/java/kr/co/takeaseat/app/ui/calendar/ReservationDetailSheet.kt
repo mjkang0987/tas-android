@@ -1,6 +1,9 @@
 package kr.co.takeaseat.app.ui.calendar
 
 import kr.co.takeaseat.app.domain.MessageKind
+import kr.co.takeaseat.app.domain.noticeLabel
+import kr.co.takeaseat.app.ui.settings.ConfirmSheet
+import kotlinx.coroutines.CoroutineStart
 import kr.co.takeaseat.app.domain.BookingDecision
 import kr.co.takeaseat.app.domain.messageKindForRequestDecision
 import kr.co.takeaseat.app.data.ServerStore
@@ -104,6 +107,7 @@ internal fun ReservationDetailSheet(
     var mode by rememberSaveable(reservation.id) { mutableStateOf(DetailMode.View) }
     var restoring by rememberSaveable(reservation.id) { mutableStateOf(false) }
     var historyOpen by rememberSaveable(reservation.id) { mutableStateOf(false) }
+    var undoNotice by rememberSaveable(reservation.id) { mutableStateOf<MessageKind?>(null) }
     // 서버 모드는 이력을 상세를 열 때 그 예약 것만 받는다(쓰기가 서버에 들어가면 다시). 게스트는 스냅샷에 있다
     val server = store as? ServerStore
     val serverHistory = rememberServerQuery(server.takeIf { reservation.id > 0 }, reservation.id) { reservationHistory(reservation.id) } // 음수 = 아직 못 보낸 새 예약
@@ -296,6 +300,7 @@ internal fun ReservationDetailSheet(
                 } else {
                     { messageSheet.open(reservation.id, if (reservation.status == ReservationStatus.CANCELLED) MessageKind.CANCEL else MessageKind.CONFIRM) }
                 },
+                onUndoNotice = { undoNotice = it },
             )
             DetailMode.Cancelling -> ReservationConfirmSummary("이 예약을 취소하시겠습니까?", TasColors.Danger, reservation, customerName, labels)
             DetailMode.Noshow -> ReservationConfirmSummary("이 예약을 노쇼 처리하시겠습니까?", TasColors.Warning, reservation, customerName, labels)
@@ -356,6 +361,20 @@ internal fun ReservationDetailSheet(
     }
     if (historyOpen) {
         ReservationHistorySheet(history, snapshot.assignees, labels, onDismiss = { historyOpen = false })
+    }
+    undoNotice?.let { kind ->
+        ConfirmSheet(
+            title = "보냄 표시를 지울까요?",
+            message = "${kind.noticeLabel} 보냄 표시가 지워져요. 손님에게 간 글은 그대로예요.",
+            confirm = "지우기",
+            onDismiss = { undoNotice = null },
+        ) {
+            undoNotice = null
+            // 실패 문구는 스토어가 띄운다
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                if (store.setNoticeSent(reservation.id, kind, null)) toast.show("${kind.noticeLabel} 보냄 표시를 지웠어요.")
+            }
+        }
     }
     if (restoring) {
         DetailSheet(

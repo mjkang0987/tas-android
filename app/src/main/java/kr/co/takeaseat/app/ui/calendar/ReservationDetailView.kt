@@ -47,6 +47,14 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import kr.co.takeaseat.app.domain.Customer
+import kr.co.takeaseat.app.domain.MessageKind
+import kr.co.takeaseat.app.domain.NoticeLine
+import kr.co.takeaseat.app.domain.formatNoticeTime
+import kr.co.takeaseat.app.domain.noticeLabel
+import kr.co.takeaseat.app.domain.noticeLines
+import kr.co.takeaseat.app.domain.toDateKey
+import java.time.LocalDate
+import androidx.compose.material3.minimumInteractiveComponentSize
 import kr.co.takeaseat.app.domain.Reservation
 import kr.co.takeaseat.app.domain.ReservationStatus
 import kr.co.takeaseat.app.domain.StoreLabels
@@ -87,6 +95,7 @@ fun ReservationDetailView(
     onOpenHistory: () -> Unit = {},
     onCustomerClick: (() -> Unit)? = null,
     onSendMessage: (() -> Unit)? = null,
+    onUndoNotice: (MessageKind) -> Unit = {},
 ) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,14 +155,17 @@ fun ReservationDetailView(
             else LabelBadge(reservation.channel ?: "전화예약", LabelTone.Info, fontSize = TasSizes.TinyFont)
         }
         // 웹 — 서버가 보내지 않는다. 사장님이 복사·문자·카카오톡으로 보낼 글을 준비한다(지운 고객·확정대기는 없음)
-        if (onSendMessage != null) SectionButton("손님에게 안내 보내기", onSendMessage)
+        // 아래 줄은 버튼을 누른 기록이다(실제 전송 확인 아님). 직원·기기 사이에 같은 값이 보인다
+        if (onSendMessage != null) SectionButton("손님에게 안내 보내기", onSendMessage) {
+            NoticeList(noticeLines(reservation, LocalDate.now().toDateKey()), onUndoNotice)
+        }
         if (historyCount > 0) SectionButton("변경 이력 ($historyCount)", onOpenHistory)
     }
 }
 
 /** 웹 StyledHistorySection + StyledHistoryButton — 위 구분선(위 16·안 12), 흰 바탕 버튼("변경 이력 (N)"·"손님에게 안내 보내기") + 오른쪽 ›. */
 @Composable
-private fun SectionButton(text: String, onClick: () -> Unit) {
+private fun SectionButton(text: String, onClick: () -> Unit, below: @Composable () -> Unit = {}) {
     Column(
         Modifier
             .padding(top = 8.dp) // 행 간격 8 + 8 = 웹 margin-top 16
@@ -173,6 +185,42 @@ private fun SectionButton(text: String, onClick: () -> Unit) {
         ) {
             Text(text, color = TasColors.DarkGray, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).lineBox(14.sp, TasSizes.SmallFont))
             Text("\u203A", color = TasColors.Gray, fontSize = TasSizes.LargeFont, modifier = Modifier.clearAndSetSemantics {})
+        }
+        below()
+    }
+}
+
+/**
+ * 웹 StyledNoticeList — "확정 안내 보냄 12/8 14:02 [보냄 취소]" · "전날 안내 아직 안 보냄"(흐린 글씨).
+ * 좁거나 글씨가 크면 '보냄 취소'가 다음 줄로(웹 flex-wrap). 누르는 자리는 48(웹 32 보다 크다, 안드로이드 접근성).
+ */
+@Composable
+private fun NoticeList(lines: List<NoticeLine>, onUndo: (MessageKind) -> Unit) {
+    if (lines.isEmpty()) return
+    Column(Modifier.padding(top = 8.dp).semantics { contentDescription = "안내 보냄 표시" }) {
+        lines.forEach { (kind, sent) ->
+            FlowRow(Modifier.fillMaxWidth().heightIn(min = 32.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    "${kind.noticeLabel} ${if (sent != null) "보냄 ${formatNoticeTime(sent.at)}" else "아직 안 보냄"}",
+                    color = if (sent != null) TasColors.DarkGray else TasColors.DarkGray2,
+                    fontSize = TasSizes.SmallFont,
+                    modifier = Modifier.align(Alignment.CenterVertically).padding(end = 8.dp),
+                )
+                if (sent != null) {
+                    Text(
+                        "보냄 취소",
+                        color = TasColors.DarkGray,
+                        fontSize = TasSizes.SmallFont,
+                        textDecoration = TextDecoration.Underline,
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .minimumInteractiveComponentSize()
+                            .clickable(role = Role.Button) { onUndo(kind) }
+                            .semantics { contentDescription = "${kind.noticeLabel} 보냄 취소" }
+                            .padding(horizontal = 8.dp),
+                    )
+                }
+            }
         }
     }
 }
