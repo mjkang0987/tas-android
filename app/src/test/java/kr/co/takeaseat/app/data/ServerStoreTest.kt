@@ -8,6 +8,7 @@ import kr.co.takeaseat.app.domain.Assignee
 import kr.co.takeaseat.app.domain.Customer
 import kr.co.takeaseat.app.domain.LocalDbSnapshot
 import kr.co.takeaseat.app.domain.MessageKind
+import kr.co.takeaseat.app.domain.NoticeSentEntry
 import kr.co.takeaseat.app.domain.PaymentEntry
 import kr.co.takeaseat.app.domain.PointHistoryEntry
 import kr.co.takeaseat.app.domain.Reservation
@@ -441,5 +442,53 @@ class ServerStoreTest {
         offline.loadNaverStatus()
         assertEquals(listOf("GET api/gmail/status", "GET api/gmail/status"), sent())
         assertFalse(offline.naverConnected.value)
+    }
+
+    // ---- 보냄 표시(8단계) ----
+
+    @Test fun `보냄 표시는 notice API 로 보내고 응답값으로 바꾼다 - 예약 PUT 은 나가지 않는다`() {
+        replies["POST api/reservations/notice"] = """{"noticeSent":{"confirm":{"at":"2026-12-15T05:02:00.000Z","via":"sms"},"thanks":{"at":"2026-12-01T00:00:00.000Z","via":"fax"}}}"""
+        assertTrue(runBlocking { store.setNoticeSent(1, MessageKind.CONFIRM, "sms") })
+        assertEquals(listOf("POST api/reservations/notice"), sent())
+        assertEquals("""{"id":1,"kind":"confirm","via":"sms"}""", calls.single().third)
+        val after = store.snapshot.value.reservations.single().noticeSent!!
+        assertEquals("sms", after.getValue("confirm").via)
+        assertEquals("fax", after.getValue("thanks").via) // 앱이 모르는 종류·길도 남는다
+
+        // 그 뒤 다른 변경을 보내도 보냄 표시 때문에 예약 PUT 이 생기지 않는다(확인 상태에도 들어갔다)
+        calls.clear()
+        store.update { saveMessageTemplate(it, MessageKind.CONFIRM, "안녕") }
+        assertEquals(listOf("PATCH api/store"), sent())
+    }
+
+    @Test fun `되돌리기는 DELETE, 다 지워지면 noticeSent 가 빠진다`() {
+        replies["DELETE api/reservations/notice"] = """{"noticeSent":null}"""
+        val sentStore = ServerStore(
+            transport = { path, method, body -> calls += Triple(path, method, body); replies["$method $path"] ?: "{}" },
+            cacheFile = tempFile(), dispatcher = Dispatchers.Unconfined,
+            confirmed = base.copy(reservations = listOf(paid.copy(noticeSent = mapOf("confirm" to NoticeSentEntry("2026-12-15T05:02:00.000Z", "sms"))))),
+        )
+        assertTrue(runBlocking { sentStore.setNoticeSent(1, MessageKind.CONFIRM, null) })
+        assertEquals("""{"id":1,"kind":"confirm"}""", calls.single().third)
+        assertEquals(null, sentStore.snapshot.value.reservations.single().noticeSent)
+    }
+
+    @Test fun `보냄 표시 저장이 실패하면 알리고 그대로 둔다`() {
+        val offline = ServerStore(
+            transport = { _, _, _ -> throw ApiError.NotFound },
+            cacheFile = tempFile(), dispatcher = Dispatchers.Unconfined, confirmed = base,
+        )
+        assertFalse(runBlocking { offline.setNoticeSent(1, MessageKind.REMIND, "kakao") })
+        assertEquals(base, offline.snapshot.value)
+        assertEquals("보냄 표시를 저장하지 못했어요. 다시 시도해 주세요.", runBlocking { offline.errors.first() })
+    }
+
+    @Test fun `보냄 표시만 다르면 예약 PUT 을 보내지 않고, 날짜를 바꾸면 표시를 지우지 않고 PUT 한다`() {
+        val marked = paid.copy(noticeSent = mapOf("confirm" to NoticeSentEntry("2026-12-15T05:02:00.000Z", "copy")))
+        push(base, base.copy(reservations = listOf(marked)))
+        assertEquals(emptyList<String>(), sent())
+        val moved = push(base.copy(reservations = listOf(marked)), base.copy(reservations = listOf(marked.copy(date = "2026-12-04"))))
+        assertEquals(listOf("PUT api/reservations"), sent())
+        assertEquals(marked.noticeSent, moved.reservations.single().noticeSent)
     }
 }

@@ -28,6 +28,9 @@ import kr.co.takeaseat.app.domain.NaverSyncOutcome
 import kr.co.takeaseat.app.domain.NaverSyncResult
 import kr.co.takeaseat.app.domain.naverSyncOutcome
 import kr.co.takeaseat.app.domain.LocalDbSnapshot
+import kr.co.takeaseat.app.domain.MessageKind
+import kr.co.takeaseat.app.domain.NoticeSentEntry
+import kr.co.takeaseat.app.domain.withReservationNotice
 import kr.co.takeaseat.app.domain.PointHistoryEntry
 import kr.co.takeaseat.app.domain.PointSettings
 import kr.co.takeaseat.app.domain.Reservation
@@ -169,6 +172,28 @@ class ServerStore(
         scope.async {
             try { call(path, method, body) } catch (_: Abandoned) { throw CancellationException("로그아웃") }
         }.await()
+
+    /**
+     * 보냄 표시는 예약 수정이 아니라 따로 보낸다(웹과 같은 API). 보내기 잠금 안에서 — 서버 확인 상태(base)와 화면에 응답값을 같이 넣는다.
+     * 서버가 종류 하나만 바꾸고 남은 기록 전체를 돌려주니, 다른 직원·기기의 기록도 같이 들어온다.
+     */
+    override suspend fun setNoticeSent(reservationId: Int, kind: MessageKind, via: String?): Boolean = scope.async {
+        try {
+            lock.withLock {
+                val body = json.encodeToString(NoticeBody.serializer(), NoticeBody(reservationId, kind.key, via))
+                val noticeSent = json.decodeFromString(NoticeResult.serializer(), call("api/reservations/notice", if (via != null) "POST" else "DELETE", body)).noticeSent
+                base = base?.let { withReservationNotice(it, reservationId, noticeSent) }
+                set(withReservationNotice(_snapshot.value, reservationId, noticeSent))
+            }
+            true
+        } catch (_: Abandoned) {
+            false // 로그아웃 — 지난 계정 일이라 알리지 않는다
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            _errors.trySend("보냄 표시를 저장하지 못했어요. 다시 시도해 주세요.")
+            false
+        }
+    }.await()
 
     /** 로그아웃 — 계정 데이터를 기기에 남기지 않는다. 보내는 중이던 것도 결과를 버린다. */
     fun clear() {
@@ -682,7 +707,8 @@ class ServerStore(
             json.decodeFromString(PatchResult.serializer(), res).pointRefund?.let { next = withRefund(next, prev, gone.id, it); serverWritten += it.history.id }
         }
 
-        val changed = next.reservations.mapNotNull { r -> prevReservations[r.id]?.takeIf { it != r }?.let { it to r } }
+        // 보냄 표시는 setNoticeSent 가 따로 보낸다 — 그것만 다르면 예약 PUT(이력·알림)을 보내지 않는다
+        val changed = next.reservations.mapNotNull { r -> prevReservations[r.id]?.takeIf { it.copy(noticeSent = null) != r.copy(noticeSent = null) }?.let { it to r } }
             // 담당자 삭제로 미지정된 예약은 서버 DELETE 가 이미 바꿨다
             .filterNot { (a, b) -> a.assigneeId in removedAssignees && a.copy(assigneeId = null) == b }
         if (next.services != prev.services && changed.isNotEmpty() && changed.all { (a, b) -> a.copy(service = b.service, price = b.price, endTime = b.endTime) == b }) {
@@ -843,6 +869,8 @@ class ServerStore(
         val messageTemplates: Map<String, String>? = null,
     )
     @Serializable private data class IdBody(val id: Int)
+    @Serializable private data class NoticeBody(val id: Int, val kind: String, val via: String? = null)
+    @Serializable private data class NoticeResult(val noticeSent: Map<String, NoticeSentEntry>? = null)
     @Serializable private data class RequestsBody(val requests: List<BookingRequest> = emptyList())
     @Serializable private data class DecideBody(val id: String? = null, val legacyId: Int? = null, val decision: String, val reason: String? = null)
     @Serializable private data class CustomerBody(val customer: Customer)
