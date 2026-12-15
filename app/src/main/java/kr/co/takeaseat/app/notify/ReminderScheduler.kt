@@ -21,6 +21,7 @@ import kr.co.takeaseat.app.MainActivity
 import kr.co.takeaseat.app.R
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import kr.co.takeaseat.app.data.GuestStore
 import kr.co.takeaseat.app.data.ServerStore
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.NoticeAlertSlot
@@ -126,13 +127,16 @@ object ReminderScheduler {
     private val line = Executors.newSingleThreadExecutor { Thread(it, "tas-reminder").apply { isDaemon = true } }
 
     private fun syncNow(app: Context, force: Boolean) {
-        val snapshot = TasStore.active(app).snapshot.value
+        val store = TasStore.active(app)
+        val snapshot = store.snapshot.value
         val customers = snapshot.customers.associate { it.id to it.name }
         val lead = leadMinutes(app)
         val late = lateAlertMinutesOf(snapshot.storeSettings)
         val reminders = upcomingReminders(snapshot.reservations, customers, lead, LocalDateTime.now(), lateMinutes = late)
         val alerts = noticeAlertsOf(snapshot)
-        val noticeAt = NoticeAlertSlot.entries.associateWith { slot -> alerts.of(slot).takeIf { it.enabled }?.let { nextAlertAt(it.time, LocalDateTime.now()) } }
+        // 빈 게스트(로그인 화면·막 시작한 게스트)는 알릴 예약이 없고 다른 곳에서 생기지도 않는다: 안내 알람을 걸지 않는다
+        val noticeOff = store is GuestStore && snapshot.reservations.isEmpty()
+        val noticeAt = NoticeAlertSlot.entries.associateWith { slot -> alerts.of(slot).takeIf { it.enabled && !noticeOff }?.let { nextAlertAt(it.time, LocalDateTime.now()) } }
         val signature = "$lead|$late|notice@$noticeAt|" + reminders.joinToString(",") { "${it.kind}${it.reservationId}@${it.triggerAt}" }
         if (!force && syncedInProcess && signature == prefs(app).getString(KEY_SIGNATURE, null)) return
         val alarms = app.getSystemService(AlarmManager::class.java)

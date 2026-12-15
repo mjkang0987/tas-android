@@ -172,7 +172,8 @@ internal fun GuestLogoutConfirm(store: TasStore, onLinkAccount: (() -> Unit)?, o
         } },
     ) {
         onDismiss()
-        (store as? GuestStore)?.reset() // 예약 알람은 데이터가 바뀌면 ReminderScheduler.sync 가 거둔다
+        (store as? GuestStore)?.reset()
+        ReminderScheduler.sync(context, force = true) // 로그인 화면으로 가면 달력이 사라져 데이터 변경 sync 가 안 돈다: 지운 예약·안내 알람을 지금 거둔다
         context.getSystemService(NotificationManager::class.java)?.cancelAll() // 지운 예약의 알림이 남지 않게
         toast.show("로그아웃되었습니다.")
         onLoggedOut()
