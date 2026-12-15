@@ -12,6 +12,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -26,9 +27,13 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kr.co.takeaseat.app.data.TasStore
 import kr.co.takeaseat.app.domain.LocalDbSnapshot
 import kr.co.takeaseat.app.domain.MessageKind
+import kr.co.takeaseat.app.domain.NoticeVia
+import kr.co.takeaseat.app.domain.noticeLabel
 import kr.co.takeaseat.app.domain.ReservationStatus
 import kr.co.takeaseat.app.domain.fillMessageTemplate
 import kr.co.takeaseat.app.domain.formatTel
@@ -87,6 +92,7 @@ fun ReservationMessageLayer(store: TasStore, onEditTemplates: () -> Unit) {
     }
     key(target) {
         ReservationMessageSheet(
+            store = store,
             snapshot = snapshot,
             reservationId = reservation.id,
             initialKind = target.second,
@@ -104,7 +110,7 @@ fun ReservationMessageLayer(store: TasStore, onEditTemplates: () -> Unit) {
  * 서버는 보내지 않는다. 문자는 문자 앱(번호·본문 채움), 카카오톡은 카카오톡(없으면 시스템 공유 창)으로 글을 넘긴다.
  */
 @Composable
-private fun ReservationMessageSheet(snapshot: LocalDbSnapshot, reservationId: Int, initialKind: MessageKind, onEditTemplates: () -> Unit, onDismiss: () -> Unit) {
+private fun ReservationMessageSheet(store: TasStore, snapshot: LocalDbSnapshot, reservationId: Int, initialKind: MessageKind, onEditTemplates: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val toast = LocalToast.current
     val reservation = snapshot.reservations.first { it.id == reservationId }
@@ -118,6 +124,15 @@ private fun ReservationMessageSheet(snapshot: LocalDbSnapshot, reservationId: In
     var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(filled(initialKind))) }
     val tel = if (customer?.deleted == true) "" else customer?.tel.orEmpty().trim()
     val name = values["고객명"].orEmpty().ifEmpty { "고객" }
+
+    // 버튼을 누른 기록일 뿐 실제로 갔는지는 모른다 — "보냈어요" 라고 단정하지 않는다. 저장 실패는 따로 알린다(보내기는 막지 않는다)
+    val scope = rememberCoroutineScope()
+    val marked = " ${kind.noticeLabel} 보냄 표시를 남겼어요."
+    fun markSent(via: String) {
+        val markKind = kind
+        // 바로 시작 — 창을 곧 닫아도 기록은 끝까지 간다(서버는 스토어 범위에서 돈다)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { store.setNoticeSent(reservationId, markKind, via) }
+    }
 
     fun ensureText(): Boolean {
         if (text.text.isNotBlank()) return true
@@ -133,27 +148,37 @@ private fun ReservationMessageSheet(snapshot: LocalDbSnapshot, reservationId: In
             ActionButton("복사하기", onClick = {
                 if (ensureText()) {
                     copyMessage(context, text.text)
-                    toast.show("복사했어요.")
+                    toast.show("복사했어요.$marked")
+                    markSent(NoticeVia.COPY)
                 }
             })
             ActionButton("문자 보내기", onClick = {
                 if (ensureText()) {
                     if (openSmsApp(context, tel, text.text)) {
-                        toast.show(if (tel.isNotEmpty()) "문자 앱을 열었어요." else "문자 앱을 열었어요. 받는 사람을 골라 주세요.", ToastType.Info)
+                        toast.show((if (tel.isNotEmpty()) "문자 앱을 열었어요." else "문자 앱을 열었어요. 받는 사람을 골라 주세요.") + marked, ToastType.Info)
+                        markSent(NoticeVia.SMS)
                     } else {
                         copyMessage(context, text.text)
-                        toast.show("문자 앱이 없어 복사했어요. 붙여 넣어 주세요.", ToastType.Info)
+                        toast.show("문자 앱이 없어 복사했어요. 붙여 넣어 주세요.$marked", ToastType.Info)
+                        markSent(NoticeVia.COPY)
                     }
                 }
             })
             ActionButton("카카오톡으로 보내기", tone = ActionTone.Primary, onClick = {
                 if (ensureText()) {
                     when (shareToKakao(context, text.text)) {
-                        KakaoShareResult.Kakao -> toast.show("카카오톡을 열었어요. 손님을 골라 주세요.", ToastType.Info)
-                        KakaoShareResult.Chooser -> toast.show("카카오톡이 없어 공유 창을 열었어요.", ToastType.Info)
+                        KakaoShareResult.Kakao -> {
+                            toast.show("카카오톡을 열었어요. 손님을 골라 주세요.$marked", ToastType.Info)
+                            markSent(NoticeVia.KAKAO)
+                        }
+                        KakaoShareResult.Chooser -> {
+                            toast.show("카카오톡이 없어 공유 창을 열었어요.$marked", ToastType.Info)
+                            markSent(NoticeVia.KAKAO)
+                        }
                         KakaoShareResult.Failed -> {
                             copyMessage(context, text.text)
-                            toast.show("복사했어요. 카카오톡에 붙여 넣어 주세요.", ToastType.Info)
+                            toast.show("복사했어요. 카카오톡에 붙여 넣어 주세요.$marked", ToastType.Info)
+                            markSent(NoticeVia.COPY)
                         }
                     }
                 }
