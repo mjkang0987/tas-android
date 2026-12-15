@@ -106,12 +106,24 @@ class RemindListTest {
         assertEquals("예약 안내", noticeListTitle("2027-01-02", today))
     }
 
+    @Test fun `morningTargets - 시작 전만, 분 단위(10시 예약은 9시 59분까지), 보낸 것도 남는다`() {
+        val list = listOf(r(1, "09:00"), r(2, "10:00"), r(3, "11:00").copy(noticeSent = mapOf("remind" to sent)))
+        assertEquals(listOf(2, 3), morningTargets(list, LocalDateTime.of(2026, 12, 16, 9, 59, 59)).map { it.id })
+        assertEquals(listOf(3), morningTargets(list, LocalDateTime.of(2026, 12, 16, 10, 0)).map { it.id })
+        assertEquals("오늘 예약 중 안내 안 한 1건, 안내 보내기 ›", morningAlertLabel(remindProgress(listOf(list[1], list[2]))))
+    }
+
+    @Test fun `remindTextForDay - 오늘 예약이면 내일을 오늘로, 아니면 그대로`() {
+        val t = "{고객명}님, 내일 예약을 알려 드려요. 내일 뵐게요."
+        assertEquals("{고객명}님, 오늘 예약을 알려 드려요. 오늘 뵐게요.", remindTextForDay(t, "2026-12-16", "2026-12-16"))
+        assertEquals(t, remindTextForDay(t, "2026-12-17", "2026-12-16"))
+    }
+
     @Test fun `noticeAlertTitle - 전날은 안 보낸 것이 있을 때, 아침은 전날 안내 안 보낸 시작 전 예약만`() {
         val list = listOf(r(1, "09:00"), r(2, "10:30"), r(3, "11:00").copy(noticeSent = mapOf("remind" to sent)), r(4, "12:00"))
         val now = LocalDateTime.of(2026, 12, 16, 10, 0) // day = 오늘
         val morning = NoticeAlert(true, "09:00")
-        assertEquals(listOf(2, 4), morningPending(list, now).map { it.id })
-        assertEquals("오늘 예약 중 안내 안 한 2건", noticeAlertTitle(NoticeAlertSlot.MORNING, morning, list, now))
+        assertEquals("오늘 예약 중 안내 안 한 2건, 안내 보내기", noticeAlertTitle(NoticeAlertSlot.MORNING, morning, list, now))
         assertEquals(null, noticeAlertTitle(NoticeAlertSlot.MORNING, morning, list, LocalDateTime.of(2026, 12, 16, 12, 0)))
         assertEquals(null, noticeAlertTitle(NoticeAlertSlot.MORNING, morning.copy(enabled = false), list, now))
         assertEquals(null, noticeAlertTitle(NoticeAlertSlot.MORNING, morning, list, LocalDateTime.of(2026, 12, 16, 8, 59)))

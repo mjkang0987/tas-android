@@ -76,7 +76,7 @@ fun remindAlertLabel(progress: RemindProgress): String =
 /** 알림을 띄울지: 켜져 있고, 지금이 설정 시각 이후이고, 아직 안 보낸 대상이 있을 때 */
 fun shouldAlertRemind(alert: NoticeAlert, now: LocalDateTime, progress: RemindProgress): Boolean {
     if (!alert.enabled || progress.sent >= progress.total) return false
-    return "%02d:%02d".format(Locale.ROOT, now.hour, now.minute) >= alert.time
+    return hhmm(now) >= alert.time
 }
 
 /** 다음 알람 시각: 오늘 그 시각이 아직 안 왔으면 오늘, 지났으면(바로 그 시각 포함) 내일 */
@@ -97,18 +97,29 @@ enum class NoticeAlertSlot(val daysAhead: Long) { EVE(1), MORNING(0) }
 
 fun NoticeAlerts.of(slot: NoticeAlertSlot): NoticeAlert = if (slot == NoticeAlertSlot.EVE) eve else morning
 
-/** 당일 아침 알림 대상(12단계): 그 날 대상 중 전날 안내를 안 보냈고 아직 시작 전인 것 */
-fun morningPending(targets: List<Reservation>, now: LocalDateTime): List<Reservation> {
-    val today = now.toLocalDate().toString()
-    val hm = "%02d:%02d".format(Locale.ROOT, now.hour, now.minute)
-    return targets.filter {
-        it.noticeSent?.get(MessageKind.REMIND.key) == null && (it.date > today || (it.date == today && it.startTime > hm))
-    }
+/** 지금 'HH:MM'(기기 로컬, 초 버림) */
+private fun hhmm(now: LocalDateTime): String = "%02d:%02d".format(Locale.ROOT, now.hour, now.minute)
+
+/**
+ * 당일 아침 안내 대상(웹 morningTargets): 오늘 [remindTargets] 중 아직 시작 전인 것(시작 시각 > 지금, 분 단위).
+ * 10:00 예약은 09:59 까지 대상이고 10:00 부터 빠진다. 보낸 것도 남는다(안 보낸 수는 [remindProgress]).
+ */
+fun morningTargets(targets: List<Reservation>, now: LocalDateTime): List<Reservation> {
+    val current = hhmm(now)
+    return targets.filter { it.startTime > current }
 }
+
+/** 아침 배너·알림 종 한 줄: "오늘 예약 중 안내 안 한 2건, 안내 보내기 ›" */
+fun morningAlertLabel(progress: RemindProgress): String =
+    "오늘 예약 중 안내 안 한 ${progress.total - progress.sent}건, 안내 보내기 ›"
+
+/** 전날 안내 틀을 당일에 보낼 때(웹 remindTextForDay): 예약 날짜가 오늘이면 '내일'을 '오늘'로. 값을 채우기 전 틀에 건다 */
+fun remindTextForDay(text: String, date: String, today: String): String =
+    if (date == today) text.replace("내일", "오늘") else text
 
 /** 알림이 울릴 때 띄울 제목. 꺼져 있거나 시각 전이거나 보낼 것이 없으면 null(안 띄움) */
 fun noticeAlertTitle(slot: NoticeAlertSlot, alert: NoticeAlert, targets: List<Reservation>, now: LocalDateTime): String? = when (slot) {
     NoticeAlertSlot.EVE -> remindProgress(targets).takeIf { shouldAlertRemind(alert, now, it) }?.let { remindAlertLabel(it).removeSuffix(" ›") }
-    NoticeAlertSlot.MORNING -> morningPending(targets, now).size.takeIf { shouldAlertRemind(alert, now, RemindProgress(it, 0)) }
-        ?.let { "오늘 예약 중 안내 안 한 ${it}건" }
+    NoticeAlertSlot.MORNING -> remindProgress(morningTargets(targets, now)).takeIf { shouldAlertRemind(alert, now, it) }
+        ?.let { morningAlertLabel(it).removeSuffix(" ›") }
 }
