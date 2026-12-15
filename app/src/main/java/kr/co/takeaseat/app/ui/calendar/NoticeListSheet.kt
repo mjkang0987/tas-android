@@ -48,6 +48,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
+import java.time.LocalDateTime
+import kr.co.takeaseat.app.domain.remindTextForDay
+import kr.co.takeaseat.app.domain.morningTargets
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kr.co.takeaseat.app.data.TasStore
@@ -99,7 +102,10 @@ private fun NoticeListSheet(store: TasStore, date: String, onDismiss: () -> Unit
     var loadState by remember { mutableStateOf(LoadState.Loading) }
     LaunchedEffect(date) { loadState = if (store.ensureDates(listOf(date))) LoadState.Ready else LoadState.Failed }
     val customers = remember(snapshot.customers) { snapshot.customers.associateBy { it.id } }
-    val targets = remember(snapshot.reservations, customers, date) { remindTargets(snapshot.reservations, customers, date) }
+    val all = remember(snapshot.reservations, customers, date) { remindTargets(snapshot.reservations, customers, date) }
+    // 오늘이면 아침 알림과 같은 기준(시작한 예약은 빠진다, 웹 morningTargets). 다시 그릴 때의 시각
+    val isToday = date == LocalDate.now().toString()
+    val targets = if (isToday) morningTargets(all, LocalDateTime.now()) else all
     val progress = remindProgress(targets)
     val hasDay = snapshot.reservations.any { it.date == date }
     // 보낸 뒤 다음 줄의 첫 버튼으로(차례로 보내기)
@@ -124,14 +130,16 @@ private fun NoticeListSheet(store: TasStore, date: String, onDismiss: () -> Unit
                     modifier = Modifier.padding(bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 Text(
-                    "줄마다 문자나 카카오톡을 누르면 전날 안내 글이 채워져요. 문자는 휴대폰 요금제의 문자 한도를 쓰고, 한꺼번에 많이 보내면 통신사가 스팸으로 볼 수 있어요.",
+                    "줄마다 문자나 카카오톡을 누르면 전날 안내 글이 채워져요." +
+                        (if (isToday) " 오늘 예약이라 글의 '내일'은 '오늘'로 바꿔 채워요." else "") +
+                        " 문자는 휴대폰 요금제의 문자 한도를 쓰고, 한꺼번에 많이 보내면 통신사가 스팸으로 볼 수 있어요.",
                     color = TasColors.DarkGray2,
                     fontSize = TasSizes.SmallFont,
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
                 if (targets.isEmpty()) {
-                    Note("보낼 예약이 없어요. 전화번호가 있는 예약만 보여요(네이버 예약은 네이버가 알려요).")
+                    Note("보낼 예약이 없어요. 전화번호가 있는 예약만 보여요(네이버 예약은 네이버가 알려요)." + if (isToday) " 이미 시작한 예약은 빠져요." else "")
                 } else {
                     targets.forEachIndexed { index, r ->
                         if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(TasColors.LightGray))
@@ -164,7 +172,7 @@ private fun NoticeRow(store: TasStore, snapshot: LocalDbSnapshot, reservation: R
     val tel = customer?.tel.orEmpty().trim()
 
     fun send(via: String) {
-        val text = fillMessageTemplate(templateFor(snapshot.messageTemplates, kind), values)
+        val text = fillMessageTemplate(remindTextForDay(templateFor(snapshot.messageTemplates, kind), reservation.date, LocalDate.now().toString()), values)
         val used = sendMessage(context, toast, via, tel, text, kind.noticeLabel)
         // 바로 시작: 문자 앱으로 나가도 기록은 끝까지 간다(서버는 스토어 범위에서 돈다). 실패 문구는 스토어가 띄운다
         scope.launch(start = CoroutineStart.UNDISPATCHED) { store.setNoticeSent(reservation.id, kind, used) }
@@ -222,14 +230,14 @@ private fun Sub(text: String) {
 }
 
 /**
- * 웹 RemindBanner: 달력 위 한 줄 "내일 예약 N건, 안내 보내기 ›". 설정 시각 이후, 안 보낸 대상이 있을 때만(부르는 쪽이 거른다).
+ * 웹 RemindBanner: 달력 위 한 줄. 전날 "내일 예약 N건, 안내 보내기 ›", 아침 "오늘 예약 중 안내 안 한 N건, 안내 보내기 ›". 설정 시각 이후, 안 보낸 대상이 있을 때만(부르는 쪽이 거른다).
  * ✕ 를 누르면 그날(기기 날짜)은 다시 안 뜬다. 알림 종의 같은 칸은 닫아도 남는다. 처음 한 번은 "설정에서 끌 수 있어요".
  */
 @Composable
-fun RemindBanner(label: String, today: String, onOpen: () -> Unit) {
+fun RemindBanner(label: String, today: String, dismissKey: String = KEY_DISMISSED_ON, showHint: Boolean = true, onOpen: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(BANNER_PREFS, Context.MODE_PRIVATE) }
-    var dismissedOn by remember { mutableStateOf(prefs.getString(KEY_DISMISSED_ON, null)) }
+    var dismissedOn by remember { mutableStateOf(prefs.getString(dismissKey, null)) }
     var hintSeen by remember { mutableStateOf(prefs.getBoolean(KEY_HINT_SEEN, false)) }
     if (dismissedOn == today) return
     fun markHintSeen() {
@@ -254,13 +262,13 @@ fun RemindBanner(label: String, today: String, onOpen: () -> Unit) {
             verticalArrangement = Arrangement.Center,
         ) {
             Text(label, color = TasColors.Brand, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold)
-            if (!hintSeen) Text("설정에서 끌 수 있어요", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
+            if (showHint && !hintSeen) Text("설정에서 끌 수 있어요", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
         }
         Box(
             Modifier
                 .minimumInteractiveComponentSize()
                 .clickable(role = Role.Button) {
-                    prefs.edit().putString(KEY_DISMISSED_ON, today).apply()
+                    prefs.edit().putString(dismissKey, today).apply()
                     markHintSeen()
                     dismissedOn = today
                 }
@@ -272,4 +280,6 @@ fun RemindBanner(label: String, today: String, onOpen: () -> Unit) {
 
 private const val BANNER_PREFS = "remind_banner"
 private const val KEY_DISMISSED_ON = "dismissedOn"
+/** 아침 배너 닫음(전날 것과 따로: 전날 것을 닫아도 아침 것은 뜬다) */
+const val MORNING_BANNER_DISMISSED_ON = "morningDismissedOn"
 private const val KEY_HINT_SEEN = "hintSeen"

@@ -38,6 +38,8 @@ import kr.co.takeaseat.app.domain.buildAssigneeColorMap
 import kr.co.takeaseat.app.domain.upcomingReservations
 import kr.co.takeaseat.app.domain.buildServiceColorMap
 import kr.co.takeaseat.app.domain.knownFirstVisitDates
+import kr.co.takeaseat.app.domain.morningAlertLabel
+import kr.co.takeaseat.app.domain.morningTargets
 import kr.co.takeaseat.app.domain.calendarVisibleMonths
 import kr.co.takeaseat.app.ui.rememberServerQuery
 import kr.co.takeaseat.app.domain.isNewCustomerVisit
@@ -100,6 +102,10 @@ fun CalendarScreen(
     val remindDate = today.plusDays(1).toDateKey()
     val remind = remember(snapshot.reservations, customers, remindDate) { remindProgress(remindTargets(snapshot.reservations, customers, remindDate)) }
     val remindLabel = remindAlertLabel(remind).takeIf { shouldAlertRemind(noticeAlertsOf(snapshot).eve, now, remind) }
+    // 당일 아침(12단계): 오늘 시작 전 예약 중 안 보낸 것. 전날 것과 함께 뜨면 아침 것이 위(시작이 더 가깝다)
+    val todayKey = today.toDateKey()
+    val morning = remember(snapshot.reservations, customers, todayKey, now) { remindProgress(morningTargets(remindTargets(snapshot.reservations, customers, todayKey), now)) }
+    val morningLabel = morningAlertLabel(morning).takeIf { shouldAlertRemind(noticeAlertsOf(snapshot).morning, now, morning) }
     val scale = remember(snapshot.services) { timelineScaleFor(snapshot.services) }
 
     // 담당자 필터로 거른 예약 — 타임라인·월·연·아래 목록이 모두 이걸 본다. 알림 종·신규 배지(첫 방문)는 거르지 않는다(웹과 같다).
@@ -193,7 +199,8 @@ fun CalendarScreen(
             naverSyncing = naverSyncing.takeIf { showNaverSyncButton(server != null, role, naverConnected) }, onNaverSync = { server?.syncNaver() })
         // 넓은 화면은 왼쪽 메뉴가 보기를 고른다(웹 MobileViewTabs 는 640px 이하만)
         if (LocalAsideToggle.current == null) CalendarViewTabs(selected = view, onSelect = ::selectView)
-        if (remindLabel != null) RemindBanner(remindLabel, today.toDateKey()) { noticeList.open(remindDate) }
+        if (morningLabel != null) RemindBanner(morningLabel, todayKey, dismissKey = MORNING_BANNER_DISMISSED_ON) { noticeList.open(todayKey) }
+        if (remindLabel != null) RemindBanner(remindLabel, todayKey, showHint = morningLabel == null) { noticeList.open(remindDate) }
         if (view == CalendarView.Year) {
             YearView(
                 year = date.year,
@@ -267,8 +274,10 @@ fun CalendarScreen(
             onOpenReservation = { details.openReservation(it) },
             onDismiss = { notifying = false },
             requests = requests,
-            remind = remindLabel,
-            onOpenRemind = { noticeList.open(remindDate) },
+            notices = listOfNotNull(
+                morningLabel?.let { NoticeAlertItem("당일 아침 안내", it) { noticeList.open(todayKey) } },
+                remindLabel?.let { NoticeAlertItem("전날 안내", it) { noticeList.open(remindDate) } },
+            ),
             decide = { req, decision ->
                 server?.decideBooking(req.id, null, decision, null).also { error ->
                     // 웹: 예약이 바뀌는 결정(수락, 신규 거절) 뒤 손님 안내를 권한다

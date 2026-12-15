@@ -29,7 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import kr.co.takeaseat.app.data.TasStore
+import kr.co.takeaseat.app.domain.remindTextForDay
 import kr.co.takeaseat.app.domain.LocalDbSnapshot
 import kr.co.takeaseat.app.domain.MessageKind
 import kr.co.takeaseat.app.domain.NoticeVia
@@ -118,7 +120,10 @@ private fun ReservationMessageSheet(store: TasStore, snapshot: LocalDbSnapshot, 
     // 웹은 담당자 번호 0 을 미지정으로 본다
     val assigneeName = reservation.assigneeId?.takeIf { it != 0 }?.let { id -> snapshot.assignees.firstOrNull { it.id == id }?.name }
     val values = messageValues(reservation, customer, assigneeName, snapshot.storeName)
-    fun filled(kind: MessageKind) = fillMessageTemplate(templateFor(snapshot.messageTemplates, kind), values)
+    // 오늘 예약에 전날 안내를 고르면 안내 목록과 같이 '내일'을 '오늘'로(웹 remindTextForDay)
+    fun filled(kind: MessageKind) = templateFor(snapshot.messageTemplates, kind)
+        .let { if (kind == MessageKind.REMIND) remindTextForDay(it, reservation.date, LocalDate.now().toString()) else it }
+        .let { fillMessageTemplate(it, values) }
 
     var kind by rememberSaveable { mutableStateOf(initialKind) }
     var text by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(filled(initialKind))) }
