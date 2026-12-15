@@ -158,6 +158,8 @@ data class LocalDbSnapshot(
     val useOnlineBooking: Boolean? = null,
     // 손님 안내 문구 틀(사장님이 고친 종류만, 앱이 아는 키 confirm·change·cancel·remind. 웹에만 있는 키도 값 그대로 남는다). 웹 게스트 `messageTemplates` 와 같은 모양
     val messageTemplates: Map<String, String> = emptyMap(),
+    // 전날·당일 아침 안내 알림 설정. 없으면 처음 값(켜짐 18:00·09:00) — 읽을 땐 noticeAlertsOf. 웹 게스트 `noticeAlerts` 와 같은 모양
+    val noticeAlerts: NoticeAlerts? = null,
 )
 
 /** 웹 `createDefaultLocalDbSnapshot` — 파일이 없을 때 새로 만드는 빈 매장. */
