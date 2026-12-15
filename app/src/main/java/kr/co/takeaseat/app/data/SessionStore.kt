@@ -20,6 +20,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kr.co.takeaseat.app.BuildConfig
+import kr.co.takeaseat.app.notify.ReminderScheduler
 import kr.co.takeaseat.app.domain.ALREADY_LINKED_MESSAGE
 import kr.co.takeaseat.app.domain.AccountLinkSecret
 import kr.co.takeaseat.app.domain.CURRENT_TERMS_VERSION
@@ -425,7 +426,12 @@ class SessionStore(
                 SessionStore(
                     tokens, ApiClient(tokens), app.getSharedPreferences("session", Context.MODE_PRIVATE),
                     hasGuestData = { guest.snapshot.value.let { it.onboarded || it.reservations.isNotEmpty() || it.customers.isNotEmpty() } },
-                    onSignedOut = { ServerStore.forApp(app).clear(); GuestMigration.forApp(app).reset() },
+                    onSignedOut = {
+                        ServerStore.forApp(app).clear()
+                        GuestMigration.forApp(app).reset()
+                        ReminderScheduler.sync(app, force = true) // 알람(예약·전날 안내)을 지금 매장(게스트) 기준으로 다시: 지난 계정 설정으로 울리지 않게
+                        ReminderScheduler.cancelNoticeNotifications(app) // 떠 있는 지난 계정 안내 알림도 거둔다
+                    },
                 ).also { instance = it }
             }
         }

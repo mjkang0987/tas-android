@@ -2,6 +2,9 @@ package kr.co.takeaseat.app
 
 import kr.co.takeaseat.app.ui.calendar.LocalMessageSheet
 import kr.co.takeaseat.app.ui.calendar.MessageSheetState
+import kr.co.takeaseat.app.ui.calendar.LocalNoticeList
+import kr.co.takeaseat.app.ui.calendar.NoticeListLayer
+import kr.co.takeaseat.app.ui.calendar.NoticeListState
 import kr.co.takeaseat.app.ui.calendar.ReservationMessageLayer
 import kr.co.takeaseat.app.ui.components.ToastState
 import kr.co.takeaseat.app.ui.components.ToastType
@@ -101,6 +104,8 @@ import kr.co.takeaseat.app.domain.guestNeedsOnboarding
 class MainActivity : ComponentActivity() {
     // 예약 알림을 눌러 열었을 때 띄울 예약 — 상세를 연 뒤 비운다
     private var openReservationId by mutableStateOf<Int?>(null)
+    // 전날 안내 알림을 눌러 열었을 때 띄울 목록의 날짜. 목록을 연 뒤 비운다
+    private var openNoticeDate by mutableStateOf<String?>(null)
 
     private val askNotificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -116,7 +121,10 @@ class MainActivity : ComponentActivity() {
         ReminderScheduler.ensureChannel(this)
         if (ReminderScheduler.shouldAskPermissionOnce(this)) askNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         // 회전으로 다시 만들어질 때 같은 알림 인텐트로 상세를 또 열지 않게 처음 만들 때만
-        if (savedInstanceState == null) openReservationId = reminderTarget(intent)
+        if (savedInstanceState == null) {
+            openReservationId = reminderTarget(intent)
+            openNoticeDate = noticeTarget(intent)
+        }
         val session = SessionStore.forApp(this).also { it.bootstrap() }
         // 브라우저에 가 있는 사이 프로세스가 죽었으면 로그인 콜백이 처음 인텐트로 온다
         if (savedInstanceState == null) fresh(intent)?.dataString?.let(session::handleCallback)
@@ -157,7 +165,7 @@ class MainActivity : ComponentActivity() {
                                     session.recordGuestTerms()
                                 },
                             )
-                            else -> TasApp(store, openReservationId, onReservationOpened = { openReservationId = null }, onGuestLoggedOut = session::leaveGuest,
+                            else -> TasApp(store, openReservationId, onReservationOpened = { openReservationId = null }, openNoticeDate = openNoticeDate, onNoticeOpened = { openNoticeDate = null }, onGuestLoggedOut = session::leaveGuest,
                                 onLinkAccount = session::linkAccount.takeIf { BuildConfig.LOGIN_ENABLED })
                         }
                     }
@@ -174,7 +182,7 @@ class MainActivity : ComponentActivity() {
                         // 캐시 없이 처음 받기가 실패하면 빈 매장을 띄우지 않고 로그인 화면에 이유를 — 토큰은 남겨 다음 실행에 다시
                         LaunchedEffect(loadError) { loadError?.let(session::loadFailed) }
                         // 처음 로그인한 기기는 캐시가 없다 — 빈 매장을 잠깐 보이지 않게 받을 때까지 로딩
-                        if (ready) TasApp(server, openReservationId, onReservationOpened = { openReservationId = null }, onGuestLoggedOut = {}, session = session)
+                        if (ready) TasApp(server, openReservationId, onReservationOpened = { openReservationId = null }, openNoticeDate = openNoticeDate, onNoticeOpened = { openNoticeDate = null }, onGuestLoggedOut = {}, session = session)
                         else Loading()
                         val phase by migration.phase.collectAsState()
                         val shopType = server.snapshot.collectAsState().value.shopType
@@ -197,6 +205,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.dataString?.let(SessionStore.forApp(this)::handleCallback) == true) return
         reminderTarget(intent)?.let { openReservationId = it }
+        noticeTarget(intent)?.let { openNoticeDate = it }
     }
 
     override fun onResume() {
@@ -229,6 +238,8 @@ class MainActivity : ComponentActivity() {
     private fun reminderTarget(intent: Intent?): Int? =
         fresh(intent)
             ?.getIntExtra(ReminderScheduler.EXTRA_RESERVATION_ID, -1)?.takeIf { it >= 0 }
+
+    private fun noticeTarget(intent: Intent?): String? = fresh(intent)?.getStringExtra(ReminderScheduler.EXTRA_NOTICE_DATE)
 }
 
 @Composable
@@ -239,7 +250,7 @@ private fun Loading() {
 }
 
 @Composable
-private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened: () -> Unit, onGuestLoggedOut: () -> Unit, session: SessionStore? = null, onLinkAccount: (() -> Unit)? = null) {
+private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened: () -> Unit, openNoticeDate: String?, onNoticeOpened: () -> Unit, onGuestLoggedOut: () -> Unit, session: SessionStore? = null, onLinkAccount: (() -> Unit)? = null) {
     var tab by rememberSaveable { mutableStateOf(TasTab.Calendar) }
     // 예약 알림 — 데이터가 바뀔 때마다(추가·변경·취소) 알람을 다시 맞춘다
     val context = LocalContext.current
@@ -267,6 +278,15 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
     // 예약 안내 보내기 시트 — 앱에 하나(웹 _app 의 ReservationMessageLayer)
     // 화면을 다시 만들면(회전 등) 닫힌다 — 되살리면 되살아난 상세 창 뒤에 깔려 가려졌다(창 순서는 만든 순서). 상세는 남아 다시 누르면 된다
     val messageSheet = remember { MessageSheetState() }
+    // 전날 안내 목록(웹 _app 의 NoticeListLayer). 알림을 눌러 들어오면 캘린더 탭 위에 그 날 목록
+    val noticeList = remember { NoticeListState() }
+    LaunchedEffect(openNoticeDate) {
+        if (openNoticeDate != null) {
+            tab = TasTab.Calendar
+            noticeList.open(openNoticeDate)
+            onNoticeOpened()
+        }
+    }
     // 넓은 화면 왼쪽 메뉴가 화면에 보내는 요청(보기 바꾸기·예약추가·고객추가)
     var calendarCommand by remember { mutableStateOf<CalendarCommand?>(null) }
     var calendarView by rememberSaveable { mutableStateOf(CalendarView.Day) }
@@ -277,7 +297,7 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
     var asideGuide by rememberSaveable { mutableStateOf(false) }
     var asideLogout by rememberSaveable { mutableStateOf(false) }
     val loggedOut = { settingsPage = null; tab = TasTab.Calendar; onGuestLoggedOut() }
-    CompositionLocalProvider(LocalToast provides toast, LocalMessageSheet provides messageSheet) {
+    CompositionLocalProvider(LocalToast provides toast, LocalMessageSheet provides messageSheet, LocalNoticeList provides noticeList) {
         // 웹 Header 의 자동 병합 추천 — 계정 매장만
         (store as? ServerStore)?.let { MergeSuggestionHost(it) }
         // 웹 641px 이상(펼친 폴드·태블릿) = 아래 탭바 대신 왼쪽 메뉴(웹 Aside). 640 이하 = 지금 그대로.
@@ -383,6 +403,7 @@ private fun TasApp(store: TasStore, openReservationId: Int?, onReservationOpened
         }
         if (asideGuide) GuideSheet(onDismiss = { asideGuide = false })
         if (asideLogout) GuestLogoutConfirm(store, onLinkAccount, onDismiss = { asideLogout = false }, onLoggedOut = loggedOut)
+        NoticeListLayer(store)
         ReservationMessageLayer(store, onEditTemplates = {
             tab = TasTab.Settings
             settingsPage = SettingsPage.MESSAGE

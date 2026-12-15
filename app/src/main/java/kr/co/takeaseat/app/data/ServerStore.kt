@@ -19,6 +19,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kr.co.takeaseat.app.domain.NoticeAlerts
+import kr.co.takeaseat.app.domain.noticeAlertsOf
+import kr.co.takeaseat.app.domain.parseNoticeAlerts
+import kr.co.takeaseat.app.domain.withNoticeAlerts
 import kr.co.takeaseat.app.domain.Assignee
 import kr.co.takeaseat.app.domain.BookingRequest
 import kr.co.takeaseat.app.domain.Customer
@@ -412,6 +417,7 @@ class ServerStore(
             useCouponSystem = store.useCouponSystem,
             useOnlineBooking = store.useOnlineBooking,
             messageTemplates = store.messageTemplates.orEmpty(),
+            noticeAlerts = withNoticeAlerts(LocalDbSnapshot(), parseNoticeAlerts(store.noticeAlerts)).noticeAlerts,
         )
         base = server
         _loadedMonths.value = months.toSet()
@@ -762,6 +768,7 @@ class ServerStore(
             useCouponSystem = next.useCouponSystem.takeIf { it != prev.useCouponSystem },
             useOnlineBooking = next.useOnlineBooking.takeIf { it != prev.useOnlineBooking },
             messageTemplates = next.messageTemplates.takeIf { it != prev.messageTemplates },
+            noticeAlerts = noticeAlertsOf(next).takeIf { it != noticeAlertsOf(prev) }, // 두 칸 통째(서버가 둘 다 요구한다)
         )
         if (patch != StorePatch()) send("api/store", "PATCH", patch, StorePatch.serializer())
         val settings = next.storeSettings.copy(lateAlertMinutes = null)
@@ -876,6 +883,7 @@ class ServerStore(
         val useCouponSystem: Boolean? = null,
         val useOnlineBooking: Boolean? = null,
         val messageTemplates: Map<String, String>? = null,
+        val noticeAlerts: JsonElement? = null,
     )
     @Serializable private data class StorePatch(
         val storeName: String? = null,
@@ -885,6 +893,7 @@ class ServerStore(
         val useCouponSystem: Boolean? = null,
         val useOnlineBooking: Boolean? = null,
         val messageTemplates: Map<String, String>? = null,
+        val noticeAlerts: NoticeAlerts? = null,
     )
     @Serializable private data class IdBody(val id: Int)
     @Serializable private data class NoticeBody(val id: Int, val kind: String, val via: String? = null)

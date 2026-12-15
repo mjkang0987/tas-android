@@ -34,6 +34,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -116,6 +117,7 @@ fun NotificationCenterSheet(
     onDismiss: () -> Unit,
     requests: List<BookingRequest>? = null,
     decide: suspend (BookingRequest, String) -> String? = { _, _ -> null },
+    notices: List<NoticeAlertItem> = emptyList(),
 ) {
     val shown = if (upcoming.soon.isEmpty()) listOfNotNull(upcoming.next) else upcoming.soon.take(UPCOMING_MAX_SHOWN)
     // 웹 tabs — 전체 · 요청 · 곧 시작. 요청 칸 수만 숫자를 붙인다
@@ -126,6 +128,25 @@ fun NotificationCenterSheet(
     DetailSheet(title = "알림", onDismiss = onDismiss) {
         if (tabs.isNotEmpty()) {
             SegmentedTabs(tabs, tab, { tab = it }, Modifier.padding(bottom = 10.dp), role = Role.RadioButton, groupLabel = "알림 종류")
+        }
+        // 웹 '당일 아침 안내'·'전날 안내' 칸: 전체 탭에서만, 설정 시각 이후 안 보낸 예약이 있을 때. 숫자·점엔 넣지 않는다
+        if (tabs.isEmpty() || tab == 0) notices.forEach { notice ->
+            SectionHead(notice.title)
+            Text(
+                notice.label,
+                color = TasColors.Black,
+                fontSize = TasSizes.SmallFont,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .padding(top = 6.dp, bottom = 14.dp)
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(TasShapes.RadiusMd)
+                    .background(TasColors.NotificationUnreadBg)
+                    .clickable(role = Role.Button) { onDismiss(); notice.onOpen() }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .wrapContentHeight(Alignment.CenterVertically),
+            )
         }
         if (showRequests && requests != null) {
             SectionHead(if (requests.isEmpty()) "고객 예약 요청" else "고객 예약 요청 ${requests.size}")
@@ -330,3 +351,6 @@ private fun UpcomingRow(
 
 // 웹 NotificationCenter 종 svg(viewBox 24, 선 2) 경로 그대로.
 private val bellIcon = svgLineIcon(24f, listOf("M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9", "M13.73 21a2 2 0 0 1-3.46 0"), strokeWidth = 2f)
+
+/** 알림 종의 안내 칸 하나(웹 noticeAlerts): 칸 제목, 한 줄, 누르면 그 날 목록 */
+class NoticeAlertItem(val title: String, val label: String, val onOpen: () -> Unit)
