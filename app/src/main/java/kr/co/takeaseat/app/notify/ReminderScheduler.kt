@@ -202,7 +202,8 @@ object ReminderScheduler {
                 // shortcut: 고객은 받아 둔 목록으로 센다. 다른 기기에서 막 만든 새 고객의 예약은 앱을 열기 전까지 빠진다. 자주 틀리면 고객도 받는다
                 val targets = remindTargets(fresh ?: snapshot.reservations, snapshot.customers.associateBy { it.id }, date)
                 val title = noticeAlertTitle(slot, noticeAlertsOf(snapshot).of(slot), targets, now)
-                if (title != null && hasNotificationPermission(app)) notifyNotice(app, slot, date, title)
+                // 받는 사이 로그아웃했으면 지난 계정 알림을 띄우지 않는다
+                if (title != null && hasNotificationPermission(app) && TasStore.active(app) === store) notifyNotice(app, slot, date, title)
             } catch (_: Exception) {
                 // 세다가 실패해도 다음 날 알람은 걸어야 한다
             } finally {
