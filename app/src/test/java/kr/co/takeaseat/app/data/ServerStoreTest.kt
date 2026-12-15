@@ -491,4 +491,24 @@ class ServerStoreTest {
         assertEquals(listOf("PUT api/reservations"), sent())
         assertEquals(marked.noticeSent, moved.reservations.single().noticeSent)
     }
+
+    @Test fun `저장 전 임시 번호 예약의 보냄 표시는 서버 번호로 보낸다`() {
+        replies["POST api/reservations"] = """{"reservation":${GuestStore.json.encodeToString(Reservation.serializer(), paid.copy(id = 501))}}"""
+        replies["POST api/reservations/notice"] = """{"noticeSent":{"confirm":{"at":"2026-12-15T05:02:00.000Z","via":"copy"}}}"""
+        store.update { it.copy(reservations = it.reservations + paid.copy(id = -1)) }
+        assertTrue(runBlocking { store.setNoticeSent(-1, MessageKind.CONFIRM, "copy") })
+        assertEquals("""{"id":501,"kind":"confirm","via":"copy"}""", calls.last().third)
+        assertEquals("copy", store.snapshot.value.reservations.single { it.id == 501 }.noticeSent!!.getValue("confirm").via)
+    }
+
+    @Test fun `저장 못 한 임시 번호는 notice 를 보내지 않고 실패로 알린다`() {
+        val failing = ServerStore(
+            transport = { path, method, body -> calls += Triple(path, method, body); throw ApiError.Transport(java.io.IOException("offline")) },
+            cacheFile = tempFile(), dispatcher = Dispatchers.Unconfined, confirmed = base,
+        )
+        failing.update { it.copy(reservations = it.reservations + paid.copy(id = -1)) }
+        calls.clear()
+        assertFalse(runBlocking { failing.setNoticeSent(-1, MessageKind.CONFIRM, "copy") })
+        assertTrue(sent().none { it.endsWith("notice") })
+    }
 }
