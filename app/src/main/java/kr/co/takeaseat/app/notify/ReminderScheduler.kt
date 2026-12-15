@@ -19,7 +19,17 @@ import java.time.ZoneId
 import java.util.concurrent.Executors
 import kr.co.takeaseat.app.MainActivity
 import kr.co.takeaseat.app.R
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kr.co.takeaseat.app.data.ServerStore
 import kr.co.takeaseat.app.data.TasStore
+import kr.co.takeaseat.app.domain.RemindProgress
+import kr.co.takeaseat.app.domain.nextAlertAt
+import kr.co.takeaseat.app.domain.noticeAlertsOf
+import kr.co.takeaseat.app.domain.remindAlertLabel
+import kr.co.takeaseat.app.domain.remindProgress
+import kr.co.takeaseat.app.domain.remindTargets
+import kr.co.takeaseat.app.domain.shouldAlertRemind
 import kr.co.takeaseat.app.domain.DEFAULT_REMINDER_LEAD
 import kr.co.takeaseat.app.domain.ReservationReminder
 import kr.co.takeaseat.app.domain.ReminderKind
@@ -36,6 +46,13 @@ object ReminderScheduler {
     const val CHANNEL_ID = "reservation_reminder"
     const val EXTRA_RESERVATION_ID = "reservationId"
     const val EXTRA_KIND = "kind"
+    const val EXTRA_NOTICE_DATE = "noticeDate"
+    // 전날 안내 알림(안내 10단계): 기기 설정에서 이것만 끌 수 있게 채널을 따로
+    const val EVE_CHANNEL_ID = "notice_eve"
+    private const val ACTION_EVE = "kr.co.takeaseat.app.NOTICE_EVE"
+    private const val ACTION_OPEN_NOTICE = "kr.co.takeaseat.app.OPEN_NOTICE_LIST"
+    private const val EVE_REQUEST = -2
+    private const val KEY_EVE_HINT = "eveHintShown"
     // 지각 알람은 같은 예약의 시작 전 알람과 따로 걸려야 해서 액션으로 가른다(시작 전은 예전 알람과 맞물리게 액션 없음 그대로).
     private const val ACTION_LATE = "kr.co.takeaseat.app.REMINDER_LATE"
     private const val PREFS = "reminder"
@@ -60,9 +77,12 @@ object ReminderScheduler {
         sync(context, force = true)
     }
 
-    /** 처음 실행 때 한 번만 권한을 묻는다 — 기본이 켜짐(30분 전)이라 묻지 않으면 조용히 안 울린다. */
+    /**
+     * 처음 실행 때 한 번만 권한을 묻는다. 예약 알림(30분 전)도 전날 안내 알림(18:00)도 기본이 켜짐이라 묻지 않으면 조용히 안 울린다.
+     * 예약 알림을 꺼 둔 사람도 전날 안내 알림 때문에 묻는다(매장 설정은 계정 데이터라 여기서 읽지 않는다).
+     */
     fun shouldAskPermissionOnce(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT < 33 || hasNotificationPermission(context) || leadMinutes(context) <= 0) return false
+        if (Build.VERSION.SDK_INT < 33 || hasNotificationPermission(context)) return false
         if (prefs(context).getBoolean(KEY_ASKED, false)) return false
         prefs(context).edit { putBoolean(KEY_ASKED, true) }
         return true
@@ -79,6 +99,18 @@ object ReminderScheduler {
                 description = "예약 시각 전에 알려 줍니다."
             })
         }
+        if (manager.getNotificationChannel(EVE_CHANNEL_ID) == null) {
+            manager.createNotificationChannel(NotificationChannel(EVE_CHANNEL_ID, "전날 안내 알림", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "설정한 시각에 내일 예약 손님에게 보낼 안내를 알려 줍니다."
+            })
+        }
+    }
+
+    /** 전날 안내 알림이 기기에서 막혀 있는지(앱 알림 끔·권한 거절·이 채널만 끔). 설정 줄의 "알림이 꺼져 있어요" */
+    fun eveNotificationsBlocked(context: Context): Boolean {
+        val manager = NotificationManagerCompat.from(context)
+        if (!hasNotificationPermission(context) || !manager.areNotificationsEnabled()) return true
+        return manager.getNotificationChannel(EVE_CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
     }
 
     /**
@@ -101,7 +133,9 @@ object ReminderScheduler {
         val lead = leadMinutes(app)
         val late = lateAlertMinutesOf(snapshot.storeSettings)
         val reminders = upcomingReminders(snapshot.reservations, customers, lead, LocalDateTime.now(), lateMinutes = late)
-        val signature = "$lead|$late|" + reminders.joinToString(",") { "${it.kind}${it.reservationId}@${it.triggerAt}" }
+        val eve = noticeAlertsOf(snapshot).eve
+        val eveAt = if (eve.enabled) nextAlertAt(eve.time, LocalDateTime.now()) else null
+        val signature = "$lead|$late|eve@$eveAt|" + reminders.joinToString(",") { "${it.kind}${it.reservationId}@${it.triggerAt}" }
         if (!force && syncedInProcess && signature == prefs(app).getString(KEY_SIGNATURE, null)) return
         val alarms = app.getSystemService(AlarmManager::class.java)
         val keep = reminders.map { scheduledKey(it.kind, it.reservationId) }.toSet()
@@ -110,6 +144,8 @@ object ReminderScheduler {
             .mapNotNull(::parseScheduledKey)
             .forEach { (kind, id) -> alarms.cancel(alarmIntent(app, id, kind)) }
         reminders.forEach { schedule(app, alarms, it) }
+        // 전날 안내: 매일 설정 시각 한 번. 울리면 fireEve 가 다음 날 것을 건다
+        if (eveAt != null) setAlarm(alarms, eveAt, eveIntent(app)) else alarms.cancel(eveIntent(app))
         // 7일 밖 예약은 아직 안 걸려 있다 — 앱을 안 열어도 하루 한 번 창을 다시 채운다(대략 알람이면 충분).
         val refill = refillIntent(app)
         if (lead > 0 || late > 0) alarms.setAndAllowWhileIdle(AlarmManager.RTC, System.currentTimeMillis() + REFILL_INTERVAL_MS, refill)
@@ -128,13 +164,85 @@ object ReminderScheduler {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun schedule(context: Context, alarms: AlarmManager, reminder: ReservationReminder) {
-        val at = reminder.triggerAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val intent = alarmIntent(context, reminder.reservationId, reminder.kind)
+    private fun schedule(context: Context, alarms: AlarmManager, reminder: ReservationReminder) =
+        setAlarm(alarms, reminder.triggerAt, alarmIntent(context, reminder.reservationId, reminder.kind))
+
+    private fun setAlarm(alarms: AlarmManager, triggerAt: LocalDateTime, intent: PendingIntent) {
+        val at = triggerAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val exact = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
         if (exact) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
     }
+
+    private fun eveIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        EVE_REQUEST,
+        Intent(context, ReminderReceiver::class.java).setAction(ACTION_EVE),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    internal fun isEve(intent: Intent) = intent.action == ACTION_EVE
+
+    /**
+     * 전날 안내 알람이 울릴 때: 내일 대상을 다시 세서 켜져 있고 안 보낸 것이 있을 때만 띄운다(0건·모두 보냄이면 조용히).
+     * 계정 매장은 다른 기기·직원이 보냈거나 예약이 바뀌었을 수 있어 그 날 예약을 서버에서 다시 받는다(못 받으면 받아 둔 값).
+     * 그다음 다음 날 알람을 건다.
+     */
+    internal fun fireEve(context: Context, done: () -> Unit) {
+        val app = context.applicationContext
+        line.execute {
+            try {
+                val store = TasStore.active(app)
+                val snapshot = store.snapshot.value
+                val now = LocalDateTime.now()
+                val date = now.toLocalDate().plusDays(1).toString()
+                val fresh = (store as? ServerStore)?.let { server ->
+                    runBlocking { withTimeoutOrNull(EVE_FETCH_TIMEOUT_MS) { runCatching { server.reservationList("from=$date&to=$date") }.getOrNull() } }
+                }
+                val progress = remindProgress(remindTargets(fresh ?: snapshot.reservations, snapshot.customers.associateBy { it.id }, date))
+                if (shouldAlertRemind(noticeAlertsOf(snapshot).eve, now, progress) && hasNotificationPermission(app)) notifyEve(app, date, progress)
+            } catch (_: Exception) {
+                // 세다가 실패해도 다음 날 알람은 걸어야 한다
+            } finally {
+                try { syncNow(app, force = true) } finally { done() }
+            }
+        }
+    }
+
+    private const val EVE_FETCH_TIMEOUT_MS = 8_000L
+
+    private fun notifyEve(context: Context, date: String, progress: RemindProgress) {
+        ensureChannel(context)
+        // 기본 켜짐이라 처음 한 번은 끄는 곳을 알린다(기획 위험 7)
+        val first = !prefs(context).getBoolean(KEY_EVE_HINT, false)
+        val open = PendingIntent.getActivity(
+            context,
+            EVE_REQUEST,
+            Intent(context, MainActivity::class.java)
+                .setAction(ACTION_OPEN_NOTICE) // 예약 알림의 여는 인텐트와 섞이지 않게(요청 코드가 예약 번호와 겹쳐도)
+                .putExtra(EXTRA_NOTICE_DATE, date)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = "누르면 손님별로 문자·카카오톡을 보낼 수 있어요." + if (first) " 설정에서 끌 수 있어요." else ""
+        val notification = NotificationCompat.Builder(context, EVE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(remindAlertLabel(progress).removeSuffix(" ›"))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(EVE_TAG, 0, notification)
+            if (first) prefs(context).edit { putBoolean(KEY_EVE_HINT, true) }
+        } catch (_: SecurityException) {
+            // 권한을 막 거둔 경우: 알림만 못 띄운다
+        }
+    }
+
+    private const val EVE_TAG = "eve"
 
     private fun alarmIntent(context: Context, reservationId: Int, kind: ReminderKind): PendingIntent = PendingIntent.getBroadcast(
         context,
@@ -199,6 +307,11 @@ object ReminderScheduler {
 /** 예약 알람이 울릴 때. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (ReminderScheduler.isEve(intent)) {
+            val pending = goAsync()
+            ReminderScheduler.fireEve(context) { pending.finish() }
+            return
+        }
         val id = intent.getIntExtra(ReminderScheduler.EXTRA_RESERVATION_ID, -1)
         val kind = ReminderKind.entries.firstOrNull { it.name == intent.getStringExtra(ReminderScheduler.EXTRA_KIND) } ?: ReminderKind.Before
         if (id < 0) return
