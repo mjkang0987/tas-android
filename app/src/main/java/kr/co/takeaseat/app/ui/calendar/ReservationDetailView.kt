@@ -197,7 +197,7 @@ private fun SectionButton(text: String, onClick: () -> Unit, below: @Composable 
 @Composable
 private fun NoticeList(lines: List<NoticeLine>, onUndo: (MessageKind) -> Unit) {
     if (lines.isEmpty()) return
-    Column(Modifier.padding(top = 8.dp).semantics { contentDescription = "안내 보냄 표시" }) {
+    Column(Modifier.padding(top = 8.dp)) {
         lines.forEach { (kind, sent) ->
             FlowRow(Modifier.fillMaxWidth().heightIn(min = 32.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
