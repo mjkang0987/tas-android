@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -170,8 +171,8 @@ fun DetailSheet(
                                 // 버튼 누르는 자리(48)가 보이는 버튼(30)보다 위아래 9씩 크다 — 보이는 여백 10·14 그대로 두려고 9씩 뺀다
                                 .padding(start = 14.dp, end = 14.dp, top = 1.dp, bottom = 5.dp),
                         ) {
-                            // 웹 StyledFooter — 오른쪽 정렬, 간격 6(--modal-footer-gap)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), content = footer)
+                            // 웹 StyledFooter — 오른쪽 정렬, 간격 6(--modal-footer-gap). 글자를 키워 한 줄에 안 들어가면 버튼째 다음 줄로(Row 는 마지막 버튼 글자를 잘랐다)
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) { footer() }
                         }
                     }
                     // 제스처 내비게이션 막대·키보드 아래로 내용이 들어가지 않게 — 시트 배경은 끝까지 깔린다(키보드가 뜨면 본문이 줄고 스크롤된다).
