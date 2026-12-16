@@ -8,7 +8,14 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kr.co.takeaseat.app.data.ServerStore
@@ -47,38 +54,74 @@ fun <T> rememberServerQuery(server: ServerStore?, vararg keys: Any?, fetch: susp
 }
 
 /**
- * 고객별 예약(전 기간). 서버 모드는 `?customerId=` 로 고객마다 받아 받은 달 값으로 덮는다 — 받기 전엔 받은 달 것만.
- * 게스트는 스냅샷에서 거른다.
+ * 고객별 예약(전 기간). 서버 모드는 `?customerId=` 로 고객마다 받아 받은 달 값으로 덮는다.
+ * 서버 모드에서 처음 받기 전이면 그 고객은 null — 받은 달 것만으로 그리면 '(1)'이 보였다가 실제 수로 바뀐다(iOS #106).
+ * 처음 받기가 실패하면 받은 달 것만 돌려준다(돌기만 하지 않게). 게스트는 스냅샷에서 거른다.
  */
 @Composable
-fun rememberCustomerReservations(store: TasStore, snapshot: LocalDbSnapshot, customerIds: List<Int>): Map<Int, List<Reservation>> {
+fun rememberCustomerReservations(store: TasStore, snapshot: LocalDbSnapshot, customerIds: List<Int>): Map<Int, List<Reservation>?> {
     val server = store as? ServerStore
     val version by (server?.version ?: NO_VERSION).collectAsState()
     val loadedMonths by (server?.loadedMonths ?: NO_MONTHS).collectAsState()
     val ids = customerIds.distinct().sorted()
-    // 고객 번호 → (받은 차례, 목록). 입력 중 바뀌는 후보(비슷한 고객)를 다시 받지 않게 고객 단위로 둔다
-    val cache = remember(server) { mutableStateMapOf<Int, Pair<Int, List<Reservation>>>() }
+    // 고객 번호 → (받은 차례, 목록 · 처음부터 실패면 null). 입력 중 바뀌는 후보(비슷한 고객)를 다시 받지 않게 고객 단위로 둔다
+    val cache = remember(server) { mutableStateMapOf<Int, Pair<Int, List<Reservation>?>>() }
     LaunchedEffect(server, ids, version) {
         if (server == null) return@LaunchedEffect
-        ids.filter { (cache[it]?.first ?: -1) < version }.forEach { id ->
+        val v = version // 시작한 차례 — 받는 사이 차례가 바뀌면 옛 목록을 새 차례로 적지 않게
+        ids.filter { (cache[it]?.first ?: -1) < v }.forEach { id ->
             launch {
                 try {
                     val rows = server.reservationList("customerId=$id")
-                    if ((cache[id]?.first ?: -1) <= version) cache[id] = version to rows
+                    if ((cache[id]?.first ?: -1) <= v) cache[id] = v to rows
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
+                    // 받은 적 없을 때만 '실패' 표시(다음 차례에 다시) — 받아 둔 목록은 지우지 않는다
+                    if (id !in cache) cache[id] = v to null
                 }
             }
         }
     }
-    val fetched = ids.associateWith { cache[it]?.second }
+    val fetched = ids.associateWith { cache[it] }
     return remember(snapshot.reservations, loadedMonths, fetched, server) {
-        ids.associateWith { id ->
-            if (server == null) snapshot.reservations.filter { it.customerId == id }
-            else overlayLoaded(fetched[id].orEmpty(), snapshot.reservations, loadedMonths) { it.customerId == id }
-        }
+        ids.associateWith { id -> customerReservationsFor(id, server != null, fetched[id], snapshot.reservations, loadedMonths) }
     }
+}
+
+/**
+ * 한 고객의 예약 — 게스트([isServer] false)는 스냅샷에서, 서버 모드는 받은 값([fetched]: 차례 to 목록, 실패면 목록 null)을 받은 달 값으로 덮어서.
+ * 서버 모드에서 아직 받은 적 없으면([fetched] null) null — 받아 둔 달 예약만으로 세지 않는다.
+ */
+internal fun customerReservationsFor(
+    id: Int,
+    isServer: Boolean,
+    fetched: Pair<Int, List<Reservation>?>?,
+    snapshotReservations: List<Reservation>,
+    loadedMonths: Set<String>,
+): List<Reservation>? =
+    if (!isServer) snapshotReservations.filter { it.customerId == id }
+    else fetched?.let { (_, rows) -> overlayLoaded(rows.orEmpty(), snapshotReservations, loadedMonths) { it.customerId == id } }
+
+/** 받는 중 표시를 늦추는 시간 — 빨리 오는 응답(0.1~0.3초)에 '불러오는 중'이 번쩍이지 않게(웹·iOS 와 같다). */
+const val LOADING_DELAY_MS = 300L
+
+/** 받는 중([loading] true)이 [delayMs] 넘게 이어질 때만 true. 받으면(false) 바로 false. */
+@OptIn(ExperimentalCoroutinesApi::class)
+fun Flow<Boolean>.delayedLoading(delayMs: Long = LOADING_DELAY_MS): Flow<Boolean> = transformLatest { loading ->
+    emit(false)
+    if (loading) {
+        delay(delayMs)
+        emit(true)
+    }
+}.distinctUntilChanged()
+
+/** [delayedLoading] 의 화면 쪽 — 받는 중 표시를 보일지. */
+@Composable
+fun rememberDelayedLoading(loading: Boolean): Boolean {
+    val current = rememberUpdatedState(loading)
+    val flow = remember { snapshotFlow { current.value }.delayedLoading() }
+    return flow.collectAsState(initial = false).value
 }
 
 /**

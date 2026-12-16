@@ -40,11 +40,12 @@ app/src/main/java/kr/co/takeaseat/app/
   data/SessionStore     로그인 상태(로딩·로그인 화면·게스트·로그인) · 코드 교환 · 콜백 해석(iOS SessionStore) · 계정 정보(account/me)·회원탈퇴
   data/ApiClient        서버 호출(Bearer) · AppConfig(서버 주소) / TokenStore(Keystore 암호화 토큰)
   ui/login/             로그인 화면(웹 /login)
+  ui/customers/         고객 명단·상세·병합 — 서버 모드는 고객별 예약을 받기 전엔 숫자 대신 0.3초 비웠다가 '불러오는 중...'(ui/ServerQueries)
   notify/               예약 알림 — ReminderScheduler(알람 맞추기·알림), 울림·재부팅 리시버. 권한: 알림·정확한 알람·부팅 완료
   ui/theme/             TasTokens(웹 globalStyle.ts :root 이식) · TasTheme(라이트 전용, 웹 줄높이)
   ui/nav/               MobileTabBar(웹 MobileTabBar.tsx 이식) · TabIcon(웹 AsideMenuIcon SVG)
   ui/components/        신규 배지·서비스 칩·lineBox(한글 줄높이)·svgLineIcon · DetailSheet(바텀시트, 아래 버튼 줄은 넘치면 다음 줄로)
-  ui/calendar/          CalendarScreen · CalendarHeader(보기 탭 포함) · CalendarTimeline(일·3일·주) · MonthView(월 격자) · YearView(열두 달) · ReservationListSection(고른 날·달 목록) · ReservationCard · NotificationCenter(알림 종·시트) · 머리 네이버 예약 동기화 버튼(오너·Gmail 연동 매장만) · 예약 창들
+  ui/calendar/          CalendarScreen · CalendarHeader(보기 탭 포함, 큰 글씨면 날짜를 다음 줄로) · CalendarTimeline(일·3일·주) · MonthView(월 격자) · YearView(열두 달) · ReservationListSection(고른 날·달 목록) · ReservationCard · NotificationCenter(알림 종·시트) · 머리 네이버 예약 동기화 버튼(오너·Gmail 연동 매장만) · 예약 창들
 app/src/debug/          예시 데이터(게스트로 들어온 빈 매장일 때만) · 로컬 서버용 평문 HTTP 허용
 app/src/main/res/      앱 아이콘(mipmap-anydpi-v26 적응형 — 앞면 웹 logo.svg 의자, 바탕 웹 아이콘 그라데이션) · 알림 아이콘
 store/                 Play 스토어 등록용 512px 아이콘(png) + 원본 svg. 앱 아이콘을 바꾸면 svg 도 고쳐 다시 뽑는다. 휴대전화·태블릿 스크린샷(listing.md)
