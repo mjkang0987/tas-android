@@ -1,6 +1,7 @@
 package kr.co.takeaseat.app.ui.customers
 
 import kr.co.takeaseat.app.ui.rememberCustomerReservations
+import kr.co.takeaseat.app.ui.rememberDelayedLoading
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,6 +71,7 @@ internal fun CustomerMergeSheet(
 ) {
     val snapshot by store.snapshot.collectAsState()
     val both = rememberCustomerReservations(store, snapshot, listOf(source.id, target.id))
+    val showLoading = rememberDelayedLoading(both.values.any { it == null })
     val summary = remember(both, source.id, target.id) { summarizeCustomerReservations(listOf(source.id, target.id), both.values.filterNotNull().flatten()) }
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
     val assigneeColors = remember(snapshot.assignees) { buildAssigneeColorMap(snapshot.assignees) }
@@ -95,7 +97,7 @@ internal fun CustomerMergeSheet(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     val meta = buildList {
-                        add("예약" to if (loading) "불러오는 중..." else "${count}건")
+                        add("예약" to if (!loading) "${count}건" else if (showLoading) "불러오는 중..." else "")
                         add("적립금" to formatPrice(c.points ?: 0))
                         c.firstVisitDate?.let { add("첫방문" to it.replace('-', '.')) }
                     }

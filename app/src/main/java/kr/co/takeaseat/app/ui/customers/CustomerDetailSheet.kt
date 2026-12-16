@@ -1,6 +1,10 @@
 package kr.co.takeaseat.app.ui.customers
 
 import kr.co.takeaseat.app.ui.rememberCustomerReservations
+import kr.co.takeaseat.app.ui.rememberDelayedLoading
+import kr.co.takeaseat.app.ui.LOADING_DELAY_MS
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.border
@@ -121,7 +125,7 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
     }
     val similarIds = similar.map { it.customer.id }
     val similarReservations = rememberCustomerReservations(store, snapshot, similarIds)
-    // 아직 못 받은 후보는 요약에서 빠진다(아래에서 '불러오는 중')
+    // 아직 못 받은 후보는 요약에서 빠진다(아래에서 잠깐 비웠다가 '불러오는 중')
     val similarSummary = remember(similarIds, similarReservations) {
         summarizeCustomerReservations(similarIds, similarReservations.values.filterNotNull().flatten()).filterKeys { similarReservations[it] != null }
     }
@@ -309,6 +313,7 @@ private fun SimilarCustomers(list: List<kr.co.takeaseat.app.domain.Customer>, su
     Column(Modifier.fillMaxWidth().border(1.dp, TasColors.LightGray, shape).clip(shape).semantics { liveRegion = LiveRegionMode.Polite }) {
         Text("비슷한 고객", color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 4.dp).semantics { heading() })
+        val showLoading = rememberDelayedLoading(list.any { it.id !in summary })
         list.forEach { c ->
             val s = summary[c.id]
             val lastDate = s?.last?.date?.replace('-', '.') ?: "없음"
@@ -322,7 +327,12 @@ private fun SimilarCustomers(list: List<kr.co.takeaseat.app.domain.Customer>, su
                     Text(c.name, color = TasColors.Black, fontSize = TasSizes.MediumFont, fontWeight = FontWeight.SemiBold)
                     Text(if (c.tel.isNotBlank()) formatTel(c.tel) else "연락처 없음", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
                 }
-                Text("${if (s == null) "예약 불러오는 중..." else "예약 ${s.count}건 · 최근 $lastDate"} · 적립금 ${formatPrice(c.points ?: 0)}", color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont)
+                val reservationPart = when {
+                    s != null -> "예약 ${s.count}건 · 최근 $lastDate · "
+                    showLoading -> "예약 불러오는 중... · "
+                    else -> ""
+                }
+                Text("${reservationPart}적립금 ${formatPrice(c.points ?: 0)}", color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont)
             }
         }
     }
@@ -354,12 +364,17 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, color = TasColors.Black, fontSize = TasSizes.MediumFont, fontWeight = FontWeight.SemiBold, modifier = modifier.semantics { heading() })
 }
 
-/** 서버에서 받는 중 — 매출 화면 '불러오는 중...' 과 같은 글. [inline] 은 정보 줄 값 자리. */
+/**
+ * 서버에서 받는 중 — 매출 화면 '불러오는 중...' 과 같은 글. [inline] 은 정보 줄 값 자리.
+ * 받는 동안만 그리는 자리라, 처음 [LOADING_DELAY_MS] 는 같은 높이로 비워 둔다(빨리 오면 번쩍이지 않게).
+ */
 @Composable
 internal fun LoadingText(inline: Boolean = false) {
+    val show = rememberDelayedLoading(true)
     Text("불러오는 중...", color = TasColors.DarkGray2, fontSize = if (inline) TasSizes.MediumFont else TasSizes.SmallFont,
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        modifier = if (inline) Modifier else Modifier.fillMaxWidth().padding(vertical = 12.dp))
+        modifier = (if (inline) Modifier else Modifier.fillMaxWidth().padding(vertical = 12.dp))
+            .then(if (show) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}))
 }
 
 @Composable
