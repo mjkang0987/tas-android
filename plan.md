@@ -15,6 +15,20 @@
 - **겹침 안내는 웹과 같음(저장 시), 변경 없음.** 웹 `useReservationCreateForm.ts`·`ReservationDetail.tsx` 도 저장을 누를 때만 검사해 시간 칸 아래 "{이름} 예약(HH:MM~HH:MM)과 시간이 겹칩니다." 를 띄우고 저장을 막는다. 안드로이드도 같은 문구·자리·저장 막음.
 - 범위 밖으로 본 것: 1.5배 이상에서 달력 머리 날짜("2026 / 12 /")도 잘린다(손대지 않음).
 
+## ✅ 완료(PR) · 큰 글자 캘린더 날짜 잘림 + 고객 상세 숫자 깜빡임 (`claude/fix-header-date-customer-flash-30940b`, v0.20.2, 2026-12-16 PM 요청)
+- 왜: Play 내부 테스트(0.20.1) 검증 중 PM이 찾았다. (1) 글자 1.5배·360dp에서 캘린더 맨 위 날짜가 '2026 / 12 /'까지만 보였다. (2) iOS(tas-ios #106)·웹에 있던 고객 상세 '(0)'·'(1)' 깜빡임이 안드로이드에도 있는지.
+- 원인 1: 날짜 칸이 한 줄 고정(`maxLines = 1`) + `TextAutoSize`(최소 SmallFont). 1.3배는 글자가 작아지고, 1.5배부터는 최소 크기로도 안 들어가 잘렸다.
+- 고친 것 1(`CalendarHeader.kt` `HeadingRow`): 날짜가 한 줄에 다 들어가면 그대로(오늘·‹ ›·날짜·+ 예약), 모자라면 버튼 줄 아래에 날짜만 온 폭 한 줄로 내린다. 글자는 줄이지 않는다.
+  " / " 는 붙여 두고 " - " 에서만 줄이 바뀐다. 웹은 날짜 칸 안에서 두 줄로 접히는데, 안드로이드는 '2026 / 12 /'·'16'처럼 쪼개지지 않게 배치를 바꿨다.
+  달라진 점: 1.0배에서도 해가 걸친 주('2026 / 12 - 2027 / 1')는 전엔 글자를 줄여 한 줄이었고 이제 날짜가 아래 줄로 내려간다.
+- 원인 2(서버 모드에서 확인함): `rememberCustomerReservations` 가 `?customerId=` 응답 전엔 받아 둔 달 예약만 돌려줬다. 고객2900(12-15 예약)은 '예약 내역 (1)' → '(10)', 고객1629는 '(1)' → '(10)'. 노쇼 수·병합 창 예약 수·비슷한 고객 줄·고객 탭 펼친 행도 같은 값이었다.
+- 고친 것 2: 서버 모드에서 처음 받기 전엔 그 고객 값이 null → 예약 내역·노쇼·병합 창 '예약'·비슷한 고객 줄·펼친 행에 "불러오는 중..."(매출 화면과 같은 글). 처음 받기가 실패하면 예전처럼 받은 달 것만(계속 돌지 않게), 받아 둔 목록은 실패로 지우지 않는다. 게스트는 그대로.
+- 영향 파일: `ui/calendar/CalendarHeader.kt`, `ui/ServerQueries.kt`, `ui/customers/CustomerDetailSheet.kt`·`CustomerMergeSheet.kt`·`CustomersScreen.kt`, `app/build.gradle.kts`.
+- 검증: 단위 테스트·디버그 빌드. 새 에뮬레이터(Small_Phone 720x1280 @320, 포트 5620) 실제 탭 — 게스트로 글자 1.0·1.3·1.5·2.0배 × 일·3일·주·월·년, 해가 걸친 주·3일(1.0·2.0배) 전후.
+  로컬 서버(PM 프록시 :3100 → tas main dev, `takeaseat_perf`, default-store owner)에서 고객 상세 열기를 화면 녹화로 전후 비교, 펼친 행, 비슷한 고객 줄, 병합 창(병합은 누르지 않음). 데이터는 바꾸지 않았다(수정·병합 모두 취소).
+  스크린샷 side-session-notes `android-header-date-customer-flash-shots`.
+- 남은 것: 병합 창의 고치기 전 상태는 따로 녹화하지 않았다(같은 함수라 상세와 같은 원인) · 실기기 안 봄.
+
 ## ✅ 완료(PR) · 전날 안내 알림(안내 10단계) + 당일 아침 알림(12단계) (`claude/android-eve-alert`, v0.20.0, 2026-12-15 PM 요청)
 - 왜: 무료 예약 안내 기획(tas `plan.md` 안 2·위험 5·7·결정 3·4) 10단계. 웹 9단계(tas #363 v0.78.0)가 전날 목록·배너·설정을 넣었다. 안드로이드는 기기 알림으로 띄운다.
 - 기준(웹 읽기만): `features/messages/remindList.ts`(규칙·테스트), `NoticeListLayer.tsx`(목록), `MessageTemplateSection.tsx` `NoticeAlertsCard`(설정), `RemindBanner.tsx`·`NotificationCenter.tsx`(배너·종), `server/api/store.ts`(`noticeAlerts`).
