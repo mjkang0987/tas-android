@@ -61,16 +61,17 @@ fun rememberCustomerReservations(store: TasStore, snapshot: LocalDbSnapshot, cus
     val cache = remember(server) { mutableStateMapOf<Int, Pair<Int, List<Reservation>?>>() }
     LaunchedEffect(server, ids, version) {
         if (server == null) return@LaunchedEffect
-        ids.filter { (cache[it]?.first ?: -1) < version }.forEach { id ->
+        val v = version // 시작한 차례 — 받는 사이 차례가 바뀌면 옛 목록을 새 차례로 적지 않게
+        ids.filter { (cache[it]?.first ?: -1) < v }.forEach { id ->
             launch {
                 try {
                     val rows = server.reservationList("customerId=$id")
-                    if ((cache[id]?.first ?: -1) <= version) cache[id] = version to rows
+                    if ((cache[id]?.first ?: -1) <= v) cache[id] = v to rows
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    // 받은 적 없을 때만 '실패' 표시 — 받아 둔 목록은 지우지 않는다
-                    if (id !in cache) cache[id] = -1 to null
+                    // 받은 적 없을 때만 '실패' 표시(다음 차례에 다시) — 받아 둔 목록은 지우지 않는다
+                    if (id !in cache) cache[id] = v to null
                 }
             }
         }
