@@ -244,7 +244,8 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
 
         // 예약 내역 — 5건씩
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle(if (reservations == null) "예약 내역" else "예약 내역 (${reservations.size})")
+            // 받으면 수가 붙는다 — 낭독기에도 알린다
+            SectionTitle(if (reservations == null) "예약 내역" else "예약 내역 (${reservations.size})", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             if (reservations == null) { LoadingText(); return@Column }
             if (reservations.isEmpty()) EmptyText()
             reservations.take(visibleCount).forEach { r ->
