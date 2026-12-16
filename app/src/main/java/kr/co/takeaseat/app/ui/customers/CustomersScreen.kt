@@ -185,7 +185,7 @@ fun CustomersScreen(store: TasStore, modifier: Modifier = Modifier, addRequested
                 }
                 items(matches, key = { it.customer.id }) { match ->
                     val customer = match.customer
-                    val reservations = byCustomer[customer.id].orEmpty()
+                    val reservations = byCustomer[customer.id] // 서버에서 받기 전이면 null
                     val open = customer.id in openIds
                     CustomerRow(
                         customer = customer,
@@ -226,7 +226,7 @@ fun CustomersScreen(store: TasStore, modifier: Modifier = Modifier, addRequested
                                 CustomerPointSection(
                                     customer = customer,
                                     settings = snapshot.storeSettings.pointSettings,
-                                    reservations = reservations,
+                                    reservations = reservations.orEmpty(),
                                     onCharge = { amount, paid, method, custom ->
                                         store.update { rechargePoints(it, customer.id, amount, paid, method, custom) }
                                     },
@@ -357,7 +357,7 @@ private fun CustomerRow(
 /** 펼친 행 — 메모 태그(없으면 '메모 없음'), 예약 묶음(예약·완료·취소·노쇼, 카드는 미래 → 과거). */
 @Composable
 private fun CustomerExpanded(
-    reservations: List<Reservation>,
+    reservations: List<Reservation>?,
     today: String,
     serviceColorMap: Map<String, String>,
     assigneeColors: Map<Int, String>,
@@ -370,6 +370,10 @@ private fun CustomerExpanded(
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         memoSection()
         pointSection()
+        if (reservations == null) {
+            LoadingText()
+            return@Column
+        }
         val groups = groupedCustomerReservations(reservations, today)
         if (groups.isEmpty()) {
             Text("등록된 데이터가 없습니다", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),

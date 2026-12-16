@@ -47,17 +47,18 @@ fun <T> rememberServerQuery(server: ServerStore?, vararg keys: Any?, fetch: susp
 }
 
 /**
- * 고객별 예약(전 기간). 서버 모드는 `?customerId=` 로 고객마다 받아 받은 달 값으로 덮는다 — 받기 전엔 받은 달 것만.
- * 게스트는 스냅샷에서 거른다.
+ * 고객별 예약(전 기간). 서버 모드는 `?customerId=` 로 고객마다 받아 받은 달 값으로 덮는다.
+ * 서버 모드에서 처음 받기 전이면 그 고객은 null — 받은 달 것만으로 그리면 '(1)'이 보였다가 실제 수로 바뀐다(iOS #106).
+ * 처음 받기가 실패하면 받은 달 것만 돌려준다(돌기만 하지 않게). 게스트는 스냅샷에서 거른다.
  */
 @Composable
-fun rememberCustomerReservations(store: TasStore, snapshot: LocalDbSnapshot, customerIds: List<Int>): Map<Int, List<Reservation>> {
+fun rememberCustomerReservations(store: TasStore, snapshot: LocalDbSnapshot, customerIds: List<Int>): Map<Int, List<Reservation>?> {
     val server = store as? ServerStore
     val version by (server?.version ?: NO_VERSION).collectAsState()
     val loadedMonths by (server?.loadedMonths ?: NO_MONTHS).collectAsState()
     val ids = customerIds.distinct().sorted()
-    // 고객 번호 → (받은 차례, 목록). 입력 중 바뀌는 후보(비슷한 고객)를 다시 받지 않게 고객 단위로 둔다
-    val cache = remember(server) { mutableStateMapOf<Int, Pair<Int, List<Reservation>>>() }
+    // 고객 번호 → (받은 차례, 목록 · 처음부터 실패면 null). 입력 중 바뀌는 후보(비슷한 고객)를 다시 받지 않게 고객 단위로 둔다
+    val cache = remember(server) { mutableStateMapOf<Int, Pair<Int, List<Reservation>?>>() }
     LaunchedEffect(server, ids, version) {
         if (server == null) return@LaunchedEffect
         ids.filter { (cache[it]?.first ?: -1) < version }.forEach { id ->
@@ -68,15 +69,17 @@ fun rememberCustomerReservations(store: TasStore, snapshot: LocalDbSnapshot, cus
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
+                    // 받은 적 없을 때만 '실패' 표시 — 받아 둔 목록은 지우지 않는다
+                    if (id !in cache) cache[id] = -1 to null
                 }
             }
         }
     }
-    val fetched = ids.associateWith { cache[it]?.second }
+    val fetched = ids.associateWith { cache[it] }
     return remember(snapshot.reservations, loadedMonths, fetched, server) {
         ids.associateWith { id ->
             if (server == null) snapshot.reservations.filter { it.customerId == id }
-            else overlayLoaded(fetched[id].orEmpty(), snapshot.reservations, loadedMonths) { it.customerId == id }
+            else fetched[id]?.let { (_, rows) -> overlayLoaded(rows.orEmpty(), snapshot.reservations, loadedMonths) { it.customerId == id } }
         }
     }
 }

@@ -95,8 +95,9 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
     val customer = snapshot.customers.firstOrNull { it.id == customerId }
     if (customer == null) { LaunchedEffect(customerId) { onDismiss() }; return }
     // 서버 모드는 고객 전 기간을 `?customerId=` 로(받은 달은 화면 값) — 웹 useCustomerReservations
-    val own = rememberCustomerReservations(store, snapshot, listOf(customerId))[customerId].orEmpty()
-    val reservations = remember(own, customerId) { customerReservationsNewestFirst(own, customerId) }
+    // 받기 전(null)엔 숫자 대신 불러오는 중 — 받은 달 것만 세면 '(1)'이 보였다가 바뀐다
+    val own = rememberCustomerReservations(store, snapshot, listOf(customerId))[customerId]
+    val reservations = remember(own, customerId) { own?.let { customerReservationsNewestFirst(it, customerId) } }
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
     val assigneeColors = remember(snapshot.assignees) { buildAssigneeColorMap(snapshot.assignees) }
     val assigneeNames = remember(snapshot.assignees) { snapshot.assignees.associate { it.id to it.name } }
@@ -120,7 +121,10 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
     }
     val similarIds = similar.map { it.customer.id }
     val similarReservations = rememberCustomerReservations(store, snapshot, similarIds)
-    val similarSummary = remember(similarIds, similarReservations) { summarizeCustomerReservations(similarIds, similarReservations.values.flatten()) }
+    // 아직 못 받은 후보는 요약에서 빠진다(아래에서 '불러오는 중')
+    val similarSummary = remember(similarIds, similarReservations) {
+        summarizeCustomerReservations(similarIds, similarReservations.values.filterNotNull().flatten()).filterKeys { similarReservations[it] != null }
+    }
 
     fun startEdit() { form = CustomerEditForm.of(customer); newTag = ""; error = null; editing = true }
     fun commit() { store.update { applyCustomerEdit(it, customerId, form) }; dupWith = null; error = null; editing = false }
@@ -160,7 +164,7 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
                     // 웹: 번호가 비어 있으면 네이버 예약 페이지로 가는 길(네이버 유입 고객은 번호가 네이버에만 있다)
                     if (normalizeTel(form.tel).isEmpty()) {
                         // 최신 순이라 첫 건이 가장 최근 예약
-                        reservations.firstOrNull { !it.naverBookingUrl.isNullOrBlank() }?.naverBookingUrl?.let { url ->
+                        reservations.orEmpty().firstOrNull { !it.naverBookingUrl.isNullOrBlank() }?.naverBookingUrl?.let { url ->
                             val context = LocalContext.current
                             Text("네이버 예약에서 번호 확인", color = TasColors.Blue, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.heightIn(min = 24.dp).wrapContentHeight(Alignment.CenterVertically)
@@ -184,6 +188,7 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
                 }
                 InfoRow("적립금") { Text(formatPrice(customer.points ?: 0), color = TasColors.Black, fontSize = TasSizes.MediumFont) }
                 InfoRow("노쇼") {
+                    if (reservations == null) { LoadingText(inline = true); return@InfoRow }
                     val n = noshowCount(reservations)
                     // 웹 StyledNoshowCount — 있으면 경고색 굵게
                     Text("${n}회", color = if (n > 0) TasColors.Warning else TasColors.Black, fontSize = TasSizes.MediumFont,
@@ -220,7 +225,7 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
         // 적립금 이력 — 최근 1건 + 더보기(전체 창). 예약 이력은 누르면 그 예약.
         val histories = remember(customer.pointHistories) { customer.pointHistories.orEmpty().asReversed() }
         var showAllHistory by rememberSaveable(customerId) { mutableStateOf(false) }
-        fun historyClick(id: Int?): (() -> Unit)? = id?.let { rid -> reservations.firstOrNull { it.id == rid } }?.let { r -> { onReservationClick(r) } }
+        fun historyClick(id: Int?): (() -> Unit)? = id?.let { rid -> reservations.orEmpty().firstOrNull { it.id == rid } }?.let { r -> { onReservationClick(r) } }
         Section {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("적립금 이력 (${histories.size})", Modifier.weight(1f))
@@ -239,7 +244,8 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
 
         // 예약 내역 — 5건씩
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle("예약 내역 (${reservations.size})")
+            SectionTitle(if (reservations == null) "예약 내역" else "예약 내역 (${reservations.size})")
+            if (reservations == null) { LoadingText(); return@Column }
             if (reservations.isEmpty()) EmptyText()
             reservations.take(visibleCount).forEach { r ->
                 val id = r.assigneeId?.takeIf { it != 0 }
@@ -315,7 +321,7 @@ private fun SimilarCustomers(list: List<kr.co.takeaseat.app.domain.Customer>, su
                     Text(c.name, color = TasColors.Black, fontSize = TasSizes.MediumFont, fontWeight = FontWeight.SemiBold)
                     Text(if (c.tel.isNotBlank()) formatTel(c.tel) else "연락처 없음", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont)
                 }
-                Text("예약 ${s?.count ?: 0}건 · 최근 $lastDate · 적립금 ${formatPrice(c.points ?: 0)}", color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont)
+                Text("${if (s == null) "예약 불러오는 중..." else "예약 ${s.count}건 · 최근 $lastDate"} · 적립금 ${formatPrice(c.points ?: 0)}", color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont)
             }
         }
     }
@@ -345,6 +351,14 @@ private fun InfoRow(term: String, value: @Composable () -> Unit) {
 @Composable
 private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, color = TasColors.Black, fontSize = TasSizes.MediumFont, fontWeight = FontWeight.SemiBold, modifier = modifier.semantics { heading() })
+}
+
+/** 서버에서 받는 중 — 매출 화면 '불러오는 중...' 과 같은 글. [inline] 은 정보 줄 값 자리. */
+@Composable
+internal fun LoadingText(inline: Boolean = false) {
+    Text("불러오는 중...", color = TasColors.DarkGray2, fontSize = if (inline) TasSizes.MediumFont else TasSizes.SmallFont,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = if (inline) Modifier else Modifier.fillMaxWidth().padding(vertical = 12.dp))
 }
 
 @Composable

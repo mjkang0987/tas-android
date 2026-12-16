@@ -70,7 +70,7 @@ internal fun CustomerMergeSheet(
 ) {
     val snapshot by store.snapshot.collectAsState()
     val both = rememberCustomerReservations(store, snapshot, listOf(source.id, target.id))
-    val summary = remember(both, source.id, target.id) { summarizeCustomerReservations(listOf(source.id, target.id), both.values.flatten()) }
+    val summary = remember(both, source.id, target.id) { summarizeCustomerReservations(listOf(source.id, target.id), both.values.filterNotNull().flatten()) }
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
     val assigneeColors = remember(snapshot.assignees) { buildAssigneeColorMap(snapshot.assignees) }
     val assigneeNames = remember(snapshot.assignees) { snapshot.assignees.associate { it.id to it.name } }
@@ -79,6 +79,8 @@ internal fun CustomerMergeSheet(
     fun Item(c: Customer, isTarget: Boolean) {
         val shape = TasShapes.RadiusMd
         val (count, last) = summary[c.id] ?: return
+        // 서버에서 이 고객 예약을 받기 전 — 받은 달 것만 센 수를 보이지 않는다
+        val loading = both[c.id] == null
         Column(
             Modifier.fillMaxWidth()
                 .background(if (isTarget) TasColors.Blue.copy(alpha = 0.10f) else TasColors.Gray2, shape)
@@ -93,7 +95,7 @@ internal fun CustomerMergeSheet(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     val meta = buildList {
-                        add("예약" to "${count}건")
+                        add("예약" to if (loading) "불러오는 중..." else "${count}건")
                         add("적립금" to formatPrice(c.points ?: 0))
                         c.firstVisitDate?.let { add("첫방문" to it.replace('-', '.')) }
                     }
@@ -106,7 +108,7 @@ internal fun CustomerMergeSheet(
                     }
                     c.memoTags.orEmpty().forEach { MemoChip(it, small = true) }
                 }
-                last?.let { r ->
+                last?.takeIf { !loading }?.let { r ->
                     val id = r.assigneeId?.takeIf { it != 0 }
                     ReservationInfoCard(
                         reservation = r,
