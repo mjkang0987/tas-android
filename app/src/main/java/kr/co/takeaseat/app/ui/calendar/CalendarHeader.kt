@@ -220,22 +220,23 @@ private fun HeadingRow(
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val leadP = l.first().measure(loose)
         val trailP = t.first().measure(loose)
-        val side = leadP.width + trailP.width + gap * 2
+        // 빈 칸(넓은 화면 두 줄일 때 trail)엔 간격도 없다 — 날짜가 가운데서 밀리지 않게
+        val side = leadP.width + trailP.width + (if (leadP.width > 0) gap else 0) + (if (trailP.width > 0) gap else 0)
         val oneLine = side + h.first().maxIntrinsicWidth(Constraints.Infinity) <= width
         val headP = h.first().measure(Constraints(minWidth = 0, maxWidth = if (oneLine) width - side else width))
         if (oneLine) {
             val height = maxOf(leadP.height, headP.height, trailP.height)
             layout(width, height) {
-                leadP.place(0, (height - leadP.height) / 2)
-                headP.place(leadP.width + gap + (width - side - headP.width) / 2, (height - headP.height) / 2)
-                trailP.place(width - trailP.width, (height - trailP.height) / 2)
+                leadP.placeRelative(0, (height - leadP.height) / 2)
+                headP.placeRelative(leadP.width + (if (leadP.width > 0) gap else 0) + (width - side - headP.width) / 2, (height - headP.height) / 2)
+                trailP.placeRelative(width - trailP.width, (height - trailP.height) / 2)
             }
         } else {
             val top = maxOf(leadP.height, trailP.height)
             layout(width, top + gap + headP.height) {
-                leadP.place(0, (top - leadP.height) / 2)
-                trailP.place(width - trailP.width, (top - trailP.height) / 2)
-                headP.place((width - headP.width) / 2, top + gap)
+                leadP.placeRelative(0, (top - leadP.height) / 2)
+                trailP.placeRelative(width - trailP.width, (top - trailP.height) / 2)
+                headP.placeRelative((width - headP.width) / 2, top + gap)
             }
         }
     }
