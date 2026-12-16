@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -137,54 +138,56 @@ fun CalendarHeader(
         val stacked = aside == null || maxWidth < ONE_ROW_MIN * maxOf(LocalDensity.current.fontScale, 1f)
         // 웹: header padding 4 10 2 + 1줄 padding 3 0 5 · 2줄(모바일) padding 4 0
         Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = if (stacked) 2.dp else 7.dp)) {
-            Row(
+            HeadingRow(
                 Modifier.fillMaxWidth().padding(bottom = if (stacked) 5.dp else 0.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                aside?.let { AsideToggleButton(it.open, it.toggle) }
-                PillButton(onClick = { onDateChange(LocalDate.now()) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    Text("오늘", color = TasColors.Black, fontSize = TasSizes.SmallFont, maxLines = 1, modifier = Modifier.lineBox(ButtonLine, TasSizes.SmallFont))
-                }
-                PillButton(onClick = { onDateChange(moveDate(date, view, forward = false)) }, description = "이전${view.a11y}") {
-                    Icon(arrowLeft, contentDescription = null, tint = TasColors.Icon, modifier = Modifier.size(TasSizes.HeaderIcon))
-                }
-                PillButton(onClick = { onDateChange(moveDate(date, view, forward = true)) }, description = "다음${view.a11y}") {
-                    Icon(arrowRight, contentDescription = null, tint = TasColors.Icon, modifier = Modifier.size(TasSizes.HeaderIcon))
-                }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Row(
-                        Modifier
-                            .height(32.dp)
-                            .clip(TasShapes.Chip)
-                            .background(TasColors.Gray2)
-                            // 웹 aria-label "날짜 선택" + 값. 보이는 "2026 / 10 / 17" 은 읽지 않는다(아래 clearAndSetSemantics).
-                            .semantics { contentDescription = "날짜 선택, ${date.year}년 ${date.monthValue}월 ${date.dayOfMonth}일" }
-                            .clickable(role = Role.Button) { picking = true }
-                            .padding(start = 10.dp, end = 6.dp), // 웹 모바일 padding 0 6 0 10
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            calendarHeading(date, view),
-                            color = TasColors.Black,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            // 해가 걸친 주("2025 / 12 - 2026 / 1")는 16sp 로 안 들어간다 — 잘리지 않게 그때만 줄인다(웹은 두 줄로 접힌다).
-                            autoSize = TextAutoSize.StepBased(minFontSize = TasSizes.SmallFont, maxFontSize = TasSizes.LargeFont),
-                            modifier = Modifier.weight(1f, fill = false).clearAndSetSemantics {},
-                        )
-                        Icon(ChevronDownIcon, contentDescription = null, tint = TasColors.DarkGray2, modifier = Modifier.size(16.dp))
+                lead = {
+                    aside?.let { AsideToggleButton(it.open, it.toggle) }
+                    PillButton(onClick = { onDateChange(LocalDate.now()) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        Text("오늘", color = TasColors.Black, fontSize = TasSizes.SmallFont, maxLines = 1, modifier = Modifier.lineBox(ButtonLine, TasSizes.SmallFont))
                     }
-                }
-                if (!stacked) {
-                    // 넓은 화면 — 웹 StyledToolRow 가 같은 줄에 붙는다
-                    filter()
-                    notificationBell()
-                }
-                // 넓은 화면은 왼쪽 메뉴의 '예약추가'를 쓴다(웹 StyledMobileAddPill 은 641px 이상 숨김)
-                if (aside == null) AddPill("예약", description = "예약 추가", onClick = onCreate)
-            }
+                    PillButton(onClick = { onDateChange(moveDate(date, view, forward = false)) }, description = "이전${view.a11y}") {
+                        Icon(arrowLeft, contentDescription = null, tint = TasColors.Icon, modifier = Modifier.size(TasSizes.HeaderIcon))
+                    }
+                    PillButton(onClick = { onDateChange(moveDate(date, view, forward = true)) }, description = "다음${view.a11y}") {
+                        Icon(arrowRight, contentDescription = null, tint = TasColors.Icon, modifier = Modifier.size(TasSizes.HeaderIcon))
+                    }
+                },
+                heading = {
+                    Box(contentAlignment = Alignment.Center) {
+                        Row(
+                            Modifier
+                                .heightIn(min = 32.dp)
+                                .clip(TasShapes.Chip)
+                                .background(TasColors.Gray2)
+                                // 웹 aria-label "날짜 선택" + 값. 보이는 "2026 / 10 / 17" 은 읽지 않는다(아래 clearAndSetSemantics).
+                                .semantics { contentDescription = "날짜 선택, ${date.year}년 ${date.monthValue}월 ${date.dayOfMonth}일" }
+                                .clickable(role = Role.Button) { picking = true }
+                                .padding(start = 10.dp, end = 6.dp), // 웹 모바일 padding 0 6 0 10
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                // " / " 는 붙여 두고 " - " 에서만 줄을 바꾼다("2025 / 12 -" · "2026 / 1"). 글자는 줄이지 않는다
+                                calendarHeading(date, view).replace(" / ", "\u00A0/\u00A0"),
+                                color = TasColors.Black,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f, fill = false).clearAndSetSemantics {},
+                            )
+                            Icon(ChevronDownIcon, contentDescription = null, tint = TasColors.DarkGray2, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                },
+                trail = {
+                    if (!stacked) {
+                        // 넓은 화면 — 웹 StyledToolRow 가 같은 줄에 붙는다
+                        filter()
+                        notificationBell()
+                    }
+                    // 넓은 화면은 왼쪽 메뉴의 '예약추가'를 쓴다(웹 StyledMobileAddPill 은 641px 이상 숨김)
+                    if (aside == null) AddPill("예약", description = "예약 추가", onClick = onCreate)
+                },
+            )
             if (stacked) {
                 // 웹 StyledToolRow(모바일) — 담당자 고르기가 왼쪽(margin-right auto), 종은 오른쪽 끝
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -192,6 +195,47 @@ fun CalendarHeader(
                     Spacer(Modifier.weight(1f))
                     notificationBell()
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 머리 1줄 — 날짜가 한 줄로 들어가면 [lead] · 날짜(남은 폭 가운데) · [trail], 모자라면(큰 글씨·좁은 폭) [lead] …… [trail] 아래 줄에 날짜를 온 폭으로.
+ * 글자를 줄이거나 자르지 않으려고 배치를 바꾼다(안드로이드 보완 — 웹은 날짜 칸 안에서 두 줄로 접힌다).
+ */
+@Composable
+private fun HeadingRow(
+    modifier: Modifier,
+    lead: @Composable () -> Unit,
+    heading: @Composable () -> Unit,
+    trail: @Composable () -> Unit,
+) {
+    val row = @Composable { content: @Composable () -> Unit ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+    }
+    Layout(contents = listOf({ row(lead) }, heading, { row(trail) }), modifier = modifier) { (l, h, t), constraints ->
+        val gap = 4.dp.roundToPx()
+        val width = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val leadP = l.first().measure(loose)
+        val trailP = t.first().measure(loose)
+        val side = leadP.width + trailP.width + gap * 2
+        val oneLine = side + h.first().maxIntrinsicWidth(Constraints.Infinity) <= width
+        val headP = h.first().measure(Constraints(minWidth = 0, maxWidth = if (oneLine) width - side else width))
+        if (oneLine) {
+            val height = maxOf(leadP.height, headP.height, trailP.height)
+            layout(width, height) {
+                leadP.place(0, (height - leadP.height) / 2)
+                headP.place(leadP.width + gap + (width - side - headP.width) / 2, (height - headP.height) / 2)
+                trailP.place(width - trailP.width, (height - trailP.height) / 2)
+            }
+        } else {
+            val top = maxOf(leadP.height, trailP.height)
+            layout(width, top + gap + headP.height) {
+                leadP.place(0, (top - leadP.height) / 2)
+                trailP.place(width - trailP.width, (top - trailP.height) / 2)
+                headP.place((width - headP.width) / 2, top + gap)
             }
         }
     }
