@@ -42,6 +42,7 @@ import kr.co.takeaseat.app.domain.morningAlertLabel
 import kr.co.takeaseat.app.domain.morningTargets
 import kr.co.takeaseat.app.domain.calendarVisibleMonths
 import kr.co.takeaseat.app.ui.rememberServerQuery
+import kr.co.takeaseat.app.ui.map
 import kr.co.takeaseat.app.domain.isNewCustomerVisit
 import kr.co.takeaseat.app.domain.listDateWithin
 import kr.co.takeaseat.app.domain.placeReservations
@@ -207,8 +208,9 @@ fun CalendarScreen(
                 today = today,
                 selectedMonth = listMonth,
                 snapshot = shown,
-                // 서버 모드는 받은 달만 있어 세면 틀린다 — 받기 전엔 빈 칸
-                monthTotals = yearTotals?.map { it.count to it.revenue } ?: if (server != null) List(12) { 0 to 0 } else null,
+                // 서버 모드는 받은 달만 있어 세면 틀린다: 받기 전엔 불러오는 중, 실패면 다시 시도
+                monthTotals = if (server != null) yearTotals.state.map { list -> list.map { it.count to it.revenue } } else null,
+                onRetryTotals = yearTotals.retry,
                 filterName = filterName,
                 customerNames = customerNames,
                 firstVisit = firstVisit,

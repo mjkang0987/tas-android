@@ -1,6 +1,9 @@
 package kr.co.takeaseat.app.ui.customers
 
+import kr.co.takeaseat.app.ui.Load
+import kr.co.takeaseat.app.ui.components.LoadError
 import kr.co.takeaseat.app.ui.rememberCustomerReservations
+import kr.co.takeaseat.app.ui.valueOrNull
 import kr.co.takeaseat.app.ui.rememberDelayedLoading
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -70,9 +73,10 @@ internal fun CustomerMergeSheet(
     onReservationClick: ((Reservation) -> Unit)? = null,
 ) {
     val snapshot by store.snapshot.collectAsState()
-    val both = rememberCustomerReservations(store, snapshot, listOf(source.id, target.id))
-    val showLoading = rememberDelayedLoading(both.values.any { it == null })
-    val summary = remember(both, source.id, target.id) { summarizeCustomerReservations(listOf(source.id, target.id), both.values.filterNotNull().flatten()) }
+    val query = rememberCustomerReservations(store, snapshot, listOf(source.id, target.id))
+    val both = query.state
+    val showLoading = rememberDelayedLoading(both.values.any { it == Load.Loading })
+    val summary = remember(both, source.id, target.id) { summarizeCustomerReservations(listOf(source.id, target.id), both.values.mapNotNull { it.valueOrNull }.flatten()) }
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
     val assigneeColors = remember(snapshot.assignees) { buildAssigneeColorMap(snapshot.assignees) }
     val assigneeNames = remember(snapshot.assignees) { snapshot.assignees.associate { it.id to it.name } }
@@ -81,8 +85,9 @@ internal fun CustomerMergeSheet(
     fun Item(c: Customer, isTarget: Boolean) {
         val shape = TasShapes.RadiusMd
         val (count, last) = summary[c.id] ?: return
-        // 서버에서 이 고객 예약을 받기 전 — 받은 달 것만 센 수를 보이지 않는다
-        val loading = both[c.id] == null
+        // 서버에서 이 고객 예약을 받기 전·실패 — 받은 달 것만 센 수를 보이지 않는다
+        val loading = both[c.id] !is Load.Ready
+        val failed = both[c.id] == Load.Failed
         Column(
             Modifier.fillMaxWidth()
                 .background(if (isTarget) TasColors.Blue.copy(alpha = 0.10f) else TasColors.Gray2, shape)
@@ -97,7 +102,7 @@ internal fun CustomerMergeSheet(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     val meta = buildList {
-                        add("예약" to if (!loading) "${count}건" else if (showLoading) "불러오는 중..." else "")
+                        add("예약" to if (!loading) "${count}건" else if (showLoading && !failed) "불러오는 중..." else "")
                         add("적립금" to formatPrice(c.points ?: 0))
                         c.firstVisitDate?.let { add("첫방문" to it.replace('-', '.')) }
                     }
@@ -110,6 +115,7 @@ internal fun CustomerMergeSheet(
                     }
                     c.memoTags.orEmpty().forEach { MemoChip(it, small = true) }
                 }
+                if (failed) LoadError("예약 내역을 불러오지 못했어요", query.retry, small = true)
                 last?.takeIf { !loading }?.let { r ->
                     val id = r.assigneeId?.takeIf { it != 0 }
                     ReservationInfoCard(

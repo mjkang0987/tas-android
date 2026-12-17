@@ -1,7 +1,10 @@
 package kr.co.takeaseat.app.ui.settings
 
 import kr.co.takeaseat.app.data.ServerStore
+import kr.co.takeaseat.app.ui.Load
+import kr.co.takeaseat.app.ui.components.LoadError
 import kr.co.takeaseat.app.ui.rememberServerQuery
+import kr.co.takeaseat.app.ui.valueOrNull
 import kr.co.takeaseat.app.ui.components.readableWidth
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.material3.LocalTextStyle
@@ -156,16 +159,17 @@ fun AssigneeManageScreen(store: TasStore, modifier: Modifier = Modifier) {
     }
     deleteTarget?.let { id -> snapshot.assignees.firstOrNull { it.id == id } }?.let { a ->
         val id = a.id
-        // 서버 모드는 서버 건수(전 기간) — 받기 전·실패면 건수 문구 없이(웹과 같다)
+        // 서버 모드는 서버 건수(전 기간) — 받기 전엔 건수 문구 없이, 실패면 아래에 다시 시도(웹과 같다)
         val server = store as? ServerStore
         val serverCount = rememberServerQuery(server, id) { assigneeReservationCount(id) }
-        val count = if (server != null) serverCount ?: 0 else snapshot.reservations.count { it.assigneeId == id }
+        val count = if (server != null) serverCount.state.valueOrNull ?: 0 else snapshot.reservations.count { it.assigneeId == id }
         ConfirmSheet(
             title = "${a.name} 삭제할까요?",
             message = (if (count > 0) "이 ${labels.assignee}의 예약 ${count}건은 미지정으로 남고, " else "") +
                 "${labels.assignee} 정보와 근무 일정은 완전히 삭제됩니다.\n되돌릴 수 없습니다.",
             confirm = "삭제",
             onDismiss = { deleteTarget = null },
+            extra = if (server != null && serverCount.state == Load.Failed) ({ LoadError("예약 수를 불러오지 못했어요", serverCount.retry, small = true) }) else null,
         ) {
             store.update { deleteAssignee(it, id) }
             editingId = null; deleteTarget = null

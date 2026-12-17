@@ -1,6 +1,9 @@
 package kr.co.takeaseat.app.ui.customers
 
+import kr.co.takeaseat.app.ui.Load
+import kr.co.takeaseat.app.ui.components.LoadError
 import kr.co.takeaseat.app.ui.rememberCustomerReservations
+import kr.co.takeaseat.app.ui.valueOrNull
 import kr.co.takeaseat.app.ui.rememberServerQuery
 import androidx.compose.foundation.layout.BoxWithConstraints
 import kr.co.takeaseat.app.ui.components.readablePadding
@@ -66,6 +69,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -137,12 +141,13 @@ fun CustomersScreen(store: TasStore, modifier: Modifier = Modifier, addRequested
     val matches = remember(ordered, query) { searchCustomers(ordered, query) }
     // 펼친 행의 예약 — 서버 모드는 고객별 조회(받은 달은 화면 값), 게스트는 스냅샷
     val byCustomer = rememberCustomerReservations(store, snapshot, openIds)
-    // 고객별 통계: 서버 모드는 서버 집계(웹 useServerCustomerSummaries — 받은 달만 세면 틀린다), 받기 전엔 비움
+    // 고객별 통계: 서버 모드는 서버 집계(웹 useServerCustomerSummaries — 받은 달만 세면 틀린다).
+    // 받기 전·실패면 null: 행은 건수 자리만 지키고 숨기며, 검색칸 아래에 불러오는 중·다시 시도(웹 #369)
     val server = store as? ServerStore
     val serverStats = rememberServerQuery(server) { customerSummaries().mapValues { it.value.stats() } }
     // 게스트 통계는 예약이 바뀔 때만 — 검색어를 칠 때마다 행마다 다시 세지 않게
-    val statsById = remember(snapshot.reservations, today, server, serverStats) {
-        if (server != null) serverStats.orEmpty() else snapshot.reservations.groupBy { it.customerId }.mapValues { (_, list) -> customerStats(list, today) }
+    val statsById = remember(snapshot.reservations, today, server, serverStats.state) {
+        if (server != null) serverStats.state.valueOrNull else snapshot.reservations.groupBy { it.customerId }.mapValues { (_, list) -> customerStats(list, today) }
     }
     val assigneeNames = remember(snapshot.assignees) { snapshot.assignees.associate { it.id to it.name } }
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
@@ -177,6 +182,12 @@ fun CustomersScreen(store: TasStore, modifier: Modifier = Modifier, addRequested
                         )
                     }
                 }
+                if (server != null && serverStats.state !is Load.Ready) item {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                        if (serverStats.state == Load.Failed) LoadError("예약 건수를 불러오지 못했어요", serverStats.retry, small = true)
+                        else LoadingText(inline = true)
+                    }
+                }
                 if (matches.isEmpty()) {
                     item {
                         Text("등록된 데이터가 없습니다", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont,
@@ -185,11 +196,11 @@ fun CustomersScreen(store: TasStore, modifier: Modifier = Modifier, addRequested
                 }
                 items(matches, key = { it.customer.id }) { match ->
                     val customer = match.customer
-                    val reservations = byCustomer[customer.id] // 서버에서 받기 전이면 null
+                    val reservations = byCustomer.state[customer.id] ?: Load.Loading
                     val open = customer.id in openIds
                     CustomerRow(
                         customer = customer,
-                        stats = statsById[customer.id] ?: customerStats(emptyList(), today),
+                        stats = statsById?.let { it[customer.id] ?: customerStats(emptyList(), today) },
                         matchedTags = match.matchedTags,
                         nameMatch = findMatchRange(customer.name, query.trim(), caseInsensitive = true),
                         open = open,
@@ -202,7 +213,7 @@ fun CustomersScreen(store: TasStore, modifier: Modifier = Modifier, addRequested
                         serviceColorMap = serviceColorMap,
                     ) {
                         CustomerExpanded(
-                            reservations, today, serviceColorMap, assigneeColors, assigneeNames, snapshot.services,
+                            reservations, byCustomer.retry, today, serviceColorMap, assigneeColors, assigneeNames, snapshot.services,
                             memoSection = {
                                 MemoTagSection(
                                     tags = customer.memoTags.orEmpty(),
@@ -226,7 +237,7 @@ fun CustomersScreen(store: TasStore, modifier: Modifier = Modifier, addRequested
                                 CustomerPointSection(
                                     customer = customer,
                                     settings = snapshot.storeSettings.pointSettings,
-                                    reservations = reservations.orEmpty(),
+                                    reservations = reservations.valueOrNull.orEmpty(),
                                     onCharge = { amount, paid, method, custom ->
                                         store.update { rechargePoints(it, customer.id, amount, paid, method, custom) }
                                     },
@@ -256,7 +267,7 @@ internal fun highlightMatch(text: String, range: IntRange?): AnnotatedString = b
 @Composable
 private fun CustomerRow(
     customer: Customer,
-    stats: CustomerStats,
+    stats: CustomerStats?, // null = 서버 집계를 아직 못 받음(받기 전·실패): 건수·최근 서비스를 그리지 않는다
     matchedTags: List<CustomerMemoTag>,
     nameMatch: IntRange?,
     open: Boolean,
@@ -327,7 +338,8 @@ private fun CustomerRow(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("최근 서비스", color = TasColors.DarkGray, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.Medium)
-                if (stats.recentService != null) ServiceChipList(stats.recentService, serviceColorMap) else Text("-", fontSize = TasSizes.SmallFont, color = TasColors.Black)
+                if (stats?.recentService != null) ServiceChipList(stats.recentService, serviceColorMap)
+                else if (stats != null) Text("-", fontSize = TasSizes.SmallFont, color = TasColors.Black)
             }
             // 자리가 모자라면(좁은 폰·큰 글자·큰 적립금) 상태 배지가 아랫줄로 내려간다(웹 flex-wrap, 배지는 오른쪽).
             // 적립금 글자는 줄바꿈하지 않는다 — 남는 폭(weight)에 맞추면 '171,850 / 원'처럼 금액이 두 줄로 깨졌다.
@@ -342,11 +354,15 @@ private fun CustomerRow(
                     Text("적립금 ", color = TasColors.DarkGray, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.Medium, softWrap = false)
                     Text(formatPrice(customer.points ?: 0), color = TasColors.DarkGray, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold, softWrap = false)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    StatusBadge("booked", "예약(${stats.count(CustomerReservationGroup.Booked)})")
-                    StatusBadge("cancelled", "취소(${stats.count(CustomerReservationGroup.Cancelled)})")
-                    StatusBadge("completed", "완료(${stats.count(CustomerReservationGroup.Completed)})")
-                    StatusBadge("noshow", "노쇼(${stats.count(CustomerReservationGroup.Noshow)})")
+                // 받기 전·실패면 자리만 지키고 숨긴다(0 을 보이지 않고, 받았을 때 행 높이가 바뀌지 않게) — 웹과 같다
+                FlowRow(
+                    if (stats == null) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    StatusBadge("booked", "예약(${stats?.count(CustomerReservationGroup.Booked) ?: 0})")
+                    StatusBadge("cancelled", "취소(${stats?.count(CustomerReservationGroup.Cancelled) ?: 0})")
+                    StatusBadge("completed", "완료(${stats?.count(CustomerReservationGroup.Completed) ?: 0})")
+                    StatusBadge("noshow", "노쇼(${stats?.count(CustomerReservationGroup.Noshow) ?: 0})")
                 }
             }
         }
@@ -357,7 +373,8 @@ private fun CustomerRow(
 /** 펼친 행 — 메모 태그(없으면 '메모 없음'), 예약 묶음(예약·완료·취소·노쇼, 카드는 미래 → 과거). */
 @Composable
 private fun CustomerExpanded(
-    reservations: List<Reservation>?,
+    reservations: Load<List<Reservation>>,
+    onRetry: () -> Unit,
     today: String,
     serviceColorMap: Map<String, String>,
     assigneeColors: Map<Int, String>,
@@ -370,11 +387,12 @@ private fun CustomerExpanded(
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         memoSection()
         pointSection()
-        if (reservations == null) {
-            LoadingText()
-            return@Column
+        when (reservations) {
+            Load.Loading -> { LoadingText(); return@Column }
+            Load.Failed -> { LoadError("예약 내역을 불러오지 못했어요", onRetry); return@Column }
+            is Load.Ready -> Unit
         }
-        val groups = groupedCustomerReservations(reservations, today)
+        val groups = groupedCustomerReservations(reservations.value, today)
         if (groups.isEmpty()) {
             Text("등록된 데이터가 없습니다", color = TasColors.DarkGray2, fontSize = TasSizes.SmallFont, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)

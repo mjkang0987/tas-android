@@ -121,6 +121,8 @@ import kr.co.takeaseat.app.ui.components.ScreenHeader
 import kr.co.takeaseat.app.ui.components.SystemDialogEffect
 import kr.co.takeaseat.app.ui.components.hexColor
 import kr.co.takeaseat.app.ui.components.lineBox
+import kr.co.takeaseat.app.ui.components.LoadError
+import kr.co.takeaseat.app.ui.customers.LoadingText
 import kr.co.takeaseat.app.ui.components.svgLineIcon
 import kr.co.takeaseat.app.ui.customers.CustomerDetailSheet
 import kr.co.takeaseat.app.ui.rememberDetailStack
@@ -163,6 +165,7 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
     val zone = remember { ZoneId.systemDefault() }
     // 서버 모드는 기간 예약·이전 방문을 서버에서(웹 useRevenueReservations) — 스냅샷은 받은 달만이라 계산에 쓰지 않는다
     val data = rememberRevenueData(store, snapshot, range.from, range.to, assigneeId, mode)
+    val pending = data.loading || data.failed // 다 받기 전엔 모자란 숫자라 그리지 않는다
     val inRange = data.snapshot
     val summary = remember(inRange, range, assigneeId, mode, data.priorVisits) { revenueSummary(inRange, range, assigneeId, mode, zone, data.priorVisits) }
     val charts = remember(inRange, range, assigneeId, mode, wide) { if (wide) revenueCharts(inRange, range, assigneeId, mode, zone) else null }
@@ -233,17 +236,25 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
                         showHint = showHint,
                         onToggleHint = { showHint = !showHint },
                         // 다 받기 전엔 모자란 파일이 되므로 내려받지 않는다
-                        onExport = { if (data.loading) toast.show("매출을 불러오는 중입니다. 잠시 후 다시 시도해 주세요.") else exportLauncher.launch(revenueExportFileName(range)) },
+                        onExport = {
+                            when {
+                                data.failed -> toast.show("매출을 불러오지 못했어요. 다시 시도한 뒤 내려받아 주세요.", ToastType.Error)
+                                data.loading -> toast.show("매출을 불러오는 중입니다. 잠시 후 다시 시도해 주세요.")
+                                else -> exportLauncher.launch(revenueExportFileName(range))
+                            }
+                        },
                     )
                 }
                 if (data.loading) item {
-                    Text("불러오는 중...", color = TasColors.DarkGray2, fontSize = TasSizes.MediumFont,
-                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp))
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { LoadingText(inline = true) } // 0.3초 뒤에 보인다
                 }
-                if (shownView != RevenueView.List && !data.loading) {
+                if (data.failed) item {
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { LoadError("매출을 불러오지 못했어요", data.retry) }
+                }
+                if (shownView != RevenueView.List && !pending) {
                     item { KpiGrid(summary) { metric = it } }
                 }
-                if (shownView != RevenueView.List && charts != null && !data.loading) {
+                if (shownView != RevenueView.List && charts != null && !pending) {
                     item {
                         RevenueChartGrid(
                             charts = charts,
@@ -258,7 +269,7 @@ fun RevenueScreen(store: TasStore, modifier: Modifier = Modifier) {
                         )
                     }
                 }
-                if (shownView != RevenueView.Chart && !data.loading) item {
+                if (shownView != RevenueView.Chart && !pending) item {
                     DailyCard(
                         summary = summary,
                         openDates = openDates,

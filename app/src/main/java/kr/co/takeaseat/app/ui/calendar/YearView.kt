@@ -3,6 +3,7 @@ package kr.co.takeaseat.app.ui.calendar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,10 @@ import kr.co.takeaseat.app.domain.Reservation
 import kr.co.takeaseat.app.domain.bookedRevenueTotal
 import kr.co.takeaseat.app.domain.formatPrice
 import kr.co.takeaseat.app.domain.reservationsByMonth
+import kr.co.takeaseat.app.ui.Load
+import kr.co.takeaseat.app.ui.components.LoadError
+import kr.co.takeaseat.app.ui.customers.LoadingText
+import kr.co.takeaseat.app.ui.valueOrNull
 import kr.co.takeaseat.app.ui.theme.TasColors
 import kr.co.takeaseat.app.ui.theme.TasShapes
 import kr.co.takeaseat.app.ui.theme.TasSizes
@@ -49,8 +54,9 @@ fun YearView(
     today: LocalDate,
     selectedMonth: Int,
     snapshot: LocalDbSnapshot,
-    /** 서버 요약의 달별 (건수, 매출) 12칸 — 서버 모드. null 이면 스냅샷으로 센다(게스트·받기 전). */
-    monthTotals: List<Pair<Int, Int>>?,
+    /** 서버 요약의 달별 (건수, 매출) 12칸: 서버 모드. 받기 전·실패면 칸을 비우고 격자 위에 불러오는 중·다시 시도. null 이면 스냅샷으로 센다(게스트). */
+    monthTotals: Load<List<Pair<Int, Int>>>?,
+    onRetryTotals: () -> Unit,
     filterName: String?,
     customerNames: Map<Int, String>,
     firstVisit: Map<Int, String>,
@@ -63,7 +69,10 @@ fun YearView(
     modifier: Modifier = Modifier,
 ) {
     val byMonth = remember(snapshot.reservations, year) { reservationsByMonth(snapshot.reservations, year) }
-    val totals = remember(byMonth, snapshot.services, monthTotals) { monthTotals ?: byMonth.map { it.size to bookedRevenueTotal(it, snapshot.services) } }
+    val totals = remember(byMonth, snapshot.services, monthTotals) {
+        if (monthTotals == null) byMonth.map { it.size to bookedRevenueTotal(it, snapshot.services) }
+        else monthTotals.valueOrNull ?: List(12) { 0 to 0 } // 0 건은 칸에 그리지 않는다
+    }
     CalendarGridWithList(
         modifier = modifier,
         grid = { gridModifier, stretchTo ->
@@ -87,10 +96,19 @@ fun YearView(
                     }
                 }
             }
-            if (stretchTo != null) {
-                FillRows(stretchTo - 10.dp, 5.dp, fixed = 0, gridModifier.padding(5.dp)) { rows() }
-            } else {
-                Column(gridModifier.fillMaxWidth().padding(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) { rows() }
+            Column(gridModifier) {
+                when (monthTotals) {
+                    Load.Loading -> LoadingText()
+                    Load.Failed -> Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                        LoadError("달별 예약을 불러오지 못했어요", onRetryTotals)
+                    }
+                    else -> Unit
+                }
+                if (stretchTo != null) {
+                    FillRows(stretchTo - 10.dp, 5.dp, fixed = 0, Modifier.padding(5.dp)) { rows() }
+                } else {
+                    Column(Modifier.fillMaxWidth().padding(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) { rows() }
+                }
             }
         },
         list = { lazy, listModifier ->
