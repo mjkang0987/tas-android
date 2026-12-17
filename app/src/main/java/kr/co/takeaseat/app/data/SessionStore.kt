@@ -394,7 +394,8 @@ class SessionStore(
     private suspend fun loadSession(fromSignIn: Boolean = false) {
         try {
             val store = ApiClient.json.decodeFromString(StoreName.serializer(), api.send("api/store"))
-            val user = tokens.token?.let(::decodeClaims) ?: SessionUser()
+            val token = tokens.token ?: return // 받는 사이 다른 요청(알림 수신기)의 401 로 토큰이 지워졌다: 그쪽이 로그인 화면으로
+            val user = decodeClaims(token) ?: SessionUser()
             prefs.edit().remove(KEY_GUEST).apply() // 웹 clearGuestEntryResolved — 로그아웃하면 게스트가 아니라 로그인 화면으로(게스트 데이터가 남았으면 게스트로)
             _state.value = SessionState.SignedIn(user, store.storeName)
         } catch (e: Exception) { // 공용 와이파이 로그인 페이지처럼 200 인데 JSON 이 아니어도 죽지 않고 로그인 화면으로
