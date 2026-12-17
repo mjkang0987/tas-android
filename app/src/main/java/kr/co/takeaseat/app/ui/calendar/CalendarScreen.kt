@@ -192,7 +192,11 @@ fun CalendarScreen(
     LaunchedEffect(server, visibleMonths) { server?.showMonths(visibleMonths) }
     // 연 보기 칸의 건수·매출은 서버 요약(그 해 예약을 다 받지 않게)
     // 아래 예약 목록의 달: 받기 전·실패면 '예약이 없습니다' 대신 불러오는 중·다시 시도
-    val listLoad = rememberMonthLoad(store, if (view == CalendarView.Year) "%d-%02d".format(date.year, listMonth) else monthOf(listDateKey))
+    val listLoad = rememberMonthLoad(store, when (view) {
+        CalendarView.Year -> "%d-%02d".format(date.year, listMonth)
+        CalendarView.Month -> monthOf(listDateKey)
+        else -> null // 일·주·3일 보기엔 아래 목록이 없다
+    })
     val yearTotals = rememberServerQuery(server.takeIf { view == CalendarView.Year }, date.year, filterId) { yearSummary(date.year, filterId) }
 
     Column(modifier.fillMaxSize()) {

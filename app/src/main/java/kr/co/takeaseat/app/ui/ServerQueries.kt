@@ -141,14 +141,14 @@ internal fun customerReservationsFor(
 
 /**
  * 서버 모드에서 [month]("YYYY-MM") 예약을 받았는지(웹 loadedMonths). 받기 전 [Load.Loading], 못 받으면 [Load.Failed](다시 시도는 그 달만 다시).
- * 안 받은 달을 '예약이 없습니다'로 보이지 않게. 게스트는 늘 받은 것.
+ * 안 받은 달을 '예약이 없습니다'로 보이지 않게. 게스트는 늘 받은 것. [month] null 이면(목록이 없는 보기) 받지 않는다.
  */
 @Composable
-fun rememberMonthLoad(store: TasStore, month: String): ServerQuery<Load<Unit>> {
+fun rememberMonthLoad(store: TasStore, month: String?): ServerQuery<Load<Unit>> {
     val server = store as? ServerStore
     val loadedMonths by (server?.loadedMonths ?: NO_MONTHS).collectAsState()
     // 달 받기는 저장소가 맡는다(보이는 달 받기와 같은 잠금이라 겹쳐 보내지 않는다)
-    val query = rememberServerQuery(server, month) { check(ensureDates(listOf("$month-01"))) }
+    val query = rememberServerQuery(server.takeIf { month != null }, month) { check(ensureDates(listOf("$month-01"))) }
     // 처음 받기가 실패했으면(캐시로 켠 오프라인) 달만 받을 수 없다: 다시 시도는 다시 받기도 부른다(실패 뒤엔 바로 돈다)
     return ServerQuery(monthLoadState(server != null, month in loadedMonths, query.state)) { server?.refresh(); query.retry() }
 }
