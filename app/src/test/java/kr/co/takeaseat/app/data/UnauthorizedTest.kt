@@ -11,7 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 401 이면 로그아웃 — 공용 [ApiClient] 가 실은 토큰을 넘기고, [SessionStore.claimExpiry] 가 토큰을 지우며 한 번만 고른다. */
+/** 401 이면 로그아웃: 공용 [ApiClient] 가 실은 토큰을 넘기고, [SessionStore.claimExpiry] 가 토큰을 지우며 한 번만 고른다. */
 class UnauthorizedTest {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex -> ex.sendResponseHeaders(401, -1); ex.close() } // 모든 요청 401(내보낸 직원·탈퇴)
@@ -42,13 +42,13 @@ class UnauthorizedTest {
 
     @Test fun `로그인 요청의 401은 로그아웃하지 않는다`() {
         val sent = mutableListOf<String>()
-        // 코드 교환: 토큰 없이 보낸다 — 콜백 자체를 부르지 않는다
+        // 코드 교환: 토큰 없이 보낸다: 콜백 자체를 부르지 않는다
         val noToken = ApiClient({ null }, base).apply { onUnauthorized = { sent += it } }
         assertTrue(call(noToken, "api/mobile-auth/exchange") === ApiError.Unauthorized)
         assertEquals(emptyList<String>(), sent)
         // 지난 실패로 남은 토큰을 실은 교환·시작 확인(로그인 화면·불러오는 중)은 세션이 거른다
         assertFalse(claim(SessionState.SignedOut, "OLD", "OLD"))
-        assertFalse(claim(SessionState.Guest, null, "OLD"))
+        assertFalse(claim(SessionState.Guest, "OLD", "OLD")) // 게스트 상태면 같은 토큰이어도 안 맡는다
     }
 
     @Test fun `시작 확인과 화면 없는 알림 수신기(Loading)의 401은 맡는다`() {

@@ -45,7 +45,7 @@ sealed class ApiError(message: String) : Exception(message) {
 
 /**
  * 서버 API 호출 — iOS `APIClient`. 토큰이 있으면 Bearer 로 싣는다(서버 `getApiSession` 이 쿠키 대신 읽는다).
- * Bearer 요청이 401 이면 [onUnauthorized] 를 실은 토큰과 함께 부른다 — 토큰이 만료·폐기됐으니(내보낸 직원·탈퇴) 세션이 로그인 화면으로 돌린다.
+ * Bearer 요청이 401 이면 [onUnauthorized] 를 실은 토큰과 함께 부른다: 토큰이 만료·폐기됐으니(내보낸 직원·탈퇴) 세션이 로그인 화면으로 돌린다.
  * 토큰 없이 보낸 요청(로그인 코드 교환)의 401 은 부르지 않는다.
  */
 class ApiClient(private val token: () -> String?, private val baseUrl: String = AppConfig.apiBaseUrl) {
