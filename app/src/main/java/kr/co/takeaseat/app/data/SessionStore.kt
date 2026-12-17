@@ -141,7 +141,8 @@ class SessionStore(
 
     init {
         // 쓰는 중 토큰이 만료·폐기되면(401: 내보낸 직원·탈퇴) 이유를 띄우고 로그인 화면으로 — 다시 켤 때까지 기다리지 않는다
-        api.onUnauthorized = { sent -> scope.launch { if (shouldExpire(_state.value, tokens.token, sent)) expire() } }
+        // 토큰은 받은 그 스레드에서 바로 지운다 — 알림 수신기가 이어서 계정 매장으로 알림을 띄우지 않게, 뒤따르는 401 은 한 번만 통과
+        api.onUnauthorized = { sent -> if (claimExpiry(_state.value, { tokens.token }, sent, tokens::clear)) scope.launch { expire() } }
     }
 
     /** 앱 시작: 토큰이 있으면 매장 조회로 확인, 없으면 게스트를 쓰던 기기는 게스트로, 아니면 로그인 화면. */
@@ -397,8 +398,8 @@ class SessionStore(
             prefs.edit().remove(KEY_GUEST).apply() // 웹 clearGuestEntryResolved — 로그아웃하면 게스트가 아니라 로그인 화면으로(게스트 데이터가 남았으면 게스트로)
             _state.value = SessionState.SignedIn(user, store.storeName)
         } catch (e: Exception) { // 공용 와이파이 로그인 페이지처럼 200 인데 JSON 이 아니어도 죽지 않고 로그인 화면으로
-            // 저장된 토큰이 거부됐다(꺼 둔 사이 내보냄·탈퇴) — 계정 캐시·알람까지 정리하고 이유를 띄운다
-            if (e is ApiError.Unauthorized && !fromSignIn) return expire()
+            // 저장된 토큰이 거부됐다(꺼 둔 사이 내보냄·탈퇴) — onUnauthorized 가 계정 캐시·알람까지 정리하고 이유를 띄운다
+            if (e is ApiError.Unauthorized && !fromSignIn && tokens.token == null) return
             if (e is ApiError.Unauthorized) tokens.clear()
             // 그 밖(네트워크 등)도 왜 로그인 화면인지 알린다. 토큰은 남겨 다음 실행에 다시 확인
             _lastError.value = (e as? ApiError)?.message ?: "서버 응답을 확인하지 못했습니다. 잠시 뒤 다시 시도해주세요."
@@ -419,11 +420,15 @@ class SessionStore(
         internal const val EXPIRED_MESSAGE = "로그인이 만료됐어요. 다시 로그인해 주세요."
 
         /**
-         * 401 을 받은 Bearer 요청이 지금 로그인한 그 토큰일 때만 로그아웃 — 로그인 중(시작 확인·코드 교환은 SignedIn 전)·
-         * 이미 로그아웃함(여러 요청이 한꺼번에 401)·그사이 다른 계정으로 바꾼 뒤 늦게 온 응답은 뺀다.
+         * 401 을 받은 Bearer 요청이 지금 저장된 그 토큰일 때만 로그아웃을 맡는다(토큰을 지우고 true) — 여러 요청이 한꺼번에 401 이어도 하나만.
+         * 로그인 화면(SignedOut: 코드 교환·로그인 직후 확인)·이미 로그아웃함·그사이 다른 계정으로 바꾼 뒤 늦게 온 응답은 뺀다.
+         * 시작 확인(Loading)과 화면 없는 알림 수신기(Loading)는 맡는다.
          */
-        internal fun shouldExpire(state: SessionState, current: String?, sent: String): Boolean =
-            state is SessionState.SignedIn && current == sent
+        internal fun claimExpiry(state: SessionState, current: () -> String?, sent: String, clear: () -> Unit): Boolean = synchronized(this) {
+            if (state is SessionState.SignedOut || state is SessionState.Guest || current() != sent) return false
+            clear()
+            true
+        }
         internal const val LINK_LOST_MESSAGE = "연결이 끝나지 않았습니다. 다시 시도해 주세요."
 
         /** 웹 AccountDeleteModal 오류 문구 — 서버 `{error}`, 없으면 기본 문구, 연결 실패는 네트워크 문구. 401 은 null(로그인 화면으로 간다). */

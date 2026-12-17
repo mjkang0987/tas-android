@@ -11,7 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 401 이면 로그아웃 — 공용 [ApiClient] 가 실은 토큰을 넘기고, [SessionStore.shouldExpire] 가 한 번만 고른다. */
+/** 401 이면 로그아웃 — 공용 [ApiClient] 가 실은 토큰을 넘기고, [SessionStore.claimExpiry] 가 토큰을 지우며 한 번만 고른다. */
 class UnauthorizedTest {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex -> ex.sendResponseHeaders(401, -1); ex.close() } // 모든 요청 401(내보낸 직원·탈퇴)
@@ -29,15 +29,13 @@ class UnauthorizedTest {
         var token: String? = "T1"
         var signOuts = 0
         val api = ApiClient({ token }, base)
-        api.onUnauthorized = { sent ->
-            synchronized(this@UnauthorizedTest) {
-                if (SessionStore.shouldExpire(state, token, sent)) { signOuts++; token = null; state = SessionState.SignedOut }
-            }
-        }
+        // SessionStore 와 같은 연결: 받은 스레드에서 맡고, 로그아웃(상태 바꿈)은 나중에
+        api.onUnauthorized = { sent -> if (SessionStore.claimExpiry(state, { token }, sent, { token = null })) signOuts++ }
         val errors = (1..5).map { async { runCatching { api.send("api/reservations?m=$it") }.exceptionOrNull() } }.awaitAll()
         assertTrue(errors.all { it === ApiError.Unauthorized })
         assertEquals(1, signOuts)
-        assertEquals(SessionState.SignedOut, state)
+        assertEquals(null, token) // 토큰은 401 을 받은 그때 지워졌다
+        state = SessionState.SignedOut
         call(api, "api/store") // 로그아웃 뒤 늦게 온 요청도 다시 로그아웃하지 않는다
         assertEquals(1, signOuts)
     }
@@ -49,14 +47,22 @@ class UnauthorizedTest {
         assertTrue(call(noToken, "api/mobile-auth/exchange") === ApiError.Unauthorized)
         assertEquals(emptyList<String>(), sent)
         // 지난 실패로 남은 토큰을 실은 교환·시작 확인(로그인 화면·불러오는 중)은 세션이 거른다
-        assertFalse(SessionStore.shouldExpire(SessionState.SignedOut, "OLD", "OLD"))
-        assertFalse(SessionStore.shouldExpire(SessionState.Loading, "OLD", "OLD"))
-        assertFalse(SessionStore.shouldExpire(SessionState.Guest, null, "OLD"))
+        assertFalse(claim(SessionState.SignedOut, "OLD", "OLD"))
+        assertFalse(claim(SessionState.Guest, null, "OLD"))
+    }
+
+    @Test fun `시작 확인과 화면 없는 알림 수신기(Loading)의 401은 맡는다`() {
+        assertTrue(claim(SessionState.Loading, "T1", "T1"))
+    }
+
+    private fun claim(state: SessionState, current: String?, sent: String): Boolean {
+        var token = current
+        return SessionStore.claimExpiry(state, { token }, sent, { token = null }).also { if (it) assertEquals(null, token) else assertEquals(current, token) }
     }
 
     @Test fun `다른 계정으로 바꾼 뒤 늦게 온 옛 토큰의 401은 지금 계정을 내보내지 않는다`() {
-        assertFalse(SessionStore.shouldExpire(user, "NEW", "OLD"))
-        assertTrue(SessionStore.shouldExpire(user, "NEW", "NEW"))
+        assertFalse(claim(user, "NEW", "OLD"))
+        assertTrue(claim(user, "NEW", "NEW"))
     }
 
     @Test fun `만료 문구는 iOS 와 같다`() {
