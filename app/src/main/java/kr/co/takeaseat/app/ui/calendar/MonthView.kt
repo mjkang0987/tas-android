@@ -67,6 +67,8 @@ import kr.co.takeaseat.app.domain.storeClosedKind
 import kr.co.takeaseat.app.domain.toDateKey
 import kr.co.takeaseat.app.ui.components.hexColor
 import kr.co.takeaseat.app.ui.components.lineBox
+import kr.co.takeaseat.app.ui.ServerQuery
+import kr.co.takeaseat.app.ui.Load
 import kr.co.takeaseat.app.ui.theme.TasColors
 import kr.co.takeaseat.app.ui.theme.TasShapes
 import kr.co.takeaseat.app.ui.theme.TasSizes
@@ -95,6 +97,7 @@ fun MonthView(
     onSelect: (LocalDate) -> Unit,
     onReservationClick: (Int) -> Unit,
     onCustomerClick: (Int) -> Unit,
+    listLoad: ServerQuery<Load<Unit>>,
     onCreate: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -135,6 +138,7 @@ fun MonthView(
                 onCustomerClick = onCustomerClick,
                 onCreate = { onCreate(selected) },
                 modifier = listModifier,
+                load = listLoad,
             )
         },
     )

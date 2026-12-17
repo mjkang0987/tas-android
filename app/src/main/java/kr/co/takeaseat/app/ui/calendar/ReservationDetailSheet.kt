@@ -15,7 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.launch
 import kr.co.takeaseat.app.domain.MONTH_LOAD_FAILED
+import kr.co.takeaseat.app.ui.Load
+import kr.co.takeaseat.app.ui.map
 import kr.co.takeaseat.app.ui.rememberServerQuery
+import kr.co.takeaseat.app.ui.valueOrNull
 import kr.co.takeaseat.app.domain.canDeleteReservation
 import kr.co.takeaseat.app.domain.deleteReservation
 import kr.co.takeaseat.app.domain.sameBooking
@@ -111,7 +114,9 @@ internal fun ReservationDetailSheet(
     // 서버 모드는 이력을 상세를 열 때 그 예약 것만 받는다(쓰기가 서버에 들어가면 다시). 게스트는 스냅샷에 있다
     val server = store as? ServerStore
     val serverHistory = rememberServerQuery(server.takeIf { reservation.id > 0 }, reservation.id) { reservationHistory(reservation.id) } // 음수 = 아직 못 보낸 새 예약
-    val history = if (server != null) serverHistory.orEmpty() else snapshot.history.filter { it.reservationId == reservation.id }
+    val history = if (server != null) serverHistory.state.valueOrNull.orEmpty() else snapshot.history.filter { it.reservationId == reservation.id }
+    // 아직 못 보낸 새 예약(음수)은 서버에 이력이 없다: 0건
+    val historyCount: Load<Int> = if (server != null && reservation.id > 0) serverHistory.state.map { it.size } else Load.Ready(history.size)
     var checking by remember { mutableStateOf(false) } // 서버 모드: 그 날의 달을 받는 중 — 저장을 두 번 누르지 않게
     var form by rememberSaveable(reservation.id, stateSaver = reservationFormSaver) { mutableStateOf(ReservationForm.fromReservation(reservation, knownNames, snapshot.services)) }
     var errorField by rememberSaveable(reservation.id) { mutableStateOf<FormField?>(null) }
@@ -292,7 +297,8 @@ internal fun ReservationDetailSheet(
                 assigneeColor = hexColor(assignee?.let { assigneeColor(it) } ?: UNASSIGNED_COLOR),
                 serviceColorMap = serviceColorMap,
                 labels = labels,
-                historyCount = history.size,
+                historyCount = historyCount,
+                onRetryHistory = serverHistory.retry,
                 onOpenHistory = { historyOpen = true },
                 onCustomerClick = onCustomerClick,
                 onSendMessage = if (customer?.deleted == true || reservation.status == ReservationStatus.REQUESTED) {

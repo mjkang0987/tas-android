@@ -10,6 +10,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -72,6 +73,9 @@ import kr.co.takeaseat.app.ui.components.StatusBadge
 import kr.co.takeaseat.app.ui.components.hexColor
 import kr.co.takeaseat.app.ui.components.backgroundForWhiteText
 import kr.co.takeaseat.app.ui.components.lineBox
+import kr.co.takeaseat.app.ui.components.LoadError
+import kr.co.takeaseat.app.ui.customers.LoadingText
+import kr.co.takeaseat.app.ui.Load
 import kr.co.takeaseat.app.ui.theme.TasColors
 import kr.co.takeaseat.app.ui.theme.drawBehindThemed
 import kr.co.takeaseat.app.ui.theme.TasShapes
@@ -91,8 +95,9 @@ fun ReservationDetailView(
     assigneeColor: Color,
     serviceColorMap: Map<String, String>,
     labels: StoreLabels,
-    historyCount: Int = 0,
+    historyCount: Load<Int> = Load.Ready(0), // 서버 모드는 받기 전 Loading, 실패면 Failed(웹 #370)
     onOpenHistory: () -> Unit = {},
+    onRetryHistory: () -> Unit = {},
     onCustomerClick: (() -> Unit)? = null,
     onSendMessage: (() -> Unit)? = null,
     onUndoNotice: (MessageKind) -> Unit = {},
@@ -159,8 +164,24 @@ fun ReservationDetailView(
         if (onSendMessage != null) SectionButton("손님에게 안내 보내기", onSendMessage) {
             NoticeList(noticeLines(reservation, LocalDate.now().toDateKey()), onUndoNotice)
         }
-        if (historyCount > 0) SectionButton("변경 이력 ($historyCount)", onOpenHistory)
+        when (historyCount) {
+            Load.Loading -> HistoryStatus { LoadingText(inline = true) }
+            Load.Failed -> HistoryStatus { LoadError("변경 이력을 불러오지 못했어요", onRetryHistory, small = true) }
+            is Load.Ready -> if (historyCount.value > 0) SectionButton("변경 이력 (${historyCount.value})", onOpenHistory)
+        }
     }
+}
+
+/** 웹 StyledHistorySection 자리(위 구분선)에 버튼 대신 불러오는 중·다시 시도. */
+@Composable
+private fun HistoryStatus(content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .drawBehindThemed { colors -> drawRect(colors.LightGray, size = androidx.compose.ui.geometry.Size(size.width, 1.dp.toPx())) }
+            .padding(top = 12.dp),
+    ) { content() }
 }
 
 /** 웹 StyledHistorySection + StyledHistoryButton — 위 구분선(위 16·안 12), 흰 바탕 버튼("변경 이력 (N)"·"손님에게 안내 보내기") + 오른쪽 ›. */

@@ -1,6 +1,9 @@
 package kr.co.takeaseat.app.ui.customers
 
+import kr.co.takeaseat.app.ui.Load
+import kr.co.takeaseat.app.ui.components.LoadError
 import kr.co.takeaseat.app.ui.rememberCustomerReservations
+import kr.co.takeaseat.app.ui.valueOrNull
 import kr.co.takeaseat.app.ui.rememberDelayedLoading
 import kr.co.takeaseat.app.ui.LOADING_DELAY_MS
 import androidx.compose.ui.draw.alpha
@@ -99,9 +102,10 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
     val customer = snapshot.customers.firstOrNull { it.id == customerId }
     if (customer == null) { LaunchedEffect(customerId) { onDismiss() }; return }
     // 서버 모드는 고객 전 기간을 `?customerId=` 로(받은 달은 화면 값) — 웹 useCustomerReservations
-    // 받기 전(null)엔 숫자 대신 불러오는 중 — 받은 달 것만 세면 '(1)'이 보였다가 바뀐다
-    val own = rememberCustomerReservations(store, snapshot, listOf(customerId))[customerId]
-    val reservations = remember(own, customerId) { own?.let { customerReservationsNewestFirst(it, customerId) } }
+    // 받기 전엔 숫자 대신 불러오는 중, 실패면 다시 시도. 받은 달 것만 세면 '(1)'이 보였다가 바뀌거나 모자란 수가 남는다
+    val ownQuery = rememberCustomerReservations(store, snapshot, listOf(customerId))
+    val own = ownQuery.state[customerId] ?: Load.Loading
+    val reservations = remember(own, customerId) { own.valueOrNull?.let { customerReservationsNewestFirst(it, customerId) } }
     val serviceColorMap = remember(snapshot.services, snapshot.categoryBaseColors) { buildServiceColorMap(snapshot.services, snapshot.categoryBaseColors) }
     val assigneeColors = remember(snapshot.assignees) { buildAssigneeColorMap(snapshot.assignees) }
     val assigneeNames = remember(snapshot.assignees) { snapshot.assignees.associate { it.id to it.name } }
@@ -124,11 +128,14 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
         if (editing && server != null) findSimilarCustomers(snapshot.customers, customerId, form.name, form.tel) else emptyList()
     }
     val similarIds = similar.map { it.customer.id }
-    val similarReservations = rememberCustomerReservations(store, snapshot, similarIds)
-    // 아직 못 받은 후보는 요약에서 빠진다(아래에서 잠깐 비웠다가 '불러오는 중')
+    val similarQuery = rememberCustomerReservations(store, snapshot, similarIds)
+    val similarReservations = similarQuery.state
+    // 아직 못 받은 후보는 요약에서 빠진다(아래에서 잠깐 비웠다가 '불러오는 중', 실패면 다시 시도)
     val similarSummary = remember(similarIds, similarReservations) {
-        summarizeCustomerReservations(similarIds, similarReservations.values.filterNotNull().flatten()).filterKeys { similarReservations[it] != null }
+        summarizeCustomerReservations(similarIds, similarReservations.values.mapNotNull { it.valueOrNull }.flatten())
+            .filterKeys { similarReservations[it] is Load.Ready }
     }
+    val similarFailed = similarReservations.filterValues { it == Load.Failed }.keys
 
     fun startEdit() { form = CustomerEditForm.of(customer); newTag = ""; error = null; editing = true }
     fun commit() { store.update { applyCustomerEdit(it, customerId, form) }; dupWith = null; error = null; editing = false }
@@ -164,7 +171,7 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
                         error = error?.takeIf { errorField == "tel" }, errorKey = errorSeq)
                     // 웹 '비슷한 고객' — 입력 중 같은 사람일 수 있는 고객. 누르면 '같은 고객인가요?' 창.
                     // 웹은 이름·연락처 칸에 초점이 있을 때만 띄운다(위에 겹쳐 아래를 가려서). 여기는 아래로 밀어 그려 가리지 않으니 수정 중엔 늘 보인다.
-                    if (similar.isNotEmpty()) SimilarCustomers(similar.map { it.customer }, similarSummary, enabled = !merging) { mergeWith = it }
+                    if (similar.isNotEmpty()) SimilarCustomers(similar.map { it.customer }, similarSummary, similarFailed, similarQuery.retry, enabled = !merging) { mergeWith = it }
                     // 웹: 번호가 비어 있으면 네이버 예약 페이지로 가는 길(네이버 유입 고객은 번호가 네이버에만 있다)
                     if (normalizeTel(form.tel).isEmpty()) {
                         // 최신 순이라 첫 건이 가장 최근 예약
@@ -192,6 +199,7 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
                 }
                 InfoRow("적립금") { Text(formatPrice(customer.points ?: 0), color = TasColors.Black, fontSize = TasSizes.MediumFont) }
                 InfoRow("노쇼") {
+                    if (own == Load.Failed) { LoadError("불러오지 못했어요", ownQuery.retry, small = true); return@InfoRow }
                     if (reservations == null) { LoadingText(inline = true); return@InfoRow }
                     val n = noshowCount(reservations)
                     // 웹 StyledNoshowCount — 있으면 경고색 굵게
@@ -250,6 +258,7 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // 받으면 수가 붙는다 — 낭독기에도 알린다
             SectionTitle(if (reservations == null) "예약 내역" else "예약 내역 (${reservations.size})", Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (own == Load.Failed) { LoadError("예약 내역을 불러오지 못했어요", ownQuery.retry); return@Column }
             if (reservations == null) { LoadingText(); return@Column }
             if (reservations.isEmpty()) EmptyText()
             reservations.take(visibleCount).forEach { r ->
@@ -307,13 +316,20 @@ fun CustomerDetailSheet(store: TasStore, customerId: Int, onReservationClick: (R
 
 /** 웹 StyledSimilarSection — '비슷한 고객' 제목 + 행(이름·번호 / 예약 수·최근·적립금). 행을 누르면 병합 확인. */
 @Composable
-private fun SimilarCustomers(list: List<kr.co.takeaseat.app.domain.Customer>, summary: Map<Int, kr.co.takeaseat.app.domain.CustomerReservationSummary>, enabled: Boolean, onPick: (Int) -> Unit) {
+private fun SimilarCustomers(
+    list: List<kr.co.takeaseat.app.domain.Customer>,
+    summary: Map<Int, kr.co.takeaseat.app.domain.CustomerReservationSummary>,
+    failed: Set<Int>,
+    onRetry: () -> Unit,
+    enabled: Boolean,
+    onPick: (Int) -> Unit,
+) {
     val shape = RoundedCornerShape(8.dp)
     // 웹 aria-live="polite" — 입력 중 목록이 나타나면 낭독기가 알린다
     Column(Modifier.fillMaxWidth().border(1.dp, TasColors.LightGray, shape).clip(shape).semantics { liveRegion = LiveRegionMode.Polite }) {
         Text("비슷한 고객", color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 4.dp).semantics { heading() })
-        val showLoading = rememberDelayedLoading(list.any { it.id !in summary })
+        val showLoading = rememberDelayedLoading(list.any { it.id !in summary && it.id !in failed })
         list.forEach { c ->
             val s = summary[c.id]
             val lastDate = s?.last?.date?.replace('-', '.') ?: "없음"
@@ -333,6 +349,7 @@ private fun SimilarCustomers(list: List<kr.co.takeaseat.app.domain.Customer>, su
                     else -> ""
                 }
                 Text("${reservationPart}적립금 ${formatPrice(c.points ?: 0)}", color = TasColors.DarkGray2, fontSize = TasSizes.XSmallFont)
+                if (c.id in failed) LoadError("예약 수를 불러오지 못했어요", onRetry, small = true)
             }
         }
     }

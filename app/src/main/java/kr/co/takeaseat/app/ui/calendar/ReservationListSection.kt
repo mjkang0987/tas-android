@@ -42,6 +42,10 @@ import kr.co.takeaseat.app.domain.bookedRevenueTotal
 import kr.co.takeaseat.app.domain.formatPrice
 import kr.co.takeaseat.app.domain.isNewCustomerVisit
 import kr.co.takeaseat.app.domain.servicePriceTotal
+import kr.co.takeaseat.app.ui.Load
+import kr.co.takeaseat.app.ui.ServerQuery
+import kr.co.takeaseat.app.ui.components.LoadError
+import kr.co.takeaseat.app.ui.customers.LoadingText
 import kr.co.takeaseat.app.ui.components.hexColor
 import kr.co.takeaseat.app.ui.components.lineBox
 import kr.co.takeaseat.app.ui.theme.TasColors
@@ -73,6 +77,7 @@ internal fun ReservationListSection(
     onCustomerClick: (Int) -> Unit,
     onCreate: (() -> Unit)?,
     modifier: Modifier,
+    load: ServerQuery<Load<Unit>>, // 서버 모드: 이 목록의 달을 받았는지. 받기 전·실패면 0건 대신 불러오는 중·다시 시도
 ) {
     val assigneeNames = remember(snapshot.assignees) { snapshot.assignees.associate { it.id to it.name } }
     val total = remember(reservations, snapshot.services) { bookedRevenueTotal(reservations, snapshot.services) }
@@ -95,7 +100,7 @@ internal fun ReservationListSection(
         ) {
             Text(title, color = TasColors.Black, fontSize = TasSizes.TinyFont, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
             Text(
-                "${reservations.size}건 · ${formatPrice(total)}",
+                if (load.state is Load.Ready) "${reservations.size}건 · ${formatPrice(total)}" else "",
                 color = TasColors.DarkGray2,
                 fontSize = TasSizes.SmallFont,
                 textAlign = TextAlign.End,
@@ -118,6 +123,11 @@ internal fun ReservationListSection(
                     Text("+", color = TasColors.Brand, fontSize = 18.sp, modifier = Modifier.lineBox(18.sp, 18.sp))
                 }
             }
+        }
+        if (load.state == Load.Loading) { LoadingText(); return@Column }
+        if (load.state == Load.Failed) {
+            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { LoadError("예약을 불러오지 못했어요", load.retry) }
+            return@Column
         }
         if (reservations.isEmpty()) {
             Text(
