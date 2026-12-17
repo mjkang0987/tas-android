@@ -140,8 +140,8 @@ class SessionStore(
     }
 
     init {
-        // 쓰는 중 토큰이 만료·폐기되면(401) 로그인 화면으로 — iOS 는 다음 실행 때 알아채지만 기다릴 이유가 없다
-        api.onUnauthorized = { scope.launch { if (tokens.token != null) signOut() } }
+        // 쓰는 중 토큰이 만료·폐기되면(401: 내보낸 직원·탈퇴) 이유를 띄우고 로그인 화면으로 — 다시 켤 때까지 기다리지 않는다
+        api.onUnauthorized = { sent -> scope.launch { if (shouldExpire(_state.value, tokens.token, sent)) expire() } }
     }
 
     /** 앱 시작: 토큰이 있으면 매장 조회로 확인, 없으면 게스트를 쓰던 기기는 게스트로, 아니면 로그인 화면. */
@@ -338,6 +338,12 @@ class SessionStore(
         _state.value = SessionState.SignedOut
     }
 
+    /** 토큰이 서버에서 거부됐다 — 로그아웃과 같이 정리(계정 캐시·알람)하고 로그인 화면에 이유. 게스트 데이터는 건드리지 않는다. */
+    private fun expire() {
+        signOut()
+        _lastError.value = EXPIRED_MESSAGE
+    }
+
     /** 별명·이메일 다시 받기 — 웹 mypage 는 세션에서 읽는다. 실패하면 받아 둔 값을 그대로(화면엔 '-'). */
     fun refreshProfile() {
         if (_state.value !is SessionState.SignedIn) return
@@ -375,6 +381,7 @@ class SessionStore(
 
     /** 계정 매장을 처음 받지 못했다(네트워크 등) — loadSession 실패와 같이 이유를 띄우고 로그인 화면, 토큰은 남긴다. */
     fun loadFailed(message: String) {
+        if (_state.value !is SessionState.SignedIn) return // 401 로 이미 로그아웃했다 — 이유 문구를 덮지 않게
         _profile.value = null
         _deletion.value = AccountDeletion()
         onSignedOut() // 계정 캐시·이관 창을 다음 로그인(다른 계정일 수 있다)에 남기지 않는다
@@ -390,9 +397,11 @@ class SessionStore(
             prefs.edit().remove(KEY_GUEST).apply() // 웹 clearGuestEntryResolved — 로그아웃하면 게스트가 아니라 로그인 화면으로(게스트 데이터가 남았으면 게스트로)
             _state.value = SessionState.SignedIn(user, store.storeName)
         } catch (e: Exception) { // 공용 와이파이 로그인 페이지처럼 200 인데 JSON 이 아니어도 죽지 않고 로그인 화면으로
+            // 저장된 토큰이 거부됐다(꺼 둔 사이 내보냄·탈퇴) — 계정 캐시·알람까지 정리하고 이유를 띄운다
+            if (e is ApiError.Unauthorized && !fromSignIn) return expire()
             if (e is ApiError.Unauthorized) tokens.clear()
-            // 401 은 다시 로그인하면 되니 말없이, 그 밖(네트워크 등)은 왜 로그인 화면인지 알린다. 토큰은 남겨 다음 실행에 다시 확인
-            if (e !is ApiError.Unauthorized || fromSignIn) _lastError.value = (e as? ApiError)?.message ?: "서버 응답을 확인하지 못했습니다. 잠시 뒤 다시 시도해주세요."
+            // 그 밖(네트워크 등)도 왜 로그인 화면인지 알린다. 토큰은 남겨 다음 실행에 다시 확인
+            _lastError.value = (e as? ApiError)?.message ?: "서버 응답을 확인하지 못했습니다. 잠시 뒤 다시 시도해주세요."
             _state.value = SessionState.SignedOut
         }
     }
@@ -406,6 +415,15 @@ class SessionStore(
         private const val KEY_GUEST = "guest"
         private const val KEY_GUEST_TERMS = "guestTermsVersion"
         internal const val DELETE_FAILED = "탈퇴 처리에 실패했습니다."
+        /** 쓰는 중·시작 때 토큰이 401 — iOS 와 같은 문구. */
+        internal const val EXPIRED_MESSAGE = "로그인이 만료됐어요. 다시 로그인해 주세요."
+
+        /**
+         * 401 을 받은 Bearer 요청이 지금 로그인한 그 토큰일 때만 로그아웃 — 로그인 중(시작 확인·코드 교환은 SignedIn 전)·
+         * 이미 로그아웃함(여러 요청이 한꺼번에 401)·그사이 다른 계정으로 바꾼 뒤 늦게 온 응답은 뺀다.
+         */
+        internal fun shouldExpire(state: SessionState, current: String?, sent: String): Boolean =
+            state is SessionState.SignedIn && current == sent
         internal const val LINK_LOST_MESSAGE = "연결이 끝나지 않았습니다. 다시 시도해 주세요."
 
         /** 웹 AccountDeleteModal 오류 문구 — 서버 `{error}`, 없으면 기본 문구, 연결 실패는 네트워크 문구. 401 은 null(로그인 화면으로 간다). */
@@ -424,7 +442,7 @@ class SessionStore(
                 val tokens = TokenStore(app)
                 val guest = GuestStore.forApp(app)
                 SessionStore(
-                    tokens, ApiClient(tokens), app.getSharedPreferences("session", Context.MODE_PRIVATE),
+                    tokens, ApiClient({ tokens.token }), app.getSharedPreferences("session", Context.MODE_PRIVATE),
                     hasGuestData = { guest.snapshot.value.let { it.onboarded || it.reservations.isNotEmpty() || it.customers.isNotEmpty() } },
                     onSignedOut = {
                         ServerStore.forApp(app).clear()
