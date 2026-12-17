@@ -139,6 +139,27 @@ internal fun customerReservationsFor(
     else -> Load.Ready(overlayLoaded(fetched.second.orEmpty(), snapshotReservations, loadedMonths) { it.customerId == id })
 }
 
+/**
+ * 서버 모드에서 [month]("YYYY-MM") 예약을 받았는지(웹 loadedMonths). 받기 전 [Load.Loading], 못 받으면 [Load.Failed](다시 시도는 그 달만 다시).
+ * 안 받은 달을 '예약이 없습니다'로 보이지 않게. 게스트는 늘 받은 것.
+ */
+@Composable
+fun rememberMonthLoad(store: TasStore, month: String): ServerQuery<Load<Unit>> {
+    val server = store as? ServerStore
+    val loadedMonths by (server?.loadedMonths ?: NO_MONTHS).collectAsState()
+    // 달 받기는 저장소가 맡는다(보이는 달 받기와 같은 잠금이라 겹쳐 보내지 않는다)
+    val query = rememberServerQuery(server, month) { check(ensureDates(listOf("$month-01"))) }
+    // 처음 받기가 실패했으면(캐시로 켠 오프라인) 달만 받을 수 없다: 다시 시도는 다시 받기도 부른다(실패 뒤엔 바로 돈다)
+    return ServerQuery(monthLoadState(server != null, month in loadedMonths, query.state)) { server?.refresh(); query.retry() }
+}
+
+/** [rememberMonthLoad] 의 판정. 받은 달이면 바로 받은 것, 아니면 조회가 실패했을 때만 실패, 그 밖엔 받는 중. */
+internal fun monthLoadState(isServer: Boolean, loaded: Boolean, query: Load<Unit>): Load<Unit> = when {
+    !isServer || loaded -> Load.Ready(Unit)
+    query == Load.Failed -> Load.Failed
+    else -> Load.Loading
+}
+
 /** 받는 중 표시를 늦추는 시간 — 빨리 오는 응답(0.1~0.3초)에 '불러오는 중'이 번쩍이지 않게(웹·iOS 와 같다). */
 const val LOADING_DELAY_MS = 300L
 

@@ -54,6 +54,18 @@ class CustomerReservationsLoadingTest {
         assertEquals(Load.Failed, Load.Failed.map { 1 })
     }
 
+    @Test fun 목록의_달_받은_달이면_바로_받은것() {
+        assertEquals(Load.Ready(Unit), monthLoadState(isServer = true, loaded = true, query = Load.Failed))
+        assertEquals(Load.Ready(Unit), monthLoadState(isServer = false, loaded = false, query = Load.Loading)) // 게스트
+    }
+
+    @Test fun 목록의_달_안받았으면_예약없음_대신_불러오는중_또는_실패() {
+        assertEquals(Load.Loading, monthLoadState(isServer = true, loaded = false, query = Load.Loading))
+        // 조회는 끝났지만 아직 받은 달에 안 든 순간(다시 받기로 달이 비워짐 등)도 '없음'이 아니라 받는 중
+        assertEquals(Load.Loading, monthLoadState(isServer = true, loaded = false, query = Load.Ready(Unit)))
+        assertEquals(Load.Failed, monthLoadState(isServer = true, loaded = false, query = Load.Failed))
+    }
+
     @Test fun 로딩_0점3초_전에_받으면_표시안함() = runTest {
         val loading = MutableStateFlow(true)
         val seen = mutableListOf<Boolean>()

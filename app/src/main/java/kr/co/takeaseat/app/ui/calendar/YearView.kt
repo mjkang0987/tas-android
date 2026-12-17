@@ -38,6 +38,7 @@ import kr.co.takeaseat.app.ui.Load
 import kr.co.takeaseat.app.ui.components.LoadError
 import kr.co.takeaseat.app.ui.customers.LoadingText
 import kr.co.takeaseat.app.ui.valueOrNull
+import kr.co.takeaseat.app.ui.ServerQuery
 import kr.co.takeaseat.app.ui.theme.TasColors
 import kr.co.takeaseat.app.ui.theme.TasShapes
 import kr.co.takeaseat.app.ui.theme.TasSizes
@@ -66,6 +67,7 @@ fun YearView(
     onOpenMonth: (Int) -> Unit,
     onReservationClick: (Int) -> Unit,
     onCustomerClick: (Int) -> Unit,
+    listLoad: ServerQuery<Load<Unit>>,
     modifier: Modifier = Modifier,
 ) {
     val byMonth = remember(snapshot.reservations, year) { reservationsByMonth(snapshot.reservations, year) }
@@ -127,6 +129,7 @@ fun YearView(
                 onCustomerClick = onCustomerClick,
                 onCreate = null, // 웹: 달 목록엔 ＋ 가 없다(어느 날에 넣을지 모른다)
                 modifier = listModifier,
+                load = listLoad,
             )
         },
     )

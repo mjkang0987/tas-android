@@ -41,7 +41,9 @@ import kr.co.takeaseat.app.domain.knownFirstVisitDates
 import kr.co.takeaseat.app.domain.morningAlertLabel
 import kr.co.takeaseat.app.domain.morningTargets
 import kr.co.takeaseat.app.domain.calendarVisibleMonths
+import kr.co.takeaseat.app.domain.monthOf
 import kr.co.takeaseat.app.ui.rememberServerQuery
+import kr.co.takeaseat.app.ui.rememberMonthLoad
 import kr.co.takeaseat.app.ui.map
 import kr.co.takeaseat.app.domain.isNewCustomerVisit
 import kr.co.takeaseat.app.domain.listDateWithin
@@ -189,6 +191,8 @@ fun CalendarScreen(
     val visibleMonths = remember(view, dateKey, listDateKey, listMonth) { calendarVisibleMonths(view, date, LocalDate.parse(listDateKey), listMonth) }
     LaunchedEffect(server, visibleMonths) { server?.showMonths(visibleMonths) }
     // 연 보기 칸의 건수·매출은 서버 요약(그 해 예약을 다 받지 않게)
+    // 아래 예약 목록의 달: 받기 전·실패면 '예약이 없습니다' 대신 불러오는 중·다시 시도
+    val listLoad = rememberMonthLoad(store, if (view == CalendarView.Year) "%d-%02d".format(date.year, listMonth) else monthOf(listDateKey))
     val yearTotals = rememberServerQuery(server.takeIf { view == CalendarView.Year }, date.year, filterId) { yearSummary(date.year, filterId) }
 
     Column(modifier.fillMaxSize()) {
@@ -226,6 +230,7 @@ fun CalendarScreen(
                 },
                 onReservationClick = { details.openReservation(it) },
                 onCustomerClick = { details.openCustomer(it) },
+                listLoad = listLoad,
                 modifier = Modifier.weight(1f),
             )
         } else if (view == CalendarView.Month) {
@@ -243,6 +248,7 @@ fun CalendarScreen(
                 onSelect = { listDateKey = it.toDateKey() },
                 onReservationClick = { details.openReservation(it) },
                 onCustomerClick = { details.openCustomer(it) },
+                listLoad = listLoad,
                 onCreate = { creating = it.toDateKey() },
                 modifier = Modifier.weight(1f),
             )
