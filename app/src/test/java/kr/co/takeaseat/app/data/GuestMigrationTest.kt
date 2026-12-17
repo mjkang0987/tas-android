@@ -194,4 +194,12 @@ class GuestMigrationTest {
         m.start("owner", "계정가게")
         assertTrue("noticeAlerts" !in calls[0].second!!) // 웹 게스트와 같다: 서버는 매장 값을 그대로 둔다
     }
+
+    @Test fun `이관 요청이 401이면 게스트 데이터를 지우지 않는다`() {
+        replies["POST api/migrate-local"] = { throw ApiError.Unauthorized } // 내보낸 계정: 세션이 로그아웃한다
+        m.start("owner", "계정가게")
+        assertEquals(guestData, guest) // 다음 로그인에 다시 보낸다
+        assertEquals(0, refreshed)
+        assertEquals(MigrationPhase.Idle, m.phase.value)
+    }
 }
