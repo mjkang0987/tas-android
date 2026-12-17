@@ -36,9 +36,9 @@ app/src/main/java/kr/co/takeaseat/app/
   data/TasStore         화면이 읽고 쓰는 매장 데이터 인터페이스(스냅샷 + 변환) — 게스트·계정 공통
   data/GuestStore       게스트 저장소 — 웹 LocalDbSnapshot 과 같은 JSON 파일(local-db.v1.json)
   data/ServerStore      계정 매장 — 바뀌기 전·뒤를 비교해 서버 API 로 보냄(웹 calendarStore 로그인 경로), 캐시 account-db.json
-  data/GuestMigration   게스트 → 계정 이관(웹 migrate-local · GuestMigrationLayer), 앱 범위에서 돌아 화면 회전·로그아웃에도 한 번만
+  data/GuestMigration   게스트 → 계정 이관(웹 migrate-local · GuestMigrationLayer, 안내 알림 설정 포함), 앱 범위에서 돌아 화면 회전·로그아웃에도 한 번만
   data/SessionStore     로그인 상태(로딩·로그인 화면·게스트·로그인) · 코드 교환 · 콜백 해석(iOS SessionStore) · 계정 정보(account/me)·회원탈퇴
-  data/ApiClient        서버 호출(Bearer) · AppConfig(서버 주소) / TokenStore(Keystore 암호화 토큰)
+  data/ApiClient        서버 호출(Bearer, 401 이면 세션이 토큰을 지우고 '로그인이 만료됐어요' 와 함께 로그인 화면) · AppConfig(서버 주소) / TokenStore(Keystore 암호화 토큰)
   ui/login/             로그인 화면(웹 /login)
   ui/customers/         고객 명단·상세·병합 — 서버 모드는 고객별 예약을 받기 전엔 숫자 대신 0.3초 비웠다가 '불러오는 중...'(ui/ServerQueries)
   notify/               예약 알림 — ReminderScheduler(알람 맞추기·알림), 울림·재부팅 리시버. 권한: 알림·정확한 알람·부팅 완료

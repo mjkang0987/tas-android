@@ -7,6 +7,28 @@
 
 ---
 
+## 🟡 진행 · 게스트 알림 설정 이전 + 401 이면 로그아웃 (`claude/guest-alerts-401`, v0.21.0, 2026-12-17 PM 요청)
+- 왜: plan 에 남은 것 두 가지. (1) 웹 #366 이 게스트 이전 `POST /api/migrate-local` 에 `noticeAlerts` 를 싣게 바뀌었다(서버는 매장 `noticeAlertsJson` 이 NULL 일 때만 채움).
+  (2) 서버는 요청마다 DB 멤버십을 읽어 내보낸 직원·탈퇴한 사용자 토큰에 401 을 준다. iOS 와 같이 맞춘다(iOS 세션이 동시에 같은 작업).
+- 원인 1: `GuestMigration.send` 본문에 `noticeAlerts` 가 없었다(10단계 때 "웹처럼 안 옮김"으로 둔 것).
+- 원인 2: 쓰는 중 401 → `signOut` 연결은 있었지만 말없이 로그인 화면이었고, `onUnauthorized` 가 상태를 안 봐 로그인 화면에서 남은 토큰을 실은 코드 교환 401 도 다시 정리했다.
+  시작 때 401(`loadSession`)은 토큰만 지우고 `onSignedOut` 을 안 불러 계정 캐시 파일(`account-db.json`)과 계정 알람이 다음 sync 까지 남았다.
+  알림 수신기(화면 없음)의 401 은 Main 으로 넘긴 뒤 정리해, 그 사이 이전 매장 캐시로 안내 알림을 띄울 틈이 있었다.
+- 고친 것:
+  - 이전: 게스트 스냅샷 `noticeAlerts` 를 그대로 싣는다(웹과 같다, 안 고쳤으면 키 없음). 로그인 뒤 `ServerStore.refresh(force)` → 새 스냅샷 → `ReminderScheduler.sync` 서명(`notice@시각`)이 바뀌어 서버 값으로 알람을 다시 건다.
+  - 401: `ApiClient` 가 실은 토큰을 `onUnauthorized(sent)` 로 넘긴다(토큰 없이 보낸 요청은 안 부름). `SessionStore.claimExpiry` 가 받은 스레드에서 바로 판단해 토큰을 지운다.
+    로그인 화면(SignedOut)·게스트·이미 지움·다른 계정 토큰은 뺀다, 여러 요청이 한꺼번에 401 이어도 하나만. 그 뒤 Main 에서 `signOut`(계정 캐시 지움·이관 창 닫음·알람 다시·안내 알림 거둠) + 로그인 화면 오류 상자에 문구.
+  - 시작 때 401 도 같은 길(문구 포함). 로그인 직후 확인(`fromSignIn`) 401 은 전처럼 "로그인이 필요합니다.".
+  - `ServerStore` 는 401 을 오류 토스트·첫 로드 실패로 띄우지 않는다(세션이 이유와 함께 처리), `loadFailed` 는 이미 로그아웃했으면 문구를 덮지 않는다.
+  - 게스트 데이터: 건드리지 않는다. 이관 중 401 이면 `ApiError.Server` 가 아니라 `clearGuest` 안 불림, 다음 로그인에 다시.
+- **문구(iOS 와 맞춤): "로그인이 만료됐어요. 다시 로그인해 주세요."** 웹에는 비슷한 문구가 없다(401 이면 말없이 /login). 앱은 로그인 화면 오류 상자(웹 StyledLoginError 자리, 기존 '불러오지 못함' 문구와 같은 자리)에 보인다: 로그인 화면엔 토스트 자리가 없다.
+- 영향 파일: `data/ApiClient.kt`·`SessionStore.kt`·`ServerStore.kt`·`GuestMigration.kt`, 테스트 `GuestMigrationTest`·`UnauthorizedTest`(새), `app/build.gradle.kts`.
+- 단위 테스트 7개 추가(전체 328): 이전_요청_본문에_게스트_안내_알림_설정을_싣는다 · 안내_알림을_안_고친_게스트는_noticeAlerts_키를_보내지_않는다 ·
+  401이면_여러_요청이_한꺼번에_받아도_로그아웃은_한_번(실제 `ApiClient` + 로컬 HTTP 서버) · 로그인_요청의_401은_로그아웃하지_않는다 · 시작_확인과_화면_없는_알림_수신기(Loading)의_401은_맡는다 ·
+  다른_계정으로_바꾼_뒤_늦게_온_옛_토큰의_401은_지금_계정을_내보내지_않는다 · 만료_문구는_iOS_와_같다.
+- 리뷰 1회: 알림 수신기(Loading) 401 이 로그아웃되지 않는 회귀 → 받은 스레드에서 토큰을 지우는 `claimExpiry` 로.
+- 검증: (진행 중)
+
 ## ✅ 완료(PR) · 작은 버그 묶음: 큰 글씨에서 카톡 버튼 잘림 (`claude/fix-kakao-btn-overlap-8962a2`, v0.20.1, 2026-12-16 PM 요청)
 - 증상: 시스템 글자를 키우면 안내 보내기 시트의 "카카오톡으로 보내기" 버튼 글자가 잘린다. 360dp 폭은 1.3배에서 겨우 들어가고 1.5배에서 "카카오톡으로"까지만 보였다(더 좁은 폰은 1.3배에서도 잘림).
 - 원인: 공통 `DetailSheet` 아래 버튼 줄이 `Row`. 넘치면 마지막 버튼이 좁아지고, 버튼 글자는 한 줄 고정이라 잘렸다.
@@ -39,7 +61,7 @@
 - 왜: 무료 예약 안내 기획(tas `plan.md` 안 2·위험 5·7·결정 3·4) 10단계. 웹 9단계(tas #363 v0.78.0)가 전날 목록·배너·설정을 넣었다. 안드로이드는 기기 알림으로 띄운다.
 - 기준(웹 읽기만): `features/messages/remindList.ts`(규칙·테스트), `NoticeListLayer.tsx`(목록), `MessageTemplateSection.tsx` `NoticeAlertsCard`(설정), `RemindBanner.tsx`·`NotificationCenter.tsx`(배너·종), `server/api/store.ts`(`noticeAlerts`).
 - 규칙(웹 그대로 이식, `domain/RemindList.kt` 새 순수 파일):
-  - 설정 `{eve:{enabled,time:"HH:mm"}, morning:{…}}`, 칸마다 틀리면 처음 값(켜짐 18:00 / 09:00). 서버 `GET/PATCH /api/store` `noticeAlerts`(PATCH 는 두 칸 통째), 게스트는 스냅샷 `noticeAlerts`(웹 게스트와 같은 키, 이관은 웹처럼 안 옮김).
+  - 설정 `{eve:{enabled,time:"HH:mm"}, morning:{…}}`, 칸마다 틀리면 처음 값(켜짐 18:00 / 09:00). 서버 `GET/PATCH /api/store` `noticeAlerts`(PATCH 는 두 칸 통째), 게스트는 스냅샷 `noticeAlerts`(웹 게스트와 같은 키, 이관은 v0.21.0 부터 웹 #366 처럼 같이 보냄).
   - 대상: 그 날 `active`, 전화번호 숫자 있음, 네이버 아님, 지운 고객 아님, 시간순(보낸 것도 남는다). 진행 "N건 중 M건 보냄"(remind 표시 수). 알림 조건: 켜짐·설정 시각 이후·안 보낸 것 있음.
 - 설정: 설정 > 안내 메시지 맨 위 "안내 알림" 카드(웹 카드와 같은 두 줄: 체크박스 + 시각 + 도움말). 시각은 기존 `TimeField`(시스템 시간 고르기), 체크박스는 기존 설정 화면과 같은 머티리얼 Checkbox 줄. 누른 결과 토스트(웹 문구).
   기기 알림이 꺼져 있으면 카드 안에 "알림이 꺼져 있어요 [기기 설정 열기]"(앱 알림 설정 화면). 돌아오면 다시 확인.
@@ -341,7 +363,7 @@
 - ① 로그인·세션 (`claude/android-login`, v0.9.0) — `AppConfig`(서버 주소: gradle `tasApiBaseUrl`, 기본 운영) · `ApiClient`(HttpURLConnection + kotlinx.serialization, 새 의존성 없음) ·
   `TokenStore`(Android Keystore AES-GCM 로 암호화해 SharedPreferences 에, EncryptedSharedPreferences 는 지원 중단이라 안 씀) ·
   `SessionStore`(loading·signedOut·guest·signedIn, 로그인 시작 nonce 는 프로세스가 죽어도 남게 저장) · 로그인 화면(웹 `/login` 카드) · 딥링크 `tasandroid://auth/callback` ·
-  Custom Tabs(`androidx.browser`). 만료: iOS 처럼 시작 때 401 이면 로그인 화면, 더해서 쓰는 중 401 도 로그인 화면으로.
+  Custom Tabs(`androidx.browser`). 만료: iOS 처럼 시작 때 401 이면 로그인 화면, 더해서 쓰는 중 401 도 로그인 화면으로(v0.21.0 부터 이유 문구·계정 캐시·알람 정리).
   **출시 빌드에서는 로그인 화면을 숨긴다(`LOGIN_ENABLED`)** — ②~④ 가 다 들어가야 계정 매장이 쓸 수 있고, Play 는 앱 안 계정 삭제(④)를 요구한다. ④ 에서 켠다. → ④ 에서 켰다.
 - ② 서버 데이터 읽기·쓰기 — 화면이 쓰는 `GuestStore`(snapshot + update)를 저장소 인터페이스로 빼고 서버 구현을 붙인다. 쓰기 28곳은 iOS `TASService` 처럼 동작별 메서드로.
 - ③ 게스트 → 계정 이관 — `/api/migrate-local`, 동의 버전 확인 뒤, 409 면 병합 확인, 같은 이름 담당자 병합 확인(iOS 와 같음).
