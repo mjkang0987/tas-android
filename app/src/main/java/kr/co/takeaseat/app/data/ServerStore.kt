@@ -857,7 +857,12 @@ class ServerStore(
     // 모든 서버 호출 — 기다리는 사이 로그아웃했으면 결과를 버린다(지난 계정 데이터를 다시 쓰지 않게)
     private suspend fun call(path: String, method: String, body: String?): String {
         val at = epoch
-        val out = transport(path, method, body)
+        val out = try {
+            transport(path, method, body)
+        } catch (e: Exception) {
+            if (at != epoch) throw Abandoned() // 실패도 같다: 401 로 먼저 로그아웃(clear)됐으면 지난 계정 스냅샷·캐시를 다시 쓰지 않게
+            throw e
+        }
         if (at != epoch) throw Abandoned()
         return out
     }
