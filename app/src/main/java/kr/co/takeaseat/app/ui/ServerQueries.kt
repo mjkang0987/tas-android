@@ -56,7 +56,7 @@ fun <T, R> Load<T>.map(f: (T) -> R): Load<R> = when (this) {
 /** 다시 받다 실패하면 전에 받은 값을 둔다(그때는 전부를 센 값). 받은 적 없으면 [Load.Failed]. */
 internal fun <T> Load<T>.afterFailure(): Load<T> = if (this is Load.Ready) this else Load.Failed
 
-/** 받은 상태와 '다시 시도'(실패면 받는 중으로 돌리고 다시 받는다). */
+/** 받은 상태와 '다시 시도'(실패했을 때만 받는 중으로 돌리고 다시 받는다). */
 class ServerQuery<S>(val state: S, val retry: () -> Unit)
 
 /**
@@ -78,7 +78,8 @@ fun <T> rememberServerQuery(server: ServerStore?, vararg keys: Any?, fetch: susp
             state.afterFailure()
         }
     }
-    return ServerQuery(state) { if (state == Load.Failed) state = Load.Loading; attempt++ }
+    // 실패한 것만 다시(매출처럼 둘을 함께 다시 시도해도 받은 쪽은 다시 받지 않는다)
+    return ServerQuery(state) { if (state == Load.Failed) { state = Load.Loading; attempt++ } }
 }
 
 /**
@@ -149,8 +150,11 @@ fun rememberMonthLoad(store: TasStore, month: String?): ServerQuery<Load<Unit>> 
     val loadedMonths by (server?.loadedMonths ?: NO_MONTHS).collectAsState()
     // 달 받기는 저장소가 맡는다(보이는 달 받기와 같은 잠금이라 겹쳐 보내지 않는다)
     val query = rememberServerQuery(server.takeIf { month != null }, month) { check(ensureDates(listOf("$month-01"))) }
-    // 처음 받기가 실패했으면(캐시로 켠 오프라인) 달만 받을 수 없다: 다시 시도는 다시 받기도 부른다(실패 뒤엔 바로 돈다)
-    return ServerQuery(monthLoadState(server != null, month in loadedMonths, query.state)) { server?.refresh(); query.retry() }
+    // 처음 받기가 실패했으면(캐시로 켠 오프라인, 차례 0) 달만 받을 수 없다: 그때만 다시 시도가 전체 다시 받기도 부른다
+    return ServerQuery(monthLoadState(server != null, month in loadedMonths, query.state)) {
+        if (server?.version?.value == 0) server.refresh()
+        query.retry()
+    }
 }
 
 /** [rememberMonthLoad] 의 판정. 받은 달이면 바로 받은 것, 아니면 조회가 실패했을 때만 실패, 그 밖엔 받는 중. */
