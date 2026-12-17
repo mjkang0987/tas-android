@@ -180,4 +180,18 @@ class GuestMigrationTest {
         m.start("owner", "계정가게")
         assertTrue(calls[0].second!!.contains("\"messageTemplates\":{\"confirm\":\"확정\"}"))
     }
+
+    @Test fun `이전 요청 본문에 게스트 안내 알림 설정을 싣는다`() {
+        val alerts = kr.co.takeaseat.app.domain.NoticeAlerts(
+            eve = kr.co.takeaseat.app.domain.NoticeAlert(false, "19:30"), morning = kr.co.takeaseat.app.domain.NoticeAlert(true, "08:10"),
+        )
+        guest = kr.co.takeaseat.app.domain.withNoticeAlerts(guestData, alerts)
+        m.start("owner", "계정가게")
+        assertTrue(calls[0].second!!.contains("\"noticeAlerts\":{\"eve\":{\"enabled\":false,\"time\":\"19:30\"},\"morning\":{\"enabled\":true,\"time\":\"08:10\"}}"))
+    }
+
+    @Test fun `안내 알림을 안 고친 게스트는 noticeAlerts 키를 보내지 않는다`() {
+        m.start("owner", "계정가게")
+        assertTrue("noticeAlerts" !in calls[0].second!!) // 웹 게스트와 같다: 서버는 매장 값을 그대로 둔다
+    }
 }
