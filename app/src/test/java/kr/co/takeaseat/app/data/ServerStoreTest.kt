@@ -64,6 +64,20 @@ class ServerStoreTest {
         assertEquals("네트워크 오류가 발생했습니다.", runBlocking { offline.errors.first() })
     }
 
+    @Test fun `쓰기가 401이고 그사이 로그아웃했으면 지난 계정 스냅샷·캐시를 다시 쓰지 않는다`() {
+        val cache = tempFile()
+        lateinit var s: ServerStore
+        s = ServerStore(
+            transport = { _, _, _ -> s.clear(); throw ApiError.Unauthorized }, // 세션이 401 을 받아 먼저 로그아웃(clear)
+            cacheFile = cache, dispatcher = Dispatchers.Unconfined, confirmed = base,
+        )
+        s.update { changeReservationStatus(it, 1, ReservationStatus.NOSHOW) }
+        assertEquals(emptyList<kr.co.takeaseat.app.domain.Reservation>(), s.snapshot.value.reservations)
+        Thread.sleep(300) // 캐시는 뒤에서 쓴다
+        assertEquals(false, cache.exists())
+        assertEquals(null, runBlocking { kotlinx.coroutines.withTimeoutOrNull(100) { s.errors.first() } }) // 지난 계정 실패 토스트도 없다
+    }
+
     private fun push(prev: LocalDbSnapshot, next: LocalDbSnapshot) = runBlocking { store.push(prev, next) }
 
     @Test fun `병합은 못 보낸 변경을 먼저 보내고, 다시 받기가 실패하면 지운 고객 예약을 남는 고객으로 옮겨 둔다`() {

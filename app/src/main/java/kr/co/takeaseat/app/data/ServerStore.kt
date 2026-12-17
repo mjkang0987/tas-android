@@ -166,7 +166,7 @@ class ServerStore(
         scope.launch {
             lock.withLock {
                 runCatching { load() }.onFailure { e ->
-                    if (e is Abandoned || at != epoch) return@withLock
+                    if (e is Abandoned || e is ApiError.Unauthorized || at != epoch) return@withLock // 401 은 세션이 로그인 화면으로
                     loadedAt = 0
                     if (_ready.value) report(e) else _firstLoadError.value = message(e)
                 }
@@ -845,7 +845,7 @@ class ServerStore(
     private fun message(e: Throwable) = (e as? ApiError)?.message ?: "저장하지 못했습니다. 다시 시도해주세요."
 
     private fun report(e: Throwable) {
-        _errors.trySend(message(e))
+        if (e !is ApiError.Unauthorized) _errors.trySend(message(e)) // 401 은 세션이 이유와 함께 로그인 화면으로
     }
 
     private suspend fun <T> get(path: String, serializer: KSerializer<T>): T = json.decodeFromString(serializer, call(path, "GET", null))
@@ -857,7 +857,12 @@ class ServerStore(
     // 모든 서버 호출 — 기다리는 사이 로그아웃했으면 결과를 버린다(지난 계정 데이터를 다시 쓰지 않게)
     private suspend fun call(path: String, method: String, body: String?): String {
         val at = epoch
-        val out = transport(path, method, body)
+        val out = try {
+            transport(path, method, body)
+        } catch (e: Exception) {
+            if (at != epoch) throw Abandoned() // 실패도 같다: 401 로 먼저 로그아웃(clear)됐으면 지난 계정 스냅샷·캐시를 다시 쓰지 않게
+            throw e
+        }
         if (at != epoch) throw Abandoned()
         return out
     }

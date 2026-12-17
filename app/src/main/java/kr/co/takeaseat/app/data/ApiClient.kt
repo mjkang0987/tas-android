@@ -45,20 +45,22 @@ sealed class ApiError(message: String) : Exception(message) {
 
 /**
  * 서버 API 호출 — iOS `APIClient`. 토큰이 있으면 Bearer 로 싣는다(서버 `getApiSession` 이 쿠키 대신 읽는다).
- * 401 이면 [onUnauthorized] 를 부른다 — 토큰이 만료·폐기됐으니 세션이 로그인 화면으로 돌린다.
+ * Bearer 요청이 401 이면 [onUnauthorized] 를 실은 토큰과 함께 부른다: 토큰이 만료·폐기됐으니(내보낸 직원·탈퇴) 세션이 로그인 화면으로 돌린다.
+ * 토큰 없이 보낸 요청(로그인 코드 교환)의 401 은 부르지 않는다.
  */
-class ApiClient(private val tokens: TokenStore, private val baseUrl: String = AppConfig.apiBaseUrl) {
-    var onUnauthorized: () -> Unit = {}
+class ApiClient(private val token: () -> String?, private val baseUrl: String = AppConfig.apiBaseUrl) {
+    var onUnauthorized: (sentToken: String) -> Unit = {}
 
     /** JSON 본문을 보내고 응답 본문을 문자열로 돌려준다. 모델 디코딩은 부르는 쪽이 [json] 으로. */
     suspend fun send(path: String, method: String = "GET", body: String? = null): String = withContext(Dispatchers.IO) {
+        val sent = token()
         val conn = try {
             (URL("$baseUrl/$path").openConnection() as HttpURLConnection).apply {
                 requestMethod = method
                 connectTimeout = 15_000
                 readTimeout = 30_000
                 setRequestProperty("Accept", "application/json")
-                tokens.token?.let { setRequestProperty("Authorization", "Bearer $it") }
+                sent?.let { setRequestProperty("Authorization", "Bearer $it") }
                 if (body != null) {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
@@ -77,7 +79,7 @@ class ApiClient(private val tokens: TokenStore, private val baseUrl: String = Ap
             }
             when (status) {
                 in 200..299 -> text
-                401 -> { onUnauthorized(); throw ApiError.Unauthorized }
+                401 -> { sent?.let(onUnauthorized); throw ApiError.Unauthorized }
                 // 서버가 한국어 사유({error})를 주면 그 문구를 살린다(웹은 그대로 보여준다). 'Not found' 같은 영어 코드는 기본 문구로
                 403 -> throw koreanMessage(text)?.let { ApiError.Server(status, it) } ?: ApiError.Forbidden
                 404 -> throw koreanMessage(text)?.let { ApiError.Server(status, it) } ?: ApiError.NotFound
