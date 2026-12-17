@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kr.co.takeaseat.app.domain.Assignee
 import kr.co.takeaseat.app.domain.Customer
 import kr.co.takeaseat.app.domain.LocalDbSnapshot
@@ -216,7 +217,9 @@ class GuestMigration(
         val body = MigrateBody(
             shopName = s.storeName.orEmpty(), shopType = s.shopType, services = s.services,
             assignees = s.assignees.map { MigrateAssignee(it.id, it.name, it.color) },
-            customers = s.customers, reservations = s.reservations, messageTemplates = s.messageTemplates, confirm = confirm,
+            customers = s.customers, reservations = s.reservations, messageTemplates = s.messageTemplates,
+            noticeAlerts = s.noticeAlerts, // 웹 #366: 매장 설정이 비었을(NULL) 때만 서버가 채운다. 게스트가 안 고쳤으면 키 없음
+            confirm = confirm,
         )
         return json.decodeFromString(MigrateResult.serializer(), call("api/migrate-local", "POST", json.encodeToString(MigrateBody.serializer(), body)))
     }
@@ -247,7 +250,8 @@ class GuestMigration(
     @Serializable private data class MigrateAssignee(val id: Int, val name: String, val color: String?)
     @Serializable private data class MigrateBody(
         val shopName: String, val shopType: String?, val services: List<ServiceItem>, val assignees: List<MigrateAssignee>,
-        val customers: List<Customer>, val reservations: List<Reservation>, val messageTemplates: Map<String, String>, val confirm: Boolean,
+        val customers: List<Customer>, val reservations: List<Reservation>, val messageTemplates: Map<String, String>,
+        val noticeAlerts: JsonElement? = null, val confirm: Boolean,
     )
     @Serializable private data class MigrateResult(val newAssigneeLegacyIds: List<Int> = emptyList())
     @Serializable private data class AssigneeList(val assignees: List<Assignee> = emptyList())
