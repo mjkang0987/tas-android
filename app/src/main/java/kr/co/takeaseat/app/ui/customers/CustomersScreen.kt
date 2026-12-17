@@ -141,7 +141,7 @@ fun CustomersScreen(store: TasStore, modifier: Modifier = Modifier, addRequested
     val matches = remember(ordered, query) { searchCustomers(ordered, query) }
     // 펼친 행의 예약 — 서버 모드는 고객별 조회(받은 달은 화면 값), 게스트는 스냅샷
     val byCustomer = rememberCustomerReservations(store, snapshot, openIds)
-    // 고객별 통계: 서버 모드는 서버 집계(웹 useServerCustomerSummaries — 받은 달만 세면 틀린다).
+    // 고객별 통계: 서버 모드는 서버 집계(웹 useServerCustomerSummaries, 받은 달만 세면 틀린다).
     // 받기 전·실패면 null: 행은 건수 자리만 지키고 숨기며, 검색칸 아래에 불러오는 중·다시 시도(웹 #369)
     val server = store as? ServerStore
     val serverStats = rememberServerQuery(server) { customerSummaries().mapValues { it.value.stats() } }
@@ -354,7 +354,7 @@ private fun CustomerRow(
                     Text("적립금 ", color = TasColors.DarkGray, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.Medium, softWrap = false)
                     Text(formatPrice(customer.points ?: 0), color = TasColors.DarkGray, fontSize = TasSizes.SmallFont, fontWeight = FontWeight.SemiBold, softWrap = false)
                 }
-                // 받기 전·실패면 자리만 지키고 숨긴다(0 을 보이지 않고, 받았을 때 행 높이가 바뀌지 않게) — 웹과 같다
+                // 받기 전·실패면 자리만 지키고 숨긴다(0 을 보이지 않고, 받았을 때 행 높이가 바뀌지 않게). 웹과 같다
                 FlowRow(
                     if (stats == null) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier,
                     horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp),

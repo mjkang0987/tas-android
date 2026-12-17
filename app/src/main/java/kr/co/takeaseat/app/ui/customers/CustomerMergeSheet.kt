@@ -85,7 +85,7 @@ internal fun CustomerMergeSheet(
     fun Item(c: Customer, isTarget: Boolean) {
         val shape = TasShapes.RadiusMd
         val (count, last) = summary[c.id] ?: return
-        // 서버에서 이 고객 예약을 받기 전·실패 — 받은 달 것만 센 수를 보이지 않는다
+        // 서버에서 이 고객 예약을 받기 전·실패: 받은 달 것만 센 수를 보이지 않는다
         val loading = both[c.id] !is Load.Ready
         val failed = both[c.id] == Load.Failed
         Column(

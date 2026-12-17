@@ -159,7 +159,7 @@ fun AssigneeManageScreen(store: TasStore, modifier: Modifier = Modifier) {
     }
     deleteTarget?.let { id -> snapshot.assignees.firstOrNull { it.id == id } }?.let { a ->
         val id = a.id
-        // 서버 모드는 서버 건수(전 기간) — 받기 전엔 건수 문구 없이, 실패면 아래에 다시 시도(웹과 같다)
+        // 서버 모드는 서버 건수(전 기간): 받기 전엔 건수 문구 없이, 실패면 아래에 다시 시도(웹과 같다)
         val server = store as? ServerStore
         val serverCount = rememberServerQuery(server, id) { assigneeReservationCount(id) }
         val count = if (server != null) serverCount.state.valueOrNull ?: 0 else snapshot.reservations.count { it.assigneeId == id }

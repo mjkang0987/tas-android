@@ -187,7 +187,7 @@ fun rememberDelayedLoading(loading: Boolean): Boolean {
 
 /**
  * 매출 화면 예약 — [snapshot] 은 계산에 넘길 스냅샷(서버 모드는 기간 예약만), [priorVisits] 는 고객별 기간 전 마지막 방문일(신규/재방문).
- * [loading]: 서버 모드에서 아직 받는 중 — 모자란 숫자 대신 불러오는 중. [failed]: 받지 못함 — 오류와 [retry](웹과 같다).
+ * [loading]: 서버 모드에서 아직 받는 중, 모자란 숫자 대신 불러오는 중. [failed]: 받지 못함, 오류와 [retry](웹과 같다).
  */
 class RevenueData(
     val snapshot: LocalDbSnapshot,
